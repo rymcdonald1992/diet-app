@@ -28,14 +28,7 @@ export type Pick = { name: string; serving: string; savedFoodId?: string; db?: F
 
 const OZ = 28.3495;
 
-export function AddFoodModal({
-  visible,
-  date,
-  meal: initialMeal,
-  onClose,
-  onAdd,
-  title = 'Add food',
-}: {
+type AddFoodProps = {
   visible: boolean;
   date: string;
   meal: Meal;
@@ -43,7 +36,21 @@ export function AddFoodModal({
   /** When given, the picked food is handed back instead of being logged to the diary. */
   onAdd?: (item: Pick, servings: number, meal: Meal) => void;
   title?: string;
-}) {
+};
+
+/** Rendered only while open, so every opening starts with a fresh form. */
+export function AddFoodModal(props: AddFoodProps) {
+  return props.visible ? <AddFoodSheet {...props} /> : null;
+}
+
+function AddFoodSheet({
+  visible,
+  date,
+  meal: initialMeal,
+  onClose,
+  onAdd,
+  title = 'Add food',
+}: AddFoodProps) {
   const { data, update } = useStore();
   const [tab, setTab] = useState<'foods' | 'manual'>('foods');
   const [meal, setMeal] = useState<Meal>(initialMeal);
@@ -65,25 +72,6 @@ export function AddFoodModal({
   const [cb, setCb] = useState('');
   const [f, setF] = useState('');
   const [save, setSave] = useState(true);
-
-  React.useEffect(() => {
-    if (visible) {
-      setMeal(initialMeal);
-      setTab('foods');
-      setQuery('');
-      setPicked(null);
-      setServings('1');
-      setName('');
-      setServing('');
-      setCal('');
-      setP('');
-      setCb('');
-      setF('');
-      setSave(true);
-      setPendingBarcode(null);
-      setScanning(false);
-    }
-  }, [visible]);
 
   async function handleCode(code: string) {
     // 1. A food you already saved for this barcode.
@@ -433,7 +421,7 @@ export function AddFoodModal({
               {pendingBarcode && (
                 <View style={{ backgroundColor: C.primarySoft, borderRadius: 10, padding: 10, marginBottom: 12 }}>
                   <Text style={{ color: C.primary, fontWeight: '600' }}>Barcode {pendingBarcode}</Text>
-                  <Sub>Enter the numbers for one serving from the label. Next time you scan it, it's one tap.</Sub>
+                  <Sub>Enter the numbers for one serving from the label. Next time you scan it, it’s one tap.</Sub>
                 </View>
               )}
               <Field label="Food name" value={name} onChangeText={setName} placeholder="e.g. Greek yogurt" />

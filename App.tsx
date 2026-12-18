@@ -91,7 +91,9 @@ function Root() {
 function useReminderSync() {
   const { data } = useStore();
   const latest = useRef(data);
-  latest.current = data;
+  useEffect(() => {
+    latest.current = data;
+  });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const sync = () => {

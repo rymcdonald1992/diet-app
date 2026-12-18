@@ -5,30 +5,27 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, C, s } from './ui';
 
 /** Full-screen barcode scanner. Calls onCode once per scan; `busy` shows a lookup spinner. */
-export function ScannerModal({
+export function ScannerModal(props: ScannerProps) {
+  return props.visible ? <Scanner {...props} /> : null;
+}
+
+type ScannerProps = { visible: boolean; busy: boolean; onCode: (code: string) => void; onClose: () => void };
+
+function Scanner({
   visible,
   busy,
   onCode,
   onClose,
-}: {
-  visible: boolean;
-  busy: boolean;
-  onCode: (code: string) => void;
-  onClose: () => void;
-}) {
+}: ScannerProps) {
   const [perm, requestPerm] = useCameraPermissions();
   const [typed, setTyped] = useState('');
   const [typing, setTyping] = useState(false);
   const locked = useRef(false);
 
+  // Ask for the camera the first time the scanner opens.
   useEffect(() => {
-    if (visible) {
-      locked.current = false;
-      setTyped('');
-      setTyping(false);
-      if (perm && !perm.granted && perm.canAskAgain) requestPerm();
-    }
-  }, [visible, perm?.granted]);
+    if (perm && !perm.granted && perm.canAskAgain) requestPerm();
+  }, [perm, requestPerm]);
 
   // Allow another scan after a lookup finishes (e.g. "not found, try again").
   useEffect(() => {

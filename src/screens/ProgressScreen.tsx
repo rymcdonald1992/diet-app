@@ -47,7 +47,7 @@ export function ProgressScreen() {
           <Stat label={lost >= 0 ? 'Lost' : 'Gained'} value={fmtWeight(Math.abs(lost), units)} />
           <Stat label="To goal" value={fmtWeight(Math.max(0, cur - goal), units)} />
         </Row>
-        {eta && <Sub style={{ marginBottom: 12 }}>At your planned pace you'll hit {fmtWeight(goal, units)} around {eta}.</Sub>}
+        {eta && <Sub style={{ marginBottom: 12 }}>At your planned pace you’ll hit {fmtWeight(goal, units)} around {eta}.</Sub>}
         <WeightChart points={sorted.slice(-60)} goalKg={goal} units={units} />
         <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
           <Field

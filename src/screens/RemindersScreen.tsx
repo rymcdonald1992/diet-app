@@ -129,7 +129,7 @@ export function RemindersScreen() {
         <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>🍽️ Meal reminders</Text>
-            <Sub>Lists what's on your plan at each meal time</Sub>
+            <Sub>Lists what’s on your plan at each meal time</Sub>
           </View>
           <Switch value={r.meals} onValueChange={(v) => setReminders({ meals: v })} trackColor={{ true: C.primary }} />
         </Row>
@@ -150,7 +150,7 @@ export function RemindersScreen() {
         <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>🛒 Grocery reminder</Text>
-            <Sub>Weekly nudge with what's still on your shopping list</Sub>
+            <Sub>Weekly nudge with what’s still on your shopping list</Sub>
           </View>
           <Switch value={r.shopping} onValueChange={(v) => setReminders({ shopping: v })} trackColor={{ true: C.primary }} />
         </Row>
@@ -195,31 +195,31 @@ export function RemindersScreen() {
   );
 }
 
-function ReminderEditor({
-  reminder,
-  onClose,
-  onSave,
-  onDelete,
-}: {
+function ReminderEditor(props: EditorProps) {
+  return props.reminder ? <ReminderEditorSheet {...props} reminder={props.reminder} /> : null;
+}
+
+type EditorProps = {
   reminder: CustomReminder | null;
   onClose: () => void;
   onSave: (r: CustomReminder) => void;
   onDelete: (id: string) => void;
-}) {
-  const [r, setR] = useState<CustomReminder>(blank());
-  const [newTime, setNewTime] = useState('12:00');
+};
+
+function ReminderEditorSheet({
+  reminder,
+  onClose,
+  onSave,
+  onDelete,
+}: EditorProps & { reminder: CustomReminder }) {
+  const [r, setR] = useState<CustomReminder>(reminder);
+  const [newTime, setNewTime] = useState(
+    reminder.times.length ? shiftTime([...reminder.times].sort().at(-1)!, 60) : '09:00'
+  );
   const [every, setEvery] = useState(2);
   const [from, setFrom] = useState('09:00');
   const [to, setTo] = useState('21:00');
   const [showRepeat, setShowRepeat] = useState(false);
-
-  useEffect(() => {
-    if (reminder) {
-      setR(reminder);
-      setNewTime(reminder.times.length ? shiftTime([...reminder.times].sort().at(-1)!, 60) : '09:00');
-      setShowRepeat(false);
-    }
-  }, [reminder]);
 
   const set = (patch: Partial<CustomReminder>) => setR((x) => ({ ...x, ...patch }));
   const addTime = (hm: string) => set({ times: [...new Set([...r.times, hm])].sort() });

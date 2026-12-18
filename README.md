@@ -41,19 +41,12 @@ Reminders are local notifications. Your own repeating reminders keep going on th
 
 The computer has to be running `npx expo start` while you open the app this way. That makes it good for trying the app out, not for daily use.
 
-### Option B: Install it as a real app (recommended for daily use)
-You need an **Apple Developer account** ($99 USD/yr) to install your own app on your iPhone permanently. You don't need a Mac: Expo's cloud builds it.
-
-```bash
-npm install -g eas-cli
-eas login                      # free Expo account
-eas build -p ios --profile production   # Expo walks you through Apple sign-in & certificates
-eas submit -p ios              # uploads to App Store Connect
-```
-Then open **TestFlight** on your iPhone and install it. It stays private to you, with no App Store review for personal TestFlight use. Before your first build, change `ios.bundleIdentifier` in `app.json` (`com.personal.mydiet`) to something unique to you.
+### Option B: Install it as a real app with TestFlight (no Mac needed)
+A GitHub Actions workflow (`.github/workflows/ios-testflight.yml`) builds the app on a GitHub-hosted Mac, signs it with your Apple Developer account and uploads it to TestFlight. The one-time setup takes about 15 minutes in your phone's browser. Follow **[docs/TESTFLIGHT.md](docs/TESTFLIGHT.md)**.
 
 ## Development
 ```bash
 npx tsc --noEmit   # typecheck
+npx eslint .       # lint
 ```
 Code layout: `App.tsx` (tabs, first-run setup, reminder sync) · `src/screens/*` · `src/components/*` · `src/calc.ts` (targets, units, dates) · `src/streaks.ts` · `src/shopping.ts` · `src/reminders.ts` · `src/store.tsx` (on-device storage).

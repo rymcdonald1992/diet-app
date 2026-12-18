@@ -137,7 +137,7 @@ export function PlanScreen() {
 
       <Button kind="ghost" title="Copy last week's plan into this week" onPress={copyLastWeek} />
       <Sub style={{ textAlign: 'center', marginTop: 10 }}>
-        You'll get a reminder at each meal time listing what's planned. Everything planned this week shows up on the Shop tab.
+        You’ll get a reminder at each meal time listing what’s planned. Everything planned this week shows up on the Shop tab.
       </Sub>
 
       <AddFoodModal
