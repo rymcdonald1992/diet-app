@@ -19,12 +19,10 @@ export type Task = {
 
 export const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };
 
+export const weighedOn = (data: AppData, date: string) => data.weighIns.some((w) => w.date === date);
+
 /** Was a tick-only task ('shop-today', 'custom:<id>', …) marked done on this date? */
 export const isTaskDone = (data: AppData, date: string, key: string) => (data.tasksDone[date] ?? []).includes(key);
-
-/** Weighed in on this date: a weight was logged, or "✅ Weighed in" was tapped without a number. */
-export const weighedOn = (data: AppData, date: string) =>
-  data.weighIns.some((w) => w.date === date) || isTaskDone(data, date, 'weigh');
 
 function foodNames(data: AppData, date: string): string[] {
   const names = new Set<string>();
@@ -108,8 +106,12 @@ export function tasksFor(data: AppData, date: string): Task[] {
   return out.sort((a, b) => a.time.localeCompare(b.time));
 }
 
-/** Tick or untick a task. Meals tick off (and log) every planned food for that meal. */
+/**
+ * Tick or untick a task. Meals tick off (and log) every planned food for that meal.
+ * Weigh-ins need a number, so they're done by logging a weight instead (see logWeight).
+ */
 export function setTaskDone(d: AppData, date: string, key: string, on: boolean): AppData {
+  if (key === 'weigh') return d;
   if (key.startsWith('meal:')) {
     const meal = key.slice(5) as Meal;
     let next = d;
