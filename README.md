@@ -10,7 +10,7 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 | **Plan** | One fixed Monday–Sunday week that repeats every week: set breakfast, lunch, dinner and snacks for each weekday once. Copy a day to other days (e.g. Monday → all weekdays). Ticking foods off happens on Today, per date. |
 | **Shop** | Grocery list built from the week's plan (foods merged, with servings counted). Check items off and add your own extras. |
 | **Reminders** | Make your own notifications for anything: your text, any number of times a day, chosen days (or a one-time date), "every few hours" helper, on/off switches and a "send me a test" button. Meal and grocery reminder settings live here too. |
-| **Progress** | **Daily report card** (A–F for calories, protein, water, steps, weigh-in, meal plan and habits, plus an overall grade, what you nailed and what to work on, and the last 7 days). Today is graded on pace and locks in at 10 PM. Also streaks, the weight chart and weigh-ins. |
+| **Report card** | **Daily report card** (A–F for calories, protein, water, steps, weigh-in, meal plan and habits, plus an overall grade, what you nailed and what to work on, and the last 7 days), plus a **history** of every past report card grouped by week with weekly averages. Today is graded on pace and locks in at 10 PM. Also streaks, the weight chart and weigh-ins. |
 | **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), Apple Health connection, water goal, habits, saved foods, backup export. |
 
 ### Apple Health
