@@ -40,8 +40,8 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "My Diet reads your active calories burned to set your daily calorie target.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthShareUsageDescription": "My Diet reads your active calories, steps and sleep to set your daily calorie target and grade your daily report card.",
+          "NSHealthUpdateUsageDescription": "My Diet does not write to Apple Health. Apple requires this text because the Health library the app uses can save data.",
           "background": false
         }
       ]
