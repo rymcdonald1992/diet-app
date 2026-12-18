@@ -1,0 +1,201 @@
+import React, { useState } from 'react';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { removeEntry, togglePlanEaten } from '../actions';
+import { AddFoodModal } from '../components/AddFoodModal';
+import { Bar, Button, C, Card, H, Ring, Row, Sub } from '../components/ui';
+import { addDays, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
+import { useStore } from '../store';
+import { computeStreak } from '../streaks';
+import { Meal, MEAL_LABEL, MEALS } from '../types';
+
+export function TodayScreen() {
+  const { data, update } = useStore();
+  const [date, setDate] = useState(today());
+  const [adding, setAdding] = useState<Meal | null>(null);
+
+  const entries = data.entries.filter((e) => e.date === date);
+  const eaten = sumMacros(entries);
+  const target = macroTargets(data);
+  const left = target.calories - eaten.calories;
+  const water = data.water[date] ?? 0;
+  const done = data.habitsDone[date] ?? [];
+  const streak = computeStreak(data, 'target');
+  const glass = data.profile.units === 'imperial' ? 236.6 : 250; // 8 oz / 250 ml
+
+  const addWater = (ml: number) =>
+    update((d) => ({ ...d, water: { ...d.water, [date]: Math.max(0, (d.water[date] ?? 0) + ml) } }));
+
+  const toggleHabit = (h: string) =>
+    update((d) => {
+      const cur = d.habitsDone[date] ?? [];
+      return { ...d, habitsDone: { ...d.habitsDone, [date]: cur.includes(h) ? cur.filter((x) => x !== h) : [...cur, h] } };
+    });
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+        <Pressable onPress={() => setDate(addDays(date, -1))} hitSlop={12}>
+          <Text style={{ fontSize: 22, color: C.primary }}>‹</Text>
+        </Pressable>
+        <Pressable onPress={() => setDate(today())}>
+          <Text style={{ fontSize: 18, fontWeight: '700', color: C.text }}>{prettyDate(date)}</Text>
+        </Pressable>
+        <Pressable onPress={() => setDate(addDays(date, 1))} hitSlop={12}>
+          <Text style={{ fontSize: 22, color: C.primary }}>›</Text>
+        </Pressable>
+      </Row>
+
+      <Card>
+        <Row style={{ gap: 16 }}>
+          <Ring value={eaten.calories} max={target.calories}>
+            <Text style={{ fontSize: 28, fontWeight: '800', color: left < 0 ? C.danger : C.text }}>
+              {Math.abs(Math.round(left))}
+            </Text>
+            <Sub>{left < 0 ? 'over' : 'left'}</Sub>
+          </Ring>
+          <View style={{ flex: 1, gap: 8 }}>
+            <Sub>
+              {Math.round(eaten.calories)} / {target.calories} cal
+            </Sub>
+            <MacroRow label="Protein" value={eaten.protein} max={target.protein} color={C.protein} />
+            <MacroRow label="Carbs" value={eaten.carbs} max={target.carbs} color={C.carbs} />
+            <MacroRow label="Fat" value={eaten.fat} max={target.fat} color={C.fat} />
+          </View>
+        </Row>
+        {streak.current > 0 && (
+          <View style={{ marginTop: 12, backgroundColor: '#FFF7ED', borderRadius: 10, padding: 10 }}>
+            <Text style={{ color: '#C2410C', fontWeight: '600' }}>
+              🔥 {streak.current}-day on-target streak{streak.todayDone ? '' : ' — stay under today to keep it'}
+            </Text>
+          </View>
+        )}
+      </Card>
+
+      {MEALS.map((meal) => {
+        const planned = data.plan[date]?.[meal] ?? [];
+        // Diary entries not already represented by a ticked plan item.
+        const fromPlan = new Set(planned.map((p) => p.entryId).filter(Boolean));
+        const logged = entries.filter((e) => e.meal === meal && !fromPlan.has(e.id));
+        const mealCals = sumMacros(entries.filter((e) => e.meal === meal)).calories;
+        return (
+          <Card key={meal}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <H>{MEAL_LABEL[meal]}</H>
+              <Sub>{Math.round(mealCals)} cal</Sub>
+            </Row>
+            {planned.map((p) => (
+              <Pressable
+                key={p.id}
+                onPress={() => update((d) => togglePlanEaten(d, date, meal, p.id))}
+                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
+              >
+                <Check on={!!p.eaten} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 15, color: p.eaten ? C.sub : C.text }}>
+                    {p.name}
+                    {p.servings !== 1 ? ` ×${p.servings}` : ''}
+                  </Text>
+                  <Sub>{p.eaten ? 'Eaten · logged' : 'Planned — tap when eaten'}</Sub>
+                </View>
+                <Text style={{ color: C.sub }}>{Math.round(p.calories * p.servings)}</Text>
+              </Pressable>
+            ))}
+            {logged.map((e) => (
+              <Pressable
+                key={e.id}
+                onLongPress={() =>
+                  Alert.alert('Remove food?', e.name, [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Remove', style: 'destructive', onPress: () => update((d) => removeEntry(d, e.id)) },
+                  ])
+                }
+                style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
+              >
+                <View style={{ width: 30 }}>
+                  <Text style={{ color: C.primary }}>•</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 15, color: C.text }}>
+                    {e.name}
+                    {e.servings !== 1 ? ` ×${e.servings}` : ''}
+                  </Text>
+                  <Sub>
+                    P {Math.round(e.protein * e.servings)}g · C {Math.round(e.carbs * e.servings)}g · F{' '}
+                    {Math.round(e.fat * e.servings)}g
+                  </Sub>
+                </View>
+                <Text style={{ color: C.text }}>{Math.round(e.calories * e.servings)}</Text>
+              </Pressable>
+            ))}
+            {!planned.length && !logged.length && <Sub style={{ marginBottom: 4 }}>Nothing yet</Sub>}
+            <Button small kind="ghost" title="+ Add food" onPress={() => setAdding(meal)} style={{ marginTop: 8, alignSelf: 'flex-start' }} />
+          </Card>
+        );
+      })}
+      {entries.length > 0 && <Sub style={{ textAlign: 'center', marginBottom: 12 }}>Long-press a food to remove it</Sub>}
+
+      <Card>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <H>💧 Water</H>
+          <Sub>
+            {fmtWater(water, data.profile.units)} / {fmtWater(data.profile.waterGoalMl, data.profile.units)}
+          </Sub>
+        </Row>
+        <Bar value={water} max={data.profile.waterGoalMl} color={C.water} />
+        <Row style={{ gap: 8, marginTop: 12 }}>
+          <Button small kind="ghost" title="− Glass" onPress={() => addWater(-glass)} />
+          <Button small title={`+ Glass (${fmtWater(glass, data.profile.units)})`} onPress={() => addWater(glass)} style={{ flex: 1 }} />
+          <Button small kind="ghost" title="+ Bottle" onPress={() => addWater(glass * 2)} />
+        </Row>
+      </Card>
+
+      {data.profile.habits.length > 0 && (
+        <Card>
+          <H>Daily habits</H>
+          {data.profile.habits.map((h) => (
+            <Pressable key={h} onPress={() => toggleHabit(h)} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
+              <Check on={done.includes(h)} />
+              <Text style={{ fontSize: 15, color: C.text, flex: 1 }}>{h}</Text>
+            </Pressable>
+          ))}
+        </Card>
+      )}
+
+      <AddFoodModal visible={adding !== null} date={date} meal={adding ?? 'breakfast'} onClose={() => setAdding(null)} />
+    </ScrollView>
+  );
+}
+
+export function Check({ on }: { on: boolean }) {
+  return (
+    <View
+      style={{
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        borderWidth: 2,
+        borderColor: on ? C.primary : '#CBD5E1',
+        backgroundColor: on ? C.primary : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 8,
+      }}
+    >
+      {on && <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>✓</Text>}
+    </View>
+  );
+}
+
+function MacroRow({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+  return (
+    <View>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 3 }}>
+        <Text style={{ fontSize: 13, color: C.text }}>{label}</Text>
+        <Sub>
+          {Math.round(value)} / {max}g
+        </Sub>
+      </Row>
+      <Bar value={value} max={max} color={color} />
+    </View>
+  );
+}

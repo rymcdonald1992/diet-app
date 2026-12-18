@@ -1,0 +1,160 @@
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+export const MEAL_LABEL: Record<Meal, string> = {
+  breakfast: 'Breakfast',
+  lunch: 'Lunch',
+  dinner: 'Dinner',
+  snack: 'Snacks',
+};
+
+export type Macros = {
+  calories: number;
+  protein: number; // grams
+  carbs: number; // grams
+  fat: number; // grams
+};
+
+export type SavedFood = Macros & {
+  id: string;
+  name: string;
+  serving: string; // e.g. "1 cup", "100 g"
+  barcode?: string; // scanning this barcode picks this food straight away
+};
+
+/** A packaged food found by barcode (nutrition per 100 g). */
+export type ScannedProduct = {
+  code: string;
+  name: string;
+  brand: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  servingGrams?: number;
+  servingLabel?: string;
+};
+
+export type FoodEntry = Macros & {
+  id: string;
+  date: string; // YYYY-MM-DD
+  meal: Meal;
+  name: string;
+  servings: number; // macros above are per serving
+  savedFoodId?: string;
+};
+
+export type WeighIn = { date: string; kg: number };
+
+export type Sex = 'male' | 'female';
+export type Units = 'imperial' | 'metric';
+
+export const ACTIVITY = [
+  { key: 'sedentary', label: 'Sedentary (desk job)', factor: 1.2 },
+  { key: 'light', label: 'Light (1–3 workouts/wk)', factor: 1.375 },
+  { key: 'moderate', label: 'Moderate (3–5/wk)', factor: 1.55 },
+  { key: 'active', label: 'Very active (6–7/wk)', factor: 1.725 },
+] as const;
+export type Activity = (typeof ACTIVITY)[number]['key'];
+
+export type Profile = {
+  units: Units;
+  sex: Sex;
+  age: number;
+  heightCm: number;
+  startWeightKg: number; // used until the first weigh-in
+  goalWeightKg: number;
+  activity: Activity;
+  weeklyLossKg: number; // 0 = maintain
+  calorieOverride: number | null;
+  macroPct: { protein: number; carbs: number; fat: number }; // sums to 100
+  waterGoalMl: number;
+  habits: string[];
+};
+
+export type PlanItem = Macros & {
+  id: string;
+  name: string;
+  servings: number;
+  savedFoodId?: string;
+  eaten?: boolean; // ticked off -> also logged to the food diary
+  entryId?: string; // diary entry created when ticked
+};
+
+/** date (YYYY-MM-DD) -> meal -> planned foods */
+export type MealPlan = Record<string, Partial<Record<Meal, PlanItem[]>>>;
+
+export type ShopExtra = { id: string; name: string };
+
+export type Reminders = {
+  meals: boolean;
+  times: Record<Meal, string>; // "HH:MM"
+  shopping: boolean;
+  shopWeekday: number; // 1 = Sunday ... 7 = Saturday (iOS convention)
+  shopTime: string; // "HH:MM"
+};
+
+/** A reminder you create yourself: any text, any times, chosen days or a single date. */
+export type CustomReminder = {
+  id: string;
+  emoji: string;
+  title: string;
+  body: string;
+  enabled: boolean;
+  times: string[]; // "HH:MM", one or more per day
+  repeat: 'weekly' | 'once';
+  days: number[]; // weekly: 1 = Sunday ... 7 = Saturday; all 7 = every day
+  date: string; // once: YYYY-MM-DD
+};
+
+export type AppData = {
+  version: 1;
+  onboarded: boolean;
+  profile: Profile;
+  entries: FoodEntry[];
+  savedFoods: SavedFood[];
+  weighIns: WeighIn[];
+  water: Record<string, number>; // date -> ml
+  habitsDone: Record<string, string[]>; // date -> habit names completed
+  plan: MealPlan;
+  shopChecked: Record<string, string[]>; // week start (Monday) -> item keys bought
+  shopExtras: Record<string, ShopExtra[]>; // week start -> extra manual items
+  reminders: Reminders;
+  customReminders: CustomReminder[];
+  barcodeCache: Record<string, ScannedProduct>;
+};
+
+export const DEFAULT_DATA: AppData = {
+  version: 1,
+  onboarded: false,
+  profile: {
+    units: 'imperial',
+    sex: 'male',
+    age: 33,
+    heightCm: 178,
+    startWeightKg: 90,
+    goalWeightKg: 80,
+    activity: 'light',
+    weeklyLossKg: 0.5,
+    calorieOverride: null,
+    macroPct: { protein: 30, carbs: 40, fat: 30 },
+    waterGoalMl: 2500,
+    habits: ['No snacking after 8pm', 'Walk 30 min', 'Ate vegetables'],
+  },
+  entries: [],
+  savedFoods: [],
+  weighIns: [],
+  water: {},
+  habitsDone: {},
+  plan: {},
+  shopChecked: {},
+  shopExtras: {},
+  reminders: {
+    meals: true,
+    times: { breakfast: '07:30', lunch: '12:00', dinner: '18:00', snack: '15:00' },
+    shopping: true,
+    shopWeekday: 1,
+    shopTime: '10:00',
+  },
+  customReminders: [],
+  barcodeCache: {},
+};

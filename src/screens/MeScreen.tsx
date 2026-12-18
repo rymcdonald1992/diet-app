@@ -1,0 +1,216 @@
+import React, { useState } from 'react';
+import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { ProfileForm } from '../components/ProfileForm';
+import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
+import { calorieTarget, macroTargets, ML_PER_OZ, num, tdee, currentWeightKg, uid } from '../calc';
+import { DB_CREDIT } from '../foodDb';
+import { useStore } from '../store';
+import { DEFAULT_DATA, SavedFood } from '../types';
+
+export function MeScreen() {
+  const { data, update, replaceAll } = useStore();
+  const p = data.profile;
+  const target = macroTargets(data);
+  const [editProfile, setEditProfile] = useState(false);
+  const [newHabit, setNewHabit] = useState('');
+  const [editing, setEditing] = useState<SavedFood | null>(null);
+  const [override, setOverride] = useState(p.calorieOverride ? String(p.calorieOverride) : '');
+  const [waterGoal, setWaterGoal] = useState(
+    String(p.units === 'imperial' ? Math.round(p.waterGoalMl / ML_PER_OZ) : p.waterGoalMl)
+  );
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <Card>
+        <H>🎯 Daily targets</H>
+        <Text style={{ fontSize: 30, fontWeight: '800', color: C.text }}>{target.calories} cal</Text>
+        <Sub>
+          Protein {target.protein}g · Carbs {target.carbs}g · Fat {target.fat}g
+        </Sub>
+        <Sub style={{ marginTop: 6 }}>
+          You burn about {Math.round(tdee(p, currentWeightKg(data)))} cal/day.
+          {p.calorieOverride ? ' Using your custom target.' : ''}
+        </Sub>
+        <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
+          <Field
+            style={{ flex: 1, marginBottom: 0 }}
+            label="Custom calorie target (optional)"
+            value={override}
+            onChangeText={setOverride}
+            keyboardType="number-pad"
+            placeholder={String(calorieTarget({ ...data, profile: { ...p, calorieOverride: null } }))}
+          />
+          <Button
+            small
+            title="Set"
+            onPress={() => update((d) => ({ ...d, profile: { ...d.profile, calorieOverride: num(override) || null } }))}
+          />
+        </Row>
+        <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
+          <Field
+            style={{ flex: 1, marginBottom: 0 }}
+            label="Water goal"
+            value={waterGoal}
+            onChangeText={setWaterGoal}
+            keyboardType="number-pad"
+            suffix={p.units === 'imperial' ? 'oz' : 'ml'}
+          />
+          <Button
+            small
+            title="Set"
+            onPress={() => {
+              const v = num(waterGoal);
+              if (v > 0)
+                update((d) => ({ ...d, profile: { ...d.profile, waterGoalMl: p.units === 'imperial' ? v * ML_PER_OZ : v } }));
+            }}
+          />
+        </Row>
+        <Button kind="ghost" title={editProfile ? 'Close profile' : 'Edit my stats & goal'} onPress={() => setEditProfile(!editProfile)} style={{ marginTop: 12 }} />
+        {editProfile && (
+          <ProfileForm
+            profile={p}
+            onSave={(np) => {
+              update((d) => ({ ...d, profile: np }));
+              setEditProfile(false);
+            }}
+          />
+        )}
+      </Card>
+
+      <Card>
+        <H>✅ Daily habits</H>
+        {p.habits.map((h) => (
+          <Row key={h} style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>{h}</Text>
+            <Pressable
+              onPress={() => update((d) => ({ ...d, profile: { ...d.profile, habits: d.profile.habits.filter((x) => x !== h) } }))}
+              hitSlop={10}
+            >
+              <Text style={{ color: C.sub, fontSize: 18 }}>✕</Text>
+            </Pressable>
+          </Row>
+        ))}
+        <Row style={{ gap: 8, marginTop: 8 }}>
+          <View style={[s.inputWrap, { flex: 1 }]}>
+            <TextInput style={s.input} placeholder="New habit" placeholderTextColor="#9CA3AF" value={newHabit} onChangeText={setNewHabit} />
+          </View>
+          <Button
+            small
+            title="Add"
+            disabled={!newHabit.trim() || p.habits.includes(newHabit.trim())}
+            onPress={() => {
+              update((d) => ({ ...d, profile: { ...d.profile, habits: [...d.profile.habits, newHabit.trim()] } }));
+              setNewHabit('');
+            }}
+          />
+        </Row>
+      </Card>
+
+      <Card>
+        <H>★ My foods ({data.savedFoods.length})</H>
+        {!data.savedFoods.length && <Sub>Foods you save while logging or planning show up here.</Sub>}
+        {[...data.savedFoods]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((f) => (
+            <Pressable key={f.id} onPress={() => setEditing(f)}>
+              <Row style={{ justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: C.text, fontSize: 15 }}>{f.name}</Text>
+                  <Sub>
+                    {f.serving} · P {f.protein}g · C {f.carbs}g · F {f.fat}g
+                  </Sub>
+                </View>
+                <Text style={{ color: C.text, fontWeight: '600' }}>{Math.round(f.calories)}</Text>
+              </Row>
+            </Pressable>
+          ))}
+        <Button
+          small
+          kind="ghost"
+          title="+ New food"
+          style={{ marginTop: 10, alignSelf: 'flex-start' }}
+          onPress={() => setEditing({ id: '', name: '', serving: '1 serving', calories: 0, protein: 0, carbs: 0, fat: 0 })}
+        />
+        {editing && (
+          <FoodEditor
+            food={editing}
+            onCancel={() => setEditing(null)}
+            onDelete={() => {
+              update((d) => ({ ...d, savedFoods: d.savedFoods.filter((x) => x.id !== editing.id) }));
+              setEditing(null);
+            }}
+            onSave={(f) => {
+              update((d) =>
+                f.id
+                  ? { ...d, savedFoods: d.savedFoods.map((x) => (x.id === f.id ? f : x)) }
+                  : { ...d, savedFoods: [...d.savedFoods, { ...f, id: uid() }] }
+              );
+              setEditing(null);
+            }}
+          />
+        )}
+      </Card>
+
+      <Card>
+        <H>💾 Your data</H>
+        <Sub style={{ marginBottom: 10 }}>
+          Everything is stored only on this phone. Export a backup now and then (save it to Notes or Files).
+        </Sub>
+        <Sub style={{ marginBottom: 10 }}>{DB_CREDIT} Barcode data: Open Food Facts (openfoodfacts.org), ODbL.</Sub>
+        <Button kind="ghost" title="Export backup" onPress={() => Share.share({ message: JSON.stringify(data) })} />
+        <Button
+          kind="danger"
+          title="Erase everything"
+          style={{ marginTop: 8 }}
+          onPress={() =>
+            Alert.alert('Erase all data?', 'This deletes your logs, plans, foods and weigh-ins.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Erase', style: 'destructive', onPress: () => replaceAll(DEFAULT_DATA) },
+            ])
+          }
+        />
+      </Card>
+    </ScrollView>
+  );
+}
+
+function FoodEditor({
+  food,
+  onSave,
+  onCancel,
+  onDelete,
+}: {
+  food: SavedFood;
+  onSave: (f: SavedFood) => void;
+  onCancel: () => void;
+  onDelete: () => void;
+}) {
+  const [name, setName] = useState(food.name);
+  const [serving, setServing] = useState(food.serving);
+  const [cal, setCal] = useState(String(food.calories || ''));
+  const [p, setP] = useState(String(food.protein || ''));
+  const [c, setC] = useState(String(food.carbs || ''));
+  const [f, setF] = useState(String(food.fat || ''));
+  return (
+    <View style={{ marginTop: 12, padding: 12, backgroundColor: C.bg, borderRadius: 12 }}>
+      <Field label="Name" value={name} onChangeText={setName} />
+      <Field label="Serving" value={serving} onChangeText={setServing} />
+      <Field label="Calories" value={cal} onChangeText={setCal} keyboardType="decimal-pad" />
+      <Row style={{ gap: 8 }}>
+        <Field style={{ flex: 1 }} label="Protein g" value={p} onChangeText={setP} keyboardType="decimal-pad" />
+        <Field style={{ flex: 1 }} label="Carbs g" value={c} onChangeText={setC} keyboardType="decimal-pad" />
+        <Field style={{ flex: 1 }} label="Fat g" value={f} onChangeText={setF} keyboardType="decimal-pad" />
+      </Row>
+      <Row style={{ gap: 8 }}>
+        <Button
+          small
+          title="Save"
+          disabled={!name.trim()}
+          onPress={() => onSave({ ...food, name: name.trim(), serving: serving.trim() || '1 serving', calories: num(cal), protein: num(p), carbs: num(c), fat: num(f) })}
+        />
+        <Button small kind="ghost" title="Cancel" onPress={onCancel} />
+        {food.id ? <Button small kind="danger" title="Delete" onPress={onDelete} style={{ marginLeft: 'auto' }} /> : null}
+      </Row>
+    </View>
+  );
+}

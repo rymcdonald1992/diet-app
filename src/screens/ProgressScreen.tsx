@@ -1,0 +1,147 @@
+import React, { useState } from 'react';
+import { Alert, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import { Streaks } from '../components/Streaks';
+import { Button, C, Card, Field, H, Row, Sub } from '../components/ui';
+import {
+  currentWeightKg,
+  displayToKg,
+  fmtWeight,
+  goalEta,
+  kgToDisplay,
+  num,
+  prettyDate,
+  today,
+  weightUnit,
+} from '../calc';
+import { useStore } from '../store';
+
+export function ProgressScreen() {
+  const { data, update } = useStore();
+  const units = data.profile.units;
+  const [input, setInput] = useState('');
+  const sorted = [...data.weighIns].sort((a, b) => a.date.localeCompare(b.date));
+  const cur = currentWeightKg(data);
+  const start = sorted[0]?.kg ?? data.profile.startWeightKg;
+  const goal = data.profile.goalWeightKg;
+  const lost = start - cur;
+  const eta = goalEta(data);
+
+  const save = () => {
+    const v = num(input);
+    if (v <= 0) return;
+    const kg = displayToKg(v, units);
+    const d = today();
+    update((x) => ({ ...x, weighIns: [...x.weighIns.filter((w) => w.date !== d), { date: d, kg }] }));
+    setInput('');
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+      <Streaks />
+
+      <Card>
+        <H>⚖️ Weight</H>
+        <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+          <Stat label="Current" value={fmtWeight(cur, units)} />
+          <Stat label={lost >= 0 ? 'Lost' : 'Gained'} value={fmtWeight(Math.abs(lost), units)} />
+          <Stat label="To goal" value={fmtWeight(Math.max(0, cur - goal), units)} />
+        </Row>
+        {eta && <Sub style={{ marginBottom: 12 }}>At your planned pace you’ll hit {fmtWeight(goal, units)} around {eta}.</Sub>}
+        <WeightChart points={sorted.slice(-60)} goalKg={goal} units={units} />
+        <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
+          <Field
+            style={{ flex: 1, marginBottom: 0 }}
+            label="Today's weigh-in"
+            value={input}
+            onChangeText={setInput}
+            keyboardType="decimal-pad"
+            suffix={weightUnit(units)}
+            placeholder={kgToDisplay(cur, units).toFixed(1)}
+            onSubmitEditing={save}
+          />
+          <Button title="Save" onPress={save} disabled={!input.trim()} />
+        </Row>
+      </Card>
+
+      {sorted.length > 0 && (
+        <Card>
+          <H>History</H>
+          {[...sorted].reverse().slice(0, 30).map((w, i, arr) => {
+            const prev = arr[i + 1];
+            const diff = prev ? kgToDisplay(w.kg - prev.kg, units) : 0;
+            return (
+              <Pressable
+                key={w.date}
+                onLongPress={() =>
+                  Alert.alert('Delete weigh-in?', prettyDate(w.date), [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Delete', style: 'destructive', onPress: () => update((x) => ({ ...x, weighIns: x.weighIns.filter((y) => y.date !== w.date) })) },
+                  ])
+                }
+              >
+                <Row style={{ justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
+                  <Text style={{ color: C.text }}>{prettyDate(w.date)}</Text>
+                  <Row style={{ gap: 10 }}>
+                    {prev && (
+                      <Text style={{ color: diff <= 0 ? C.primary : C.danger, fontSize: 13 }}>
+                        {diff > 0 ? '+' : ''}
+                        {diff.toFixed(1)}
+                      </Text>
+                    )}
+                    <Text style={{ color: C.text, fontWeight: '600' }}>{fmtWeight(w.kg, units)}</Text>
+                  </Row>
+                </Row>
+              </Pressable>
+            );
+          })}
+          <Sub style={{ marginTop: 8 }}>Long-press to delete</Sub>
+        </Card>
+      )}
+    </ScrollView>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ alignItems: 'center', flex: 1 }}>
+      <Text style={{ fontSize: 18, fontWeight: '700', color: C.text }}>{value}</Text>
+      <Sub>{label}</Sub>
+    </View>
+  );
+}
+
+function WeightChart({ points, goalKg, units }: { points: { date: string; kg: number }[]; goalKg: number; units: 'imperial' | 'metric' }) {
+  const { width } = useWindowDimensions();
+  const W = width - 64;
+  const H = 160;
+  const pad = 24;
+  if (points.length < 2) {
+    return (
+      <View style={{ height: 80, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg, borderRadius: 12 }}>
+        <Sub>Log two or more weigh-ins to see your trend</Sub>
+      </View>
+    );
+  }
+  const vals = points.map((p) => kgToDisplay(p.kg, units));
+  const g = kgToDisplay(goalKg, units);
+  const lo = Math.min(...vals, g) - 1;
+  const hi = Math.max(...vals, g) + 1;
+  const x = (i: number) => pad + (i / (points.length - 1)) * (W - pad * 2);
+  const y = (v: number) => pad / 2 + (1 - (v - lo) / (hi - lo)) * (H - pad);
+  return (
+    <Svg width={W} height={H}>
+      <Line x1={pad} x2={W - pad} y1={y(g)} y2={y(g)} stroke={C.primary} strokeDasharray="4 4" strokeWidth={1} />
+      <SvgText x={W - pad} y={y(g) - 4} fontSize={10} fill={C.primary} textAnchor="end">
+        goal
+      </SvgText>
+      <Polyline points={vals.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={C.text} strokeWidth={2} />
+      {vals.map((v, i) => (
+        <Circle key={i} cx={x(i)} cy={y(v)} r={3} fill={C.text} />
+      ))}
+      <SvgText x={pad} y={H - 2} fontSize={10} fill={C.sub}>
+        {hi.toFixed(0)}–{lo.toFixed(0)} {weightUnit(units)}
+      </SvgText>
+    </Svg>
+  );
+}
