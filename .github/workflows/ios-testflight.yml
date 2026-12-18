@@ -62,7 +62,22 @@ jobs:
           npx eslint .
 
       - name: Generate Xcode project
-        run: npx expo prebuild --platform ios --clean
+        run: |
+          set -o pipefail
+          npx expo prebuild --platform ios --clean 2>&1 | tee "$RUNNER_TEMP/prebuild.log"
+          # React Native downloads prebuilt frameworks while installing pods. If that download fails it
+          # silently "builds from source" and the app ships without ReactNativeDependencies.framework,
+          # which crashes at launch. Retry the pod install until the prebuilt download works.
+          for i in 1 2 3; do
+            grep -q "reverting to building from source" "$RUNNER_TEMP/prebuild.log" || break
+            echo "::warning::React Native prebuilt download failed (attempt $i); retrying pod install"
+            sleep $((i * 20))
+            (cd ios && pod install 2>&1) | tee "$RUNNER_TEMP/prebuild.log"
+          done
+          if grep -q "reverting to building from source" "$RUNNER_TEMP/prebuild.log"; then
+            echo "::error::Couldn't download React Native's prebuilt frameworks (repo.reactnative.dev). Run the workflow again in a few minutes."
+            exit 1
+          fi
 
       - name: Write App Store Connect API key
         run: |
@@ -97,6 +112,26 @@ jobs:
           plutil -p "$RUNNER_TEMP/entitlements.plist" || true
           grep -q "com.apple.developer.healthkit" "$RUNNER_TEMP/entitlements.plist" \
             || { echo "::error::HealthKit entitlement missing from the archived app — Apple Health would not work. Send this log to Claude."; exit 1; }
+
+      - name: Check bundled frameworks
+        run: |
+          # Every @rpath framework the app or its frameworks link against must be inside the app,
+          # otherwise it crashes at launch ("Library not loaded").
+          APP=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app | head -1)
+          missing=""
+          for bin in "$APP/$(basename "$APP" .app)" "$APP"/Frameworks/*.framework/*; do
+            [ -f "$bin" ] && file "$bin" | grep -q "Mach-O" || continue
+            for dep in $(otool -L "$bin" | awk '/@rpath\/.*\.framework/ {print $1}'); do
+              fw=$(echo "$dep" | sed -E 's#@rpath/([^/]+\.framework)/.*#\1#')
+              [ -d "$APP/Frameworks/$fw" ] || missing="$missing $fw(needed by $(basename "$bin"))"
+            done
+          done
+          ls "$APP/Frameworks"
+          if [ -n "$missing" ]; then
+            echo "::error::Frameworks missing from the app, it would crash at launch:$missing"
+            exit 1
+          fi
+          echo "All linked frameworks are bundled."
 
       - name: Sign and upload to TestFlight
         run: |
