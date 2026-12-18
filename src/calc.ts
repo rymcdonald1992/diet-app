@@ -156,3 +156,14 @@ export function fmtHM(hm: string): string {
   const d = new Date(2000, 0, 1, hour, minute);
   return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
+
+export function shiftTime(hm: string, mins: number): string {
+  const { hour, minute } = parseHM(hm);
+  const t = (((hour * 60 + minute + mins) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+export function hmToMin(hm: string): number {
+  const { hour, minute } = parseHM(hm);
+  return hour * 60 + minute;
+}
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

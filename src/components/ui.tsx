@@ -196,3 +196,13 @@ export const s = StyleSheet.create({
   segText: { fontSize: 14, color: C.sub },
   barTrack: { height: 8, backgroundColor: C.line, borderRadius: 4, overflow: 'hidden' },
 });
+
+export function Stepper({ label, onMinus, onPlus }: { label: string; onMinus: () => void; onPlus: () => void }) {
+  return (
+    <Row style={{ gap: 6 }}>
+      <Button small kind="ghost" title="−" onPress={onMinus} />
+      <Text style={{ minWidth: 76, textAlign: 'center', fontSize: 15, fontWeight: '600', color: C.text }}>{label}</Text>
+      <Button small kind="ghost" title="+" onPress={onPlus} />
+    </Row>
+  );
+}

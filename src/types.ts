@@ -79,6 +79,19 @@ export type Reminders = {
   shopTime: string; // "HH:MM"
 };
 
+/** A reminder you create yourself: any text, any times, chosen days or a single date. */
+export type CustomReminder = {
+  id: string;
+  emoji: string;
+  title: string;
+  body: string;
+  enabled: boolean;
+  times: string[]; // "HH:MM", one or more per day
+  repeat: 'weekly' | 'once';
+  days: number[]; // weekly: 1 = Sunday ... 7 = Saturday; all 7 = every day
+  date: string; // once: YYYY-MM-DD
+};
+
 export type AppData = {
   version: 1;
   onboarded: boolean;
@@ -92,6 +105,7 @@ export type AppData = {
   shopChecked: Record<string, string[]>; // week start (Monday) -> item keys bought
   shopExtras: Record<string, ShopExtra[]>; // week start -> extra manual items
   reminders: Reminders;
+  customReminders: CustomReminder[];
 };
 
 export const DEFAULT_DATA: AppData = {
@@ -126,4 +140,5 @@ export const DEFAULT_DATA: AppData = {
     shopWeekday: 1,
     shopTime: '10:00',
   },
+  customReminders: [],
 };

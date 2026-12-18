@@ -8,6 +8,7 @@ import { rescheduleAll } from './src/reminders';
 import { MeScreen } from './src/screens/MeScreen';
 import { PlanScreen } from './src/screens/PlanScreen';
 import { ProgressScreen } from './src/screens/ProgressScreen';
+import { RemindersScreen } from './src/screens/RemindersScreen';
 import { ShopScreen } from './src/screens/ShopScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
@@ -17,6 +18,7 @@ const TABS = [
   { key: 'plan', label: 'Plan', icon: '📅', Screen: PlanScreen },
   { key: 'shop', label: 'Shop', icon: '🛒', Screen: ShopScreen },
   { key: 'progress', label: 'Progress', icon: '🔥', Screen: ProgressScreen },
+  { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
   { key: 'me', label: 'Me', icon: '⚙️', Screen: MeScreen },
 ] as const;
 
@@ -76,7 +78,7 @@ function Root() {
           return (
             <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ flex: 1, alignItems: 'center' }}>
               <Text style={{ fontSize: 20, opacity: on ? 1 : 0.45 }}>{t.icon}</Text>
-              <Text style={{ fontSize: 11, marginTop: 2, color: on ? C.primary : C.sub, fontWeight: on ? '700' : '500' }}>{t.label}</Text>
+              <Text style={{ fontSize: 10, marginTop: 2, color: on ? C.primary : C.sub, fontWeight: on ? '700' : '500' }}>{t.label}</Text>
             </Pressable>
           );
         })}
@@ -100,7 +102,7 @@ function useReminderSync() {
     }, 1500);
   };
 
-  useEffect(sync, [data.plan, data.reminders, data.shopChecked, data.shopExtras, data.onboarded]);
+  useEffect(sync, [data.plan, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.onboarded]);
 
   // Re-plan the rolling 7-day window whenever the app comes back to the foreground.
   useEffect(() => {

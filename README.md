@@ -9,14 +9,21 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 | **Today** | Calories left (ring), protein/carbs/fat bars, breakfast/lunch/dinner/snacks. Planned foods show up with a checkbox: tap it when you eat the food and it's logged. Also water glasses and daily habits. |
 | **Plan** | Monday–Sunday week calendar. Fill in breakfast, lunch, dinner and snacks for each day. Shows planned calories against your target. You can copy last week's plan. |
 | **Shop** | Grocery list built from the week's plan (foods merged, with servings counted). Check items off and add your own extras. |
+| **Reminders** | Make your own notifications for anything: your text, any number of times a day, chosen days (or a one-time date), "every few hours" helper, on/off switches and a "send me a test" button. Meal and grocery reminder settings live here too. |
 | **Progress** | Streaks (on target, followed plan, logged food, water goal, all habits) with current run, best run and the last 14 days. Weight log with a trend chart and a goal date. |
-| **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), water goal, reminder times, habits, saved foods, backup export. |
+| **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), water goal, habits, saved foods, backup export. |
+
+### Food database
+"Add food" searches about 6,500 built-in foods (calories, protein, carbs and fat per 100 g) plus your own saved foods. It works offline. Pick a food, enter grams or ounces, and it does the math. Turn on "Save this amount" to make it a one-tap favourite.
+
+Data: USDA FoodData Central SR Legacy (public domain), packaged as the [TempoLife food dataset](https://tempolife.app) (CC-BY-4.0). `scripts/build-foods.py` regenerates `src/data/foods.json`.
 
 ### Reminders
+- **Your own reminders**: anything you want, e.g. "💧 Drink water" every 2 hours from 9 to 9, or "⚖️ Weigh in" Mondays at 7.
 - **Meal reminders**: at each meal time (adjustable) you get a notification listing what's planned, e.g. "🥗 Lunch time — On your plan: Chicken salad, Apple". Meals you've already ticked off are skipped.
 - **Grocery reminder**: once a week on the day and time you choose, listing what's still unchecked on the shopping list. A Saturday or Sunday trip shops for the coming week.
 
-Reminders are local notifications. The app schedules the next 7 days each time you change the plan or open the app, so open it at least once a week to keep them going.
+Reminders are local notifications. Your own repeating reminders keep going on their own. Meal and grocery reminders are scheduled 7 days ahead each time you change the plan or open the app, so open it at least once a week to keep those going. iPhone allows about 64 scheduled alerts per app, and the Reminders tab shows how many you're using.
 
 ## Running it on your iPhone
 

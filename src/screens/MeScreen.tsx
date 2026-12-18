@@ -1,18 +1,15 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
-import { Button, C, Card, Field, H, Row, s, Segmented, Sub } from '../components/ui';
-import { calorieTarget, fmtHM, macroTargets, ML_PER_OZ, num, parseHM, tdee, currentWeightKg, uid } from '../calc';
-import { ensurePermission } from '../reminders';
+import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
+import { calorieTarget, macroTargets, ML_PER_OZ, num, tdee, currentWeightKg, uid } from '../calc';
+import { DB_CREDIT } from '../foodDb';
 import { useStore } from '../store';
-import { DEFAULT_DATA, Meal, MEAL_LABEL, MEALS, SavedFood } from '../types';
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+import { DEFAULT_DATA, SavedFood } from '../types';
 
 export function MeScreen() {
   const { data, update, replaceAll } = useStore();
   const p = data.profile;
-  const r = data.reminders;
   const target = macroTargets(data);
   const [editProfile, setEditProfile] = useState(false);
   const [newHabit, setNewHabit] = useState('');
@@ -21,22 +18,6 @@ export function MeScreen() {
   const [waterGoal, setWaterGoal] = useState(
     String(p.units === 'imperial' ? Math.round(p.waterGoalMl / ML_PER_OZ) : p.waterGoalMl)
   );
-
-  const setReminders = (patch: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...patch } }));
-
-  const shiftTime = (hm: string, mins: number) => {
-    const { hour, minute } = parseHM(hm);
-    const t = (hour * 60 + minute + mins + 1440) % 1440;
-    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-  };
-
-  const turnOn = async (patch: Partial<typeof r>) => {
-    const ok = await ensurePermission();
-    if (!ok) {
-      Alert.alert('Notifications are off', 'Turn on notifications for this app in iPhone Settings to get reminders.');
-    }
-    setReminders(patch);
-  };
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
@@ -93,49 +74,6 @@ export function MeScreen() {
               setEditProfile(false);
             }}
           />
-        )}
-      </Card>
-
-      <Card>
-        <H>🔔 Reminders</H>
-        <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 15, color: C.text }}>Meal reminders</Text>
-            <Sub>Tells you what's on your plan at each meal time</Sub>
-          </View>
-          <Switch value={r.meals} onValueChange={(v) => (v ? turnOn({ meals: true }) : setReminders({ meals: false }))} trackColor={{ true: C.primary }} />
-        </Row>
-        {r.meals &&
-          MEALS.map((m: Meal) => (
-            <Row key={m} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
-              <Text style={{ color: C.text, fontSize: 15 }}>{MEAL_LABEL[m]}</Text>
-              <Stepper
-                label={fmtHM(r.times[m])}
-                onMinus={() => setReminders({ times: { ...r.times, [m]: shiftTime(r.times[m], -15) } })}
-                onPlus={() => setReminders({ times: { ...r.times, [m]: shiftTime(r.times[m], 15) } })}
-              />
-            </Row>
-          ))}
-        <View style={{ height: 1, backgroundColor: C.line, marginVertical: 10 }} />
-        <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 15, color: C.text }}>Grocery reminder</Text>
-            <Sub>Weekly nudge with what's still left on your shopping list</Sub>
-          </View>
-          <Switch value={r.shopping} onValueChange={(v) => (v ? turnOn({ shopping: true }) : setReminders({ shopping: false }))} trackColor={{ true: C.primary }} />
-        </Row>
-        {r.shopping && (
-          <>
-            <Segmented options={WEEKDAYS.map((w, i) => ({ value: i + 1, label: w.slice(0, 2) }))} value={r.shopWeekday} onChange={(v) => setReminders({ shopWeekday: v })} />
-            <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
-              <Text style={{ color: C.text, fontSize: 15 }}>{WEEKDAYS[r.shopWeekday - 1]} at</Text>
-              <Stepper
-                label={fmtHM(r.shopTime)}
-                onMinus={() => setReminders({ shopTime: shiftTime(r.shopTime, -30) })}
-                onPlus={() => setReminders({ shopTime: shiftTime(r.shopTime, 30) })}
-              />
-            </Row>
-          </>
         )}
       </Card>
 
@@ -218,6 +156,7 @@ export function MeScreen() {
         <Sub style={{ marginBottom: 10 }}>
           Everything is stored only on this phone. Export a backup now and then (save it to Notes or Files).
         </Sub>
+        <Sub style={{ marginBottom: 10 }}>{DB_CREDIT}</Sub>
         <Button kind="ghost" title="Export backup" onPress={() => Share.share({ message: JSON.stringify(data) })} />
         <Button
           kind="danger"
@@ -232,16 +171,6 @@ export function MeScreen() {
         />
       </Card>
     </ScrollView>
-  );
-}
-
-function Stepper({ label, onMinus, onPlus }: { label: string; onMinus: () => void; onPlus: () => void }) {
-  return (
-    <Row style={{ gap: 6 }}>
-      <Button small kind="ghost" title="−" onPress={onMinus} />
-      <Text style={{ minWidth: 76, textAlign: 'center', fontSize: 15, fontWeight: '600', color: C.text }}>{label}</Text>
-      <Button small kind="ghost" title="+" onPress={onPlus} />
-    </Row>
   );
 }
 

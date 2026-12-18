@@ -1,9 +1,12 @@
 import * as Notifications from 'expo-notifications';
-import { addDays, parseHM, today, weekStart } from './calc';
+import { addDays, parseHM, today, WEEKDAYS, weekStart } from './calc';
 import { shoppingList } from './shopping';
-import { AppData, MEAL_LABEL, MEALS, Meal } from './types';
+import { AppData, CustomReminder, MEAL_LABEL, MEALS, Meal } from './types';
 
 const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };
+
+/** iOS keeps at most 64 pending notifications per app; leave a little headroom. */
+export const MAX_SCHEDULED = 60;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -22,6 +25,12 @@ export async function ensurePermission(): Promise<boolean> {
   return req.granted;
 }
 
+export async function permissionStatus(): Promise<'granted' | 'denied' | 'undetermined'> {
+  const cur = await Notifications.getPermissionsAsync();
+  if (cur.granted) return 'granted';
+  return cur.canAskAgain ? 'undetermined' : 'denied';
+}
+
 function at(date: string, hm: string): Date {
   const [y, m, d] = date.split('-').map(Number);
   const { hour, minute } = parseHM(hm);
@@ -33,47 +42,48 @@ export function shoppingWeekFor(date: string): string {
   return weekStart(addDays(date, 2));
 }
 
-/**
- * Wipes and re-creates every reminder from the current plan. Cheap enough to run after each
- * change; iOS allows 64 pending notifications and this schedules at most ~30.
- */
-export async function rescheduleAll(data: AppData): Promise<void> {
-  await Notifications.cancelAllScheduledNotificationsAsync();
-  const r = data.reminders;
-  if (!r.meals && !r.shopping) return;
-  if (!(await ensurePermission())) return;
+type Req = Notifications.NotificationRequestInput;
 
+function customRequests(r: CustomReminder, now: number): Req[] {
+  if (!r.enabled || !r.times.length) return [];
+  const content = { title: `${r.emoji} ${r.title}`.trim(), body: r.body || undefined, sound: true };
+  const T = Notifications.SchedulableTriggerInputTypes;
+  if (r.repeat === 'once') {
+    return r.times
+      .map((hm) => at(r.date, hm))
+      .filter((d) => d.getTime() > now)
+      .map((date) => ({ content, trigger: { type: T.DATE, date } }));
+  }
+  const everyDay = r.days.length === 7;
+  return r.times.flatMap((hm): Req[] => {
+    const { hour, minute } = parseHM(hm);
+    if (everyDay) return [{ content, trigger: { type: T.DAILY, hour, minute } }];
+    return r.days.map((weekday) => ({ content, trigger: { type: T.WEEKLY, weekday, hour, minute } }));
+  });
+}
+
+/** How many iOS notification slots one custom reminder uses. */
+export function slotsUsed(r: CustomReminder): number {
+  return customRequests(r, Date.now()).length;
+}
+
+/** Everything that should be scheduled, highest priority first. */
+export function buildRequests(data: AppData): Req[] {
   const now = Date.now();
   const t = today();
+  const r = data.reminders;
+  const out: Req[] = [];
 
-  if (r.meals) {
-    for (let i = 0; i < 7; i++) {
-      const date = addDays(t, i);
-      for (const meal of MEALS) {
-        const items = (data.plan[date]?.[meal] ?? []).filter((x) => !x.eaten);
-        if (!items.length) continue;
-        const when = at(date, r.times[meal]);
-        if (when.getTime() <= now) continue;
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title: `${MEAL_EMOJI[meal]} ${MEAL_LABEL[meal]} time`,
-            body: 'On your plan: ' + items.map((x) => (x.servings !== 1 ? `${x.name} ×${x.servings}` : x.name)).join(', '),
-            sound: true,
-          },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
-        });
-      }
-    }
-  }
+  // 1. Your own reminders come first.
+  for (const c of data.customReminders) out.push(...customRequests(c, now));
 
+  // 2. Shopping trip (next two occurrences).
   if (r.shopping) {
-    // Next two shopping days.
-    let scheduled = 0;
-    for (let i = 0; i < 15 && scheduled < 2; i++) {
+    let n = 0;
+    for (let i = 0; i < 15 && n < 2; i++) {
       const date = addDays(t, i);
       const [y, m, d] = date.split('-').map(Number);
-      const weekday = new Date(y, m - 1, d).getDay() + 1; // 1 = Sunday
-      if (weekday !== r.shopWeekday) continue;
+      if (new Date(y, m - 1, d).getDay() + 1 !== r.shopWeekday) continue;
       const when = at(date, r.shopTime);
       if (when.getTime() <= now) continue;
       const wk = shoppingWeekFor(date);
@@ -84,11 +94,68 @@ export async function rescheduleAll(data: AppData): Promise<void> {
           left.slice(0, 8).map((x) => x.name).join(', ') +
           (left.length > 8 ? '…' : '')
         : "Nothing on the list yet — plan this week's meals so you know what to buy.";
-      await Notifications.scheduleNotificationAsync({
+      out.push({
         content: { title: '🛒 Grocery run', body, sound: true },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
       });
-      scheduled++;
+      n++;
     }
   }
+
+  // 3. Planned meals over the next 7 days, soonest first.
+  if (r.meals) {
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(t, i);
+      for (const meal of MEALS) {
+        const items = (data.plan[date]?.[meal] ?? []).filter((x) => !x.eaten);
+        if (!items.length) continue;
+        const when = at(date, r.times[meal]);
+        if (when.getTime() <= now) continue;
+        out.push({
+          content: {
+            title: `${MEAL_EMOJI[meal]} ${MEAL_LABEL[meal]} time`,
+            body: 'On your plan: ' + items.map((x) => (x.servings !== 1 ? `${x.name} ×${x.servings}` : x.name)).join(', '),
+            sound: true,
+          },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** Wipes and re-creates every scheduled notification from the current data. */
+export async function rescheduleAll(data: AppData): Promise<void> {
+  await Notifications.cancelAllScheduledNotificationsAsync();
+  const reqs = buildRequests(data).slice(0, MAX_SCHEDULED);
+  if (!reqs.length) return;
+  if (!(await ensurePermission())) return;
+  for (const req of reqs) await Notifications.scheduleNotificationAsync(req);
+}
+
+/** Fires a reminder a few seconds from now so you can see what it looks like. */
+export async function sendTest(r: Pick<CustomReminder, 'emoji' | 'title' | 'body'>): Promise<boolean> {
+  if (!(await ensurePermission())) return false;
+  await Notifications.scheduleNotificationAsync({
+    content: { title: `${r.emoji} ${r.title}`.trim() || 'Reminder', body: r.body || undefined, sound: true },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5 },
+  });
+  return true;
+}
+
+export function scheduleSummary(r: CustomReminder, fmt: (hm: string) => string): string {
+  const times = [...r.times].sort().map(fmt).join(', ');
+  if (r.repeat === 'once') {
+    const [y, m, d] = r.date.split('-').map(Number);
+    const ds = new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    return `${ds} at ${times}`;
+  }
+  const days = [...r.days].sort();
+  let dayText: string;
+  if (days.length === 7) dayText = 'Every day';
+  else if (days.join() === '2,3,4,5,6') dayText = 'Weekdays';
+  else if (days.join() === '1,7') dayText = 'Weekends';
+  else dayText = days.map((d) => WEEKDAYS[d - 1]).join(', ');
+  return `${dayText} · ${times}`;
 }
