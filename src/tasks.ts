@@ -2,11 +2,12 @@
 // The Today checklist, the "✅ Did it" notification buttons and the reminder scheduler all use this,
 // so ticking something anywhere stops its remaining alerts for that day.
 import { isEaten, plannedFor, togglePlanEaten } from './actions';
-import { fmtWater, weekdayOf } from './calc';
+import { fmtHM, fmtWater, weekdayOf } from './calc';
+import { logBed, nightOf, unlogBed } from './bed';
 import { AppData, Meal, MEAL_LABEL, MEALS } from './types';
 import { addWater, waterDrunk, waterGoalMl, waterServingMl, workoutsOn } from './water';
 
-export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout';
+export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout' | 'bed';
 
 export type Task = {
   key: string; // 'weigh' | 'meal:<meal>' | 'shop-today' | 'shop-tomorrow' | 'custom:<id>' | 'water' | 'workout:<id>'
@@ -107,6 +108,19 @@ export function tasksFor(data: AppData, date: string): Task[] {
     });
   }
 
+  if (r.bed) {
+    const b = data.bedLog[date];
+    out.push({
+      key: 'bed',
+      kind: 'bed',
+      emoji: '🛏️',
+      title: `In bed by ${fmtHM(r.bedTime)}`,
+      detail: b ? `In bed at ${fmtHM(`${String(new Date(b).getHours()).padStart(2, '0')}:${String(new Date(b).getMinutes()).padStart(2, '0')}`)}` : 'Tap when you get into bed (evenings)',
+      time: r.bedTime,
+      done: !!b,
+    });
+  }
+
   const iosWeekday = weekdayOf(date) + 1;
   for (const c of data.customReminders) {
     if (!c.enabled || !c.times.length) continue;
@@ -133,6 +147,14 @@ export function tasksFor(data: AppData, date: string): Task[] {
  */
 export function setTaskDone(d: AppData, date: string, key: string, on: boolean): AppData {
   if (key === 'weigh') return d; // needs a number: see logWeight
+  if (key === 'bed') {
+    if (!on) return unlogBed(d, date);
+    // Only at night (5 PM–5 AM) and for tonight, so a morning tap can't overwrite last night.
+    const now = new Date();
+    const h = now.getHours();
+    if (nightOf(now) !== date || (h >= 5 && h < 17)) return d;
+    return logBed(d, now);
+  }
   if (key === 'water') return on ? addWater(d, date, waterServingMl(d)) : d; // done once the goal is reached
   if (key.startsWith('meal:')) {
     const meal = key.slice(5) as Meal;

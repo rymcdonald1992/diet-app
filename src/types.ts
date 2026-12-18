@@ -116,6 +116,10 @@ export type Reminders = {
   waterFollowUps: number; // extra nudges after each water reminder until that portion is logged
   waterFollowEvery: number; // minutes between follow-ups
   report: boolean; // evening "your report card is ready" alert
+  bed: boolean; // bedtime routine: wind-down + bedtime alerts until "I'm in bed"
+  bedTime: string; // "HH:MM" target bedtime
+  bedWindDown: number; // minutes before bedtime for the wind-down alert (0 = off)
+  bedFollowUps: number; // extra "still up?" alerts after bedtime, every 15 min
   reportTime: string; // "HH:MM"
 };
 
@@ -138,6 +142,7 @@ export type HealthSync = {
   avgActive7: number | null; // average active kcal over the last 7 full days
   todayActive: number | null; // active kcal so far today
   steps: Record<string, number>; // date -> step count (from Apple Health)
+  sleep: Record<string, { asleep: string; minutes: number }>; // night (evening date) -> fell asleep at (ISO), minutes asleep
   updatedAt: string | null; // ISO timestamp of last successful read
 };
 
@@ -160,6 +165,7 @@ export type AppData = {
   workouts: Workout[];
   barcodeCache: Record<string, ScannedProduct>;
   health: HealthSync;
+  bedLog: Record<string, string>; // night (evening date) -> ISO time you tapped "I'm in bed"
 };
 
 export const DEFAULT_DATA: AppData = {
@@ -205,6 +211,10 @@ export const DEFAULT_DATA: AppData = {
     waterFollowUps: 3,
     waterFollowEvery: 15,
     report: true,
+    bed: true,
+    bedTime: '22:30',
+    bedWindDown: 30,
+    bedFollowUps: 3,
     reportTime: '21:30',
   },
   customReminders: [],
@@ -213,5 +223,6 @@ export const DEFAULT_DATA: AppData = {
     { id: 'soccer-thu', emoji: '⚽', name: 'Soccer', weekday: 4, time: '20:00', minutes: 60, met: 8, tracked: false },
   ],
   barcodeCache: {},
-  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {} },
+  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, sleep: {} },
+  bedLog: {},
 };

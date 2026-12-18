@@ -17,6 +17,7 @@ import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
 import { logWeight, setTaskDone } from './src/tasks';
 import { addWater, waterServingMl } from './src/water';
+import { logBed } from './src/bed';
 
 const TABS = [
   { key: 'today', label: 'Today', icon: '🍽️', Screen: TodayScreen },
@@ -102,7 +103,7 @@ function useHealthSync() {
     if (!connected) return;
     const run = () =>
       readActiveEnergy()
-        .then((r) => r && update((d) => ({ ...d, health: { ...d.health, ...r, steps: { ...d.health.steps, ...r.steps }, updatedAt: new Date().toISOString() } })))
+        .then((r) => r && update((d) => ({ ...d, health: { ...d.health, ...r, steps: { ...d.health.steps, ...r.steps }, sleep: { ...d.health.sleep, ...r.sleep }, updatedAt: new Date().toISOString() } })))
         .catch(() => {});
     run();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
@@ -136,6 +137,9 @@ function useNotificationTaps(open: (key: TabKey) => void) {
       if (r.actionIdentifier === ACTION.done && typeof data.task === 'string') {
         const task = data.task;
         update((d) => setTaskDone(d, date, task, true));
+        goTo('today');
+      } else if (r.actionIdentifier === ACTION.inBed) {
+        update((d) => logBed(d, new Date()));
         goTo('today');
       } else if (r.actionIdentifier === ACTION.drank) {
         update((d) => addWater(d, date, waterServingMl(d)));
@@ -176,7 +180,7 @@ function useReminderSync() {
     }, 1500);
   };
 
-  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.tasksDone, data.water, data.workouts, data.profile, data.onboarded]);
+  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.tasksDone, data.water, data.workouts, data.profile, data.bedLog, data.onboarded]);
 
   // Re-plan the rolling 7-day window whenever the app comes back to the foreground.
   useEffect(() => {

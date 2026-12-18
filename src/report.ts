@@ -1,6 +1,7 @@
 // Daily report card: a grade for each part of the day, and an overall grade.
 import { isEaten, plannedFor } from './actions';
-import { fmtWater, hmToMin, macroTargets, sumMacros, today } from './calc';
+import { addDays, fmtWater, hmToMin, macroTargets, sumMacros, today } from './calc';
+import { bedScore, bedtimeFor, fmtDuration } from './bed';
 import { weighedOn } from './tasks';
 import { AppData, MEALS } from './types';
 import { waterDrunk, waterGoalMl } from './water';
@@ -133,6 +134,24 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     weight: 10,
   });
 
+  // Bedtime: last night's (the night before this day).
+  if (data.reminders.bed) {
+    const night = addDays(date, -1);
+    const b = bedtimeFor(data, night);
+    const late = b ? b.lateMin : 0;
+    const when = b ? b.at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    items.push({
+      key: 'bed',
+      emoji: '🛏️',
+      label: 'Bedtime',
+      score: b ? bedScore(late) : night < firstDataDate(data) ? null : 0,
+      detail: b
+        ? `${when}${late > 10 ? ` (${late} min late)` : ' ✓'}${b.sleepMin ? ` · ${fmtDuration(b.sleepMin)} sleep` : ''}`
+        : 'Not logged last night',
+      weight: 15,
+    });
+  }
+
   // Habits
   const habits = data.profile.habits;
   const done = (data.habitsDone[date] ?? []).filter((h) => habits.includes(h)).length;
@@ -144,6 +163,9 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     detail: habits.length ? `${done} / ${habits.length}${live ? ' (graded tonight)' : ''}` : 'No habits set',
     weight: 10,
   });
+
+  // Days before you started using the app aren't graded.
+  if (date < firstDataDate(data)) for (const x of items) x.score = null;
 
   const graded = items.filter((x) => x.score !== null);
   const totalWeight = graded.reduce((s, x) => s + x.weight, 0);

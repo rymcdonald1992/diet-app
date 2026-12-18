@@ -27,6 +27,7 @@ import {
   weighTimes,
 } from '../reminders';
 import { useStore } from '../store';
+import { bedtimeFor, onTime } from '../bed';
 import { waterGoalMl, waterServingMl } from '../water';
 import { CustomReminder, Meal, MEAL_LABEL, MEALS, Reminders } from '../types';
 
@@ -127,6 +128,8 @@ export function RemindersScreen() {
           ))}
         </View>
       </Card>
+
+      <BedtimeCard />
 
       <WeighNagCard />
 
@@ -436,7 +439,7 @@ function WeighNagCard() {
           />
           <Sub style={{ marginTop: 8 }}>
             {done ? '✅ Weighed in today. No more reminders until tomorrow. ' : ''}
-            Up to {count} reminders a morning. Tap one to go straight to the weigh-in. Log your weight on the Progress tab and they stop.
+            Up to {count} reminders a morning. Tap one to go straight to the weigh-in. Log your weight on the Report card tab and they stop.
           </Sub>
         </>
       )}
@@ -509,6 +512,48 @@ function ReportReminderCard() {
           <Text style={{ color: C.text, fontSize: 15 }}>Every day at</Text>
           <Stepper label={fmtHM(r.reportTime)} onMinus={() => set({ reportTime: shiftTime(r.reportTime, -30) })} onPlus={() => set({ reportTime: shiftTime(r.reportTime, 30) })} />
         </Row>
+      )}
+    </Card>
+  );
+}
+
+function BedtimeCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  const last = Array.from({ length: 7 }, (_, i) => addDays(today(), -1 - i)).map((n) => ({ n, b: bedtimeFor(data, n) }));
+  const onTimeCount = last.filter((x) => onTime(x.b)).length;
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>🛏️ Bedtime</Text>
+          <Sub>Wind-down alert, then reminders until you tap “I’m in bed”</Sub>
+        </View>
+        <Switch value={r.bed} onValueChange={(v) => set({ bed: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.bed && (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>In bed by</Text>
+            <Stepper label={fmtHM(r.bedTime)} onMinus={() => set({ bedTime: shiftTime(r.bedTime, -15) })} onPlus={() => set({ bedTime: shiftTime(r.bedTime, 15) })} />
+          </Row>
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 4, marginBottom: 6 }}>Wind-down alert before bed</Text>
+          <Segmented
+            options={[0, 15, 30, 60].map((m) => ({ value: m, label: m ? `${m} min` : 'Off' }))}
+            value={r.bedWindDown}
+            onChange={(v) => set({ bedWindDown: v })}
+          />
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 10, marginBottom: 6 }}>Keep nudging every 15 min after bedtime</Text>
+          <Segmented
+            options={[0, 1, 2, 3, 4].map((k) => ({ value: k, label: k ? `${k * 15}m` : 'Off' }))}
+            value={r.bedFollowUps}
+            onChange={(v) => set({ bedFollowUps: v })}
+          />
+          <Sub style={{ marginTop: 8 }}>
+            Last 7 nights: {onTimeCount} on time. If your watch tracks sleep, Apple Health fills in nights you forget to tap.
+          </Sub>
+        </>
       )}
     </Card>
   );

@@ -1,12 +1,12 @@
 import * as Notifications from 'expo-notifications';
 import { isEaten, plannedFor, plannedOn } from './actions';
-import { addDays, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
+import { addDays, fmtHM, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
 import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
 import { waterDrunk, waterServingMl } from './water';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
-/** iOS keeps at most 64 pending notifications per app; leave a little headroom. */
-export const MAX_SCHEDULED = 60;
+/** iOS keeps at most 64 pending notifications per app; keep one free for "send a test". */
+export const MAX_SCHEDULED = 63;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -45,13 +45,14 @@ export function shoppingWeekFor(date: string): string {
 type Req = Notifications.NotificationRequestInput;
 
 /** Notification buttons. "Did it" opens the app for a moment to tick the task off (reliable even if the app was closed). */
-export const CATEGORY = { didIt: 'did-it', ate: 'ate-it', weigh: 'weigh-in', water: 'water' } as const;
-export const ACTION = { done: 'done', logWeight: 'log-weight', drank: 'drank' } as const;
+export const CATEGORY = { didIt: 'did-it', ate: 'ate-it', weigh: 'weigh-in', water: 'water', bed: 'bed' } as const;
+export const ACTION = { done: 'done', logWeight: 'log-weight', drank: 'drank', inBed: 'in-bed' } as const;
 
 async function registerCategories(): Promise<void> {
   const opts = { opensAppToForeground: true };
   await Notifications.setNotificationCategoryAsync(CATEGORY.didIt, [{ identifier: ACTION.done, buttonTitle: '✅ Did it', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.ate, [{ identifier: ACTION.done, buttonTitle: '✅ Ate it', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.bed, [{ identifier: ACTION.inBed, buttonTitle: '🛏️ I’m in bed', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.water, [{ identifier: ACTION.drank, buttonTitle: '💧 Drank it', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.weigh, [
     {
@@ -187,6 +188,25 @@ export function buildRequests(data: AppData): Req[] {
     const weighed = weighedOn(data, t);
     for (const hm of weighTimes(r)) out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], weighed, now));
   }
+  // Bedtime: a wind-down alert, then bedtime and "still up?" every 15 min until you tap I'm in bed.
+  if (r.bed) {
+    const inBed = !!data.bedLog[t];
+    const bt = fmtHM(r.bedTime);
+    const alerts: { hm: string; title: string; body: string }[] = [];
+    if (r.bedWindDown > 0)
+      alerts.push({ hm: shiftTime(r.bedTime, -r.bedWindDown), title: '🌙 Time to wind down', body: `Bed at ${bt}. Screens down, get ready for bed.` });
+    alerts.push({ hm: r.bedTime, title: `🛏️ Bedtime: ${bt}`, body: 'Head to bed, then tap 🛏️ I’m in bed.' });
+    for (let k = 1; k <= r.bedFollowUps; k++) {
+      const hm = shiftTime(r.bedTime, k * 15);
+      if (hmToMin(hm) <= hmToMin(r.bedTime)) break; // don't wrap past midnight
+      alerts.push({ hm, title: '🛏️ Still up?', body: `It’s ${k * 15} min past your ${bt} bedtime. Tap 🛏️ I’m in bed once you’re there.` });
+    }
+    for (const a of alerts) {
+      const content = { title: a.title, body: a.body, sound: true, categoryIdentifier: CATEGORY.bed, data: { open: 'today' } };
+      out.push(...repeating(content, a.hm, [1, 2, 3, 4, 5, 6, 7], inBed, now));
+    }
+  }
+
   // 4. Water: the daily goal split across a few reminders. Each one repeats (every 15 min by default)
   //    until that portion is logged: reminder n is done once you've had n × the portion today.
   if (r.water && r.waterTimes.length) {

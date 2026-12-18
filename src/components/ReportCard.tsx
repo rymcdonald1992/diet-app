@@ -60,10 +60,10 @@ export function ReportCard({ date, setDate }: { date: string; setDate: (d: strin
       {r.items.map((x) => (
         <Row key={x.key} style={{ paddingVertical: 6, gap: 10 }}>
           <Badge grade={x.score === null ? null : gradeFor(x.score)} />
-          <Text style={{ flex: 1, fontSize: 15, color: C.text }}>
+          <Text style={{ fontSize: 15, color: C.text, flexShrink: 0 }}>
             {x.emoji} {x.label}
           </Text>
-          <Text style={{ fontSize: 13, color: C.sub }}>{x.detail}</Text>
+          <Text style={{ flex: 1, fontSize: 13, color: C.sub, textAlign: 'right' }}>{x.detail}</Text>
         </Row>
       ))}
 
