@@ -206,3 +206,23 @@ export function Stepper({ label, onMinus, onPlus }: { label: string; onMinus: ()
     </Row>
   );
 }
+
+export function Check({ on }: { on: boolean }) {
+  return (
+    <View
+      style={{
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        borderWidth: 2,
+        borderColor: on ? C.primary : '#CBD5E1',
+        backgroundColor: on ? C.primary : 'transparent',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 8,
+      }}
+    >
+      {on && <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>✓</Text>}
+    </View>
+  );
+}

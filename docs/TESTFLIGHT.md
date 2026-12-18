@@ -10,7 +10,8 @@ Allow about 15 minutes. You need your paid Apple Developer account.
 1. Go to **developer.apple.com/account** → **Certificates, IDs & Profiles** → **Identifiers** → **+**.
 2. Choose **App IDs** → **App** → Continue.
 3. **Description:** `My Diet`. **Bundle ID:** choose **Explicit** and enter something unique to you, e.g. `com.yourname.mydiet` (lowercase, no spaces). **Write it down.**
-4. Leave every capability unticked → Continue → Register.
+4. Under **Capabilities**, tick **HealthKit** (needed for Apple Health). Leave the rest unticked → Continue → Register.
+   - Already registered it without HealthKit? Open the identifier, tick **HealthKit**, and tap **Save**.
 
 While you're there, note your **Team ID**. It's under **Membership details** on the account page (10 characters, like `A1B2C3D4E5`).
 

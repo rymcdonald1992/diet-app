@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
-import { calorieTarget, macroTargets, ML_PER_OZ, num, tdee, currentWeightKg, uid } from '../calc';
+import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../calc';
+import { WorkoutsCard } from '../components/WorkoutsCard';
+import { HealthCard } from '../components/HealthCard';
 import { DB_CREDIT } from '../foodDb';
 import { useStore } from '../store';
 import { DEFAULT_DATA, SavedFood } from '../types';
@@ -15,7 +17,8 @@ export function MeScreen() {
   const [newHabit, setNewHabit] = useState('');
   const [editing, setEditing] = useState<SavedFood | null>(null);
   const [override, setOverride] = useState(p.calorieOverride ? String(p.calorieOverride) : '');
-  const [waterGoal, setWaterGoal] = useState(
+  const [stepGoalText, setStepGoalText] = useState(String(p.stepGoal));
+  const [waterGoalText, setWaterGoalText] = useState(
     String(p.units === 'imperial' ? Math.round(p.waterGoalMl / ML_PER_OZ) : p.waterGoalMl)
   );
 
@@ -28,7 +31,7 @@ export function MeScreen() {
           Protein {target.protein}g · Carbs {target.carbs}g · Fat {target.fat}g
         </Sub>
         <Sub style={{ marginTop: 6 }}>
-          You burn about {Math.round(tdee(p, currentWeightKg(data)))} cal/day.
+          You burn about {Math.round(dailyBurn(data).kcal)} cal/day{dailyBurn(data).fromHealth ? ' (from Apple Health)' : ' (estimated from your activity level)'}.
           {p.calorieOverride ? ' Using your custom target.' : ''}
         </Sub>
         <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
@@ -49,9 +52,9 @@ export function MeScreen() {
         <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
           <Field
             style={{ flex: 1, marginBottom: 0 }}
-            label="Water goal"
-            value={waterGoal}
-            onChangeText={setWaterGoal}
+            label="Daily water goal (1 gallon = 128 oz)"
+            value={waterGoalText}
+            onChangeText={setWaterGoalText}
             keyboardType="number-pad"
             suffix={p.units === 'imperial' ? 'oz' : 'ml'}
           />
@@ -59,9 +62,25 @@ export function MeScreen() {
             small
             title="Set"
             onPress={() => {
-              const v = num(waterGoal);
-              if (v > 0)
-                update((d) => ({ ...d, profile: { ...d.profile, waterGoalMl: p.units === 'imperial' ? v * ML_PER_OZ : v } }));
+              const v = num(waterGoalText);
+              if (v > 0) update((d) => ({ ...d, profile: { ...d.profile, waterGoalMl: p.units === 'imperial' ? v * ML_PER_OZ : v } }));
+            }}
+          />
+        </Row>
+        <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
+          <Field
+            style={{ flex: 1, marginBottom: 0 }}
+            label="Daily steps goal"
+            value={stepGoalText}
+            onChangeText={setStepGoalText}
+            keyboardType="number-pad"
+          />
+          <Button
+            small
+            title="Set"
+            onPress={() => {
+              const v = Math.round(num(stepGoalText));
+              if (v > 0) update((d) => ({ ...d, profile: { ...d.profile, stepGoal: v } }));
             }}
           />
         </Row>
@@ -76,6 +95,10 @@ export function MeScreen() {
           />
         )}
       </Card>
+
+      <WorkoutsCard />
+
+      <HealthCard />
 
       <Card>
         <H>✅ Daily habits</H>

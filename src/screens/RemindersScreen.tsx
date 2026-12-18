@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, C, Card, Field, H, Row, Segmented, Stepper, Sub } from '../components/ui';
-import { addDays, fmtHM, hmToMin, prettyDate, shiftTime, today, uid, WEEKDAYS } from '../calc';
+import { addDays, fmtHM, fmtWater, hmToMin, prettyDate, shiftTime, today, uid, WEEKDAYS } from '../calc';
 import {
   buildRequests,
   ensurePermission,
@@ -23,8 +23,12 @@ import {
   scheduleSummary,
   sendTest,
   slotsUsed,
+  weighedOn,
+  weighTimes,
 } from '../reminders';
 import { useStore } from '../store';
+import { bedtimeFor, onTime } from '../bed';
+import { waterGoalMl, waterServingMl } from '../water';
 import { CustomReminder, Meal, MEAL_LABEL, MEALS, Reminders } from '../types';
 
 const EMOJIS = ['🔔', '💧', '⚖️', '🍽️', '🥗', '💊', '🚶', '🏋️', '😴', '🛒', '📝', '☕', '📅'];
@@ -125,6 +129,14 @@ export function RemindersScreen() {
         </View>
       </Card>
 
+      <BedtimeCard />
+
+      <WeighNagCard />
+
+      <WaterReminderCard />
+
+      <ReportReminderCard />
+
       <Card>
         <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <View style={{ flex: 1 }}>
@@ -150,28 +162,36 @@ export function RemindersScreen() {
         <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>🛒 Grocery reminder</Text>
-            <Sub>Weekly nudge with what’s still on your shopping list</Sub>
+            <Sub>Daily nudge to check you have the foods for today and tomorrow</Sub>
           </View>
           <Switch value={r.shopping} onValueChange={(v) => setReminders({ shopping: v })} trackColor={{ true: C.primary }} />
         </Row>
         {r.shopping && (
           <>
-            <Segmented options={WEEKDAYS.map((w, i) => ({ value: i + 1, label: w.slice(0, 2) }))} value={r.shopWeekday} onChange={(v) => setReminders({ shopWeekday: v })} />
             <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
-              <Text style={{ color: C.text, fontSize: 15 }}>{WEEKDAYS[r.shopWeekday - 1]} at</Text>
+              <Text style={{ color: C.text, fontSize: 15 }}>Today’s foods</Text>
               <Stepper
-                label={fmtHM(r.shopTime)}
-                onMinus={() => setReminders({ shopTime: shiftTime(r.shopTime, -30) })}
-                onPlus={() => setReminders({ shopTime: shiftTime(r.shopTime, 30) })}
+                label={fmtHM(r.shopTodayTime)}
+                onMinus={() => setReminders({ shopTodayTime: shiftTime(r.shopTodayTime, -30) })}
+                onPlus={() => setReminders({ shopTodayTime: shiftTime(r.shopTodayTime, 30) })}
               />
             </Row>
+            <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>Tomorrow’s foods</Text>
+              <Stepper
+                label={fmtHM(r.shopTomorrowTime)}
+                onMinus={() => setReminders({ shopTomorrowTime: shiftTime(r.shopTomorrowTime, -30) })}
+                onPlus={() => setReminders({ shopTomorrowTime: shiftTime(r.shopTomorrowTime, 30) })}
+              />
+            </Row>
+            <Sub>Skipped on days with nothing planned.</Sub>
           </>
         )}
       </Card>
 
       <Sub style={{ textAlign: 'center', color: total > MAX_SCHEDULED ? C.danger : C.sub }}>
         {total > MAX_SCHEDULED
-          ? `iPhone allows about ${MAX_SCHEDULED} scheduled alerts per app. You have ${total}, so the furthest-out meal reminders are skipped until closer to the day.`
+          ? `iPhone allows about ${MAX_SCHEDULED} scheduled alerts per app. You have ${total}, so the furthest-out meal reminders wait until closer to the day.`
           : `${total} alert${total === 1 ? '' : 's'} scheduled (iPhone limit ≈ ${MAX_SCHEDULED}).`}
       </Sub>
 
@@ -375,5 +395,166 @@ function ReminderEditorSheet({
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
+  );
+}
+
+function WeighNagCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  const count = weighTimes(r).length;
+  const done = weighedOn(data, today());
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>⚖️ Weigh-in reminder</Text>
+          <Sub>Keeps reminding you until you log today’s weight</Sub>
+        </View>
+        <Switch value={r.weighNag} onValueChange={(v) => set({ weighNag: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.weighNag && (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>From</Text>
+            <Stepper
+              label={fmtHM(r.weighStart)}
+              onMinus={() => set({ weighStart: shiftTime(r.weighStart, -30) })}
+              onPlus={() => hmToMin(r.weighStart) + 30 <= hmToMin(r.weighEnd) && set({ weighStart: shiftTime(r.weighStart, 30) })}
+            />
+          </Row>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>Until</Text>
+            <Stepper
+              label={fmtHM(r.weighEnd)}
+              onMinus={() => hmToMin(r.weighEnd) - 30 >= hmToMin(r.weighStart) && set({ weighEnd: shiftTime(r.weighEnd, -30) })}
+              onPlus={() => set({ weighEnd: shiftTime(r.weighEnd, 30) })}
+            />
+          </Row>
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 4, marginBottom: 6 }}>Every</Text>
+          <Segmented
+            options={[5, 10, 15, 30].map((m) => ({ value: m, label: `${m} min` }))}
+            value={r.weighEvery}
+            onChange={(v) => set({ weighEvery: v })}
+          />
+          <Sub style={{ marginTop: 8 }}>
+            {done ? '✅ Weighed in today. No more reminders until tomorrow. ' : ''}
+            Up to {count} reminders a morning. Tap one to go straight to the weigh-in. Log your weight on the Report card tab and they stop.
+          </Sub>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function WaterReminderCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  const times = [...r.waterTimes].sort();
+  const setTime = (n: number, hm: string) => set({ waterTimes: times.map((x, i) => (i === n ? hm : x)) });
+  const u = data.profile.units;
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>💧 Water reminders</Text>
+          <Sub>
+            {fmtWater(waterGoalMl(data), u)} a day in {times.length} reminders of about {fmtWater(waterServingMl(data), u)}. Once you hit the goal,
+            the rest stop for the day.
+          </Sub>
+        </View>
+        <Switch value={r.water} onValueChange={(v) => set({ water: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.water &&
+        times.map((hm, n) => (
+          <Row key={n} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>
+              {n + 1} of {times.length}
+            </Text>
+            <Stepper label={fmtHM(hm)} onMinus={() => setTime(n, shiftTime(hm, -30))} onPlus={() => setTime(n, shiftTime(hm, 30))} />
+          </Row>
+        ))}
+      {r.water && (
+        <>
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 8, marginBottom: 6 }}>Keep nudging every {r.waterFollowEvery} min until logged</Text>
+          <Segmented
+            options={[0, 1, 2, 3, 4].map((k) => ({ value: k, label: k === 0 ? 'Off' : `${k * r.waterFollowEvery}m` }))}
+            value={r.waterFollowUps}
+            onChange={(v) => set({ waterFollowUps: v })}
+          />
+          <Sub style={{ marginTop: 6 }}>
+            {r.waterFollowUps
+              ? `Each reminder repeats up to ${r.waterFollowUps} more times (${times.length * (r.waterFollowUps + 1)} water alerts a day at most). Reminder 3 stops once you've logged 3 portions, and so on.`
+              : 'One alert per reminder.'}
+          </Sub>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function ReportReminderCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>📋 Report card</Text>
+          <Sub>An evening alert to check how you did today</Sub>
+        </View>
+        <Switch value={r.report} onValueChange={(v) => set({ report: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.report && (
+        <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>Every day at</Text>
+          <Stepper label={fmtHM(r.reportTime)} onMinus={() => set({ reportTime: shiftTime(r.reportTime, -30) })} onPlus={() => set({ reportTime: shiftTime(r.reportTime, 30) })} />
+        </Row>
+      )}
+    </Card>
+  );
+}
+
+function BedtimeCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  const last = Array.from({ length: 7 }, (_, i) => addDays(today(), -1 - i)).map((n) => ({ n, b: bedtimeFor(data, n) }));
+  const onTimeCount = last.filter((x) => onTime(x.b)).length;
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>🛏️ Bedtime</Text>
+          <Sub>Wind-down alert, then reminders until you tap “I’m in bed”</Sub>
+        </View>
+        <Switch value={r.bed} onValueChange={(v) => set({ bed: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.bed && (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>In bed by</Text>
+            <Stepper label={fmtHM(r.bedTime)} onMinus={() => set({ bedTime: shiftTime(r.bedTime, -15) })} onPlus={() => set({ bedTime: shiftTime(r.bedTime, 15) })} />
+          </Row>
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 4, marginBottom: 6 }}>Wind-down alert before bed</Text>
+          <Segmented
+            options={[0, 15, 30, 60].map((m) => ({ value: m, label: m ? `${m} min` : 'Off' }))}
+            value={r.bedWindDown}
+            onChange={(v) => set({ bedWindDown: v })}
+          />
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 10, marginBottom: 6 }}>Keep nudging every 15 min after bedtime</Text>
+          <Segmented
+            options={[0, 1, 2, 3, 4].map((k) => ({ value: k, label: k ? `${k * 15}m` : 'Off' }))}
+            value={r.bedFollowUps}
+            onChange={(v) => set({ bedFollowUps: v })}
+          />
+          <Sub style={{ marginTop: 8 }}>
+            Last 7 nights: {onTimeCount} on time. If your watch tracks sleep, Apple Health fills in nights you forget to tap.
+          </Sub>
+        </>
+      )}
+    </Card>
   );
 }

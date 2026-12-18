@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { Streaks } from '../components/Streaks';
@@ -15,11 +15,14 @@ import {
   weightUnit,
 } from '../calc';
 import { useStore } from '../store';
+import { ReportCard, ReportHistory } from '../components/ReportCard';
 
 export function ProgressScreen() {
   const { data, update } = useStore();
   const units = data.profile.units;
   const [input, setInput] = useState('');
+  const [reportDate, setReportDate] = useState(today());
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const sorted = [...data.weighIns].sort((a, b) => a.date.localeCompare(b.date));
   const cur = currentWeightKg(data);
   const start = sorted[0]?.kg ?? data.profile.startWeightKg;
@@ -37,7 +40,17 @@ export function ProgressScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+      <ReportCard date={reportDate} setDate={setReportDate} />
+
+      <ReportHistory
+        selected={reportDate}
+        onPick={(d) => {
+          setReportDate(d);
+          scroll.current?.scrollTo({ y: 0, animated: true });
+        }}
+      />
+
       <Streaks />
 
       <Card>
@@ -66,7 +79,7 @@ export function ProgressScreen() {
 
       {sorted.length > 0 && (
         <Card>
-          <H>History</H>
+          <H>Weigh-in history</H>
           {[...sorted].reverse().slice(0, 30).map((w, i, arr) => {
             const prev = arr[i + 1];
             const diff = prev ? kgToDisplay(w.kg - prev.kg, units) : 0;

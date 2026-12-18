@@ -1,4 +1,4 @@
-import { ACTIVITY, AppData, Macros, Profile, Units, WeighIn } from './types';
+import { ACTIVITY, AppData, Macros, Profile, Units, WeighIn, Workout } from './types';
 
 export const KG_PER_LB = 0.45359237;
 export const ML_PER_OZ = 29.5735;
@@ -69,13 +69,36 @@ export function tdee(p: Profile, weightKg: number): number {
   return bmr(p, weightKg) * f;
 }
 
+/**
+ * Daily calories burned. With Apple Health connected (and at least 3 days of data) this is
+ * resting burn + your real 7-day average of active calories; otherwise the activity-level estimate.
+ */
+export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } {
+  const p = data.profile;
+  const w = currentWeightKg(data);
+  const h = data.health;
+  // Apple Health misses workouts done without the watch, so add those back (averaged over the week).
+  if (h.connected && h.avgActive7 !== null)
+    return { kcal: bmr(p, w) + h.avgActive7 + untrackedWorkoutKcalWeekly(data) / 7, fromHealth: true };
+  return { kcal: tdee(p, w), fromHealth: false };
+}
+
+/** Calories a workout burns beyond resting: (METs − 1) × kg × hours. */
+export function workoutKcal(w: Workout, kg: number): number {
+  return Math.max(0, w.met - 1) * kg * (w.minutes / 60);
+}
+
+export function untrackedWorkoutKcalWeekly(data: AppData): number {
+  const kg = currentWeightKg(data);
+  return data.workouts.filter((w) => !w.tracked).reduce((s, w) => s + workoutKcal(w, kg), 0);
+}
+
 export function calorieTarget(data: AppData): number {
   const p = data.profile;
   if (p.calorieOverride && p.calorieOverride > 0) return Math.round(p.calorieOverride);
-  const w = currentWeightKg(data);
   const deficit = (p.weeklyLossKg * KCAL_PER_KG_FAT) / 7;
   const floor = p.sex === 'male' ? 1500 : 1200;
-  return Math.round(Math.max(floor, tdee(p, w) - deficit) / 10) * 10;
+  return Math.round(Math.max(floor, dailyBurn(data).kcal - deficit) / 10) * 10;
 }
 
 export function macroTargets(data: AppData): Macros {
@@ -167,3 +190,12 @@ export function hmToMin(hm: string): number {
   return hour * 60 + minute;
 }
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** 0 = Sunday … 6 = Saturday, for a YYYY-MM-DD date. */
+export function weekdayOf(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).getDay();
+}
+/** Monday-first order for showing the week. */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+export const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

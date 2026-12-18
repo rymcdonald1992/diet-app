@@ -1,27 +1,29 @@
-import { weekDays } from './calc';
+import { plannedOn } from './actions';
+import { WEEK_ORDER } from './calc';
 import { AppData, MEAL_LABEL, MEALS, Meal } from './types';
 
 export type ShopItem = {
   key: string; // lowercase name, or "x:<id>" for manual extras
   name: string;
   servings: number;
-  uses: { date: string; meal: Meal }[];
+  uses: { weekday: number; meal: Meal }[];
   extra?: boolean;
 };
 
-/** Everything planned for the week starting `monday`, merged by food name. */
+/**
+ * Everything in the weekly plan, merged by food name. The plan is the same every week;
+ * `monday` only picks which week's ticks and extras to use.
+ */
 export function shoppingList(data: AppData, monday: string): ShopItem[] {
   const map = new Map<string, ShopItem>();
-  for (const date of weekDays(monday)) {
-    const day = data.plan[date];
-    if (!day) continue;
+  for (const weekday of WEEK_ORDER) {
     for (const meal of MEALS) {
-      for (const item of day[meal] ?? []) {
+      for (const item of plannedOn(data, weekday, meal)) {
         const key = item.name.trim().toLowerCase();
         if (!key) continue;
         const cur = map.get(key) ?? { key, name: item.name.trim(), servings: 0, uses: [] };
         cur.servings += item.servings;
-        cur.uses.push({ date, meal });
+        cur.uses.push({ weekday, meal });
         map.set(key, cur);
       }
     }

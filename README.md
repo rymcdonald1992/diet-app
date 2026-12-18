@@ -6,12 +6,15 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 
 | Tab | |
 |---|---|
-| **Today** | Calories left (ring), protein/carbs/fat bars, breakfast/lunch/dinner/snacks. Planned foods show up with a checkbox: tap it when you eat the food and it's logged. Also water glasses and daily habits. |
-| **Plan** | Monday–Sunday week calendar. Fill in breakfast, lunch, dinner and snacks for each day. Shows planned calories against your target. You can copy last week's plan. |
+| **Today** | Calories left (ring), protein/carbs/fat bars, breakfast/lunch/dinner/snacks. Planned foods show up with a checkbox: tap it when you eat the food and it's logged. Also water glasses and daily habits. Starts with a **“Did you do it?”** checklist of everything due today (weigh-in, each planned meal, grocery checks, your own reminders); ticking an item stops its remaining alerts for the day. |
+| **Plan** | One fixed Monday–Sunday week that repeats every week: set breakfast, lunch, dinner and snacks for each weekday once. Copy a day to other days (e.g. Monday → all weekdays). Ticking foods off happens on Today, per date. |
 | **Shop** | Grocery list built from the week's plan (foods merged, with servings counted). Check items off and add your own extras. |
 | **Reminders** | Make your own notifications for anything: your text, any number of times a day, chosen days (or a one-time date), "every few hours" helper, on/off switches and a "send me a test" button. Meal and grocery reminder settings live here too. |
-| **Progress** | Streaks (on target, followed plan, logged food, water goal, all habits) with current run, best run and the last 14 days. Weight log with a trend chart and a goal date. |
-| **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), water goal, habits, saved foods, backup export. |
+| **Report card** | **Daily report card** (A–F for calories, protein, water, steps, weigh-in, meal plan, last night's bedtime and habits, plus an overall grade, what you nailed and what to work on, and the last 7 days), plus a **history** of every past report card: a **month calendar** with each day's grade (and the month's average), or a list grouped by week with weekly averages. Tap any day to open its report card. Today is graded on pace and locks in at 10 PM. Also streaks, the weight chart and weigh-ins. |
+| **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), Apple Health connection, water goal, habits, saved foods, backup export. |
+
+### Apple Health
+Connect on the Me tab. The app reads **Active Energy** only and never writes anything. With at least 3 days of data, your daily burn becomes resting burn (formula) + your real 7-day average of active calories, replacing the activity-level guess. Today shows "Active today" from Health. HealthKit needs the installed app (TestFlight). In Expo Go and the web preview the button explains that.
 
 ### Food database
 "Add food" searches about 6,500 built-in foods (calories, protein, carbs and fat per 100 g) plus your own saved foods. It works offline. Pick a food, enter grams or ounces, and it does the math. Turn on "Save this amount" to make it a one-tap favourite.
@@ -23,7 +26,13 @@ Data: USDA FoodData Central SR Legacy (public domain), packaged as the [TempoLif
 ### Reminders
 - **Your own reminders**: anything you want, e.g. "💧 Drink water" every 2 hours from 9 to 9, or "⚖️ Weigh in" Mondays at 7.
 - **Meal reminders**: at each meal time (adjustable) you get a notification listing what's planned, e.g. "🥗 Lunch time — On your plan: Chicken salad, Apple". Meals you've already ticked off are skipped.
-- **Grocery reminder**: once a week on the day and time you choose, listing what's still unchecked on the shopping list. A Saturday or Sunday trip shops for the coming week.
+- **“✅ Did it” buttons**: meal, grocery and custom alerts have a button that ticks the item off (it opens the app for a moment, which keeps it reliable even if the app was closed). The weigh-in alert has **⚖️ Log weight**: type your weight right in the notification.
+- **Water**: a flat daily goal (default 1 gallon / 128 oz, change it on the Me tab), split into 5 reminders of about 26 oz at 8 AM, 11 AM, 2 PM, 5 PM and 8 PM (times adjustable). Each reminder repeats every 15 minutes for 45 minutes until that portion is logged (reminder 3 is satisfied once you've logged 3 portions that day). Tap **💧 Drank it** on an alert to log that amount; once you hit the goal the rest stop for the day. Follow-ups can be set to off, 15, 30, 45 or 60 minutes.
+- **Workouts** (Me tab): weekly sessions like Sunday and Thursday soccer. Turn off **On my watch** for anything Apple Health can't see and its calories ((METs − 1) × kg × hours) are added to your daily burn, averaged over the week.
+- **Report card alert**: every evening at 9:30 PM (adjustable): tap it to open today's report card.
+- **Bedtime** (your target, default 10:30 PM): a wind-down alert 30 min before, then a bedtime alert and "Still up?" every 15 min for 45 min until you tap **🛏️ I'm in bed** (on the alert or the Today checklist, evenings only). If your watch tracks sleep, Apple Health fills in nights you forget to tap and adds hours slept. Last night's bedtime is graded on the report card (10 min grace, then down about a grade per 7–8 min late) and has a Bed on time streak.
+- **Weigh-in reminder**: every 10 minutes from 7:00 to 10:00 AM until you log today's weight (on the Today checklist, the Report card tab, or right in the alert; tap the alert to jump there). Window and interval (5/10/15/30 min) are adjustable. Uses 19 of iPhone's ~64 alert slots (37 at every 5 min), so meal alerts are planned a few days ahead and topped up each time you open the app.
+- **Grocery checks**: every day at 11:00 AM ("Got everything for today?") and 5:00 PM ("Ready for tomorrow?"), listing the foods planned for that day so you can grab anything missing. Both times are adjustable; days with nothing planned (fasting days) are skipped. These repeat weekly from your plan, so they keep coming every day even if you don't open the app.
 
 Reminders are local notifications. Your own repeating reminders keep going on their own. Meal and grocery reminders are scheduled 7 days ahead each time you change the plan or open the app, so open it at least once a week to keep those going. iPhone allows about 64 scheduled alerts per app, and the Reminders tab shows how many you're using.
 

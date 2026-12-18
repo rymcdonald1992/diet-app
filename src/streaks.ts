@@ -1,9 +1,15 @@
+import { isEaten, plannedFor } from './actions';
 import { addDays, calorieTarget, sumMacros, today } from './calc';
+import { tasksFor } from './tasks';
+import { bedtimeFor, onTime } from './bed';
+import { waterGoalMl } from './water';
 import { AppData, MEALS } from './types';
 
-export type StreakKind = 'target' | 'logged' | 'water' | 'habits' | 'plan';
+export type StreakKind = 'target' | 'logged' | 'water' | 'habits' | 'plan' | 'tasks' | 'bed';
 
 export const STREAKS: { kind: StreakKind; label: string; emoji: string; hint: string }[] = [
+  { kind: 'tasks', label: 'Did it all', emoji: '🏆', hint: 'Ticked off everything on the “Did you do it?” list' },
+  { kind: 'bed', label: 'Bed on time', emoji: '🛏️', hint: 'In bed by your bedtime (10 min grace)' },
   { kind: 'target', label: 'On target', emoji: '🎯', hint: 'Logged food and stayed under your calorie target' },
   { kind: 'plan', label: 'Followed plan', emoji: '📅', hint: 'Ticked off every planned food for the day' },
   { kind: 'logged', label: 'Logged food', emoji: '📝', hint: 'Logged at least one food' },
@@ -23,17 +29,22 @@ export function dayMet(data: AppData, kind: StreakKind, date: string, target: nu
       return sumMacros(items).calories <= target;
     }
     case 'water':
-      return (data.water[date] ?? 0) >= data.profile.waterGoalMl;
+      return (data.water[date] ?? 0) >= waterGoalMl(data);
     case 'habits': {
       const habits = data.profile.habits;
       if (!habits.length) return false;
       const done = data.habitsDone[date] ?? [];
       return habits.every((h) => done.includes(h));
     }
+    case 'bed':
+      return onTime(bedtimeFor(data, date));
+    case 'tasks': {
+      const tasks = tasksFor(data, date);
+      return tasks.length > 0 && tasks.every((x) => x.done);
+    }
     case 'plan': {
-      const day = data.plan[date];
-      const items = MEALS.flatMap((m) => day?.[m] ?? []);
-      return items.length > 0 && items.every((i) => i.eaten);
+      const items = MEALS.flatMap((m) => plannedFor(data, date, m));
+      return items.length > 0 && items.every((i) => isEaten(data, date, i.id));
     }
   }
 }
@@ -43,7 +54,10 @@ function earliestDate(data: AppData): string | null {
     ...data.entries.map((e) => e.date),
     ...Object.keys(data.water),
     ...Object.keys(data.habitsDone),
-    ...Object.keys(data.plan),
+    ...Object.keys(data.planEaten),
+    ...Object.keys(data.tasksDone),
+    ...Object.keys(data.bedLog),
+    ...data.weighIns.map((w) => w.date),
   ];
   return dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : null;
 }

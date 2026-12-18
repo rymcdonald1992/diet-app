@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { removeEntry, togglePlanEaten } from '../actions';
+import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
-import { Bar, Button, C, Card, H, Ring, Row, Sub } from '../components/ui';
-import { addDays, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
+import { DidItCard } from '../components/DidItCard';
+import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
+import { addDays, currentWeightKg, fmtHM, fmtWater, macroTargets, prettyDate, sumMacros, today, workoutKcal } from '../calc';
+import { addWater as addWaterTo, waterGoalMl, waterServingMl, workoutsOn } from '../water';
 import { useStore } from '../store';
 import { computeStreak } from '../streaks';
 import { Meal, MEAL_LABEL, MEALS } from '../types';
@@ -22,8 +24,11 @@ export function TodayScreen() {
   const streak = computeStreak(data, 'target');
   const glass = data.profile.units === 'imperial' ? 236.6 : 250; // 8 oz / 250 ml
 
-  const addWater = (ml: number) =>
-    update((d) => ({ ...d, water: { ...d.water, [date]: Math.max(0, (d.water[date] ?? 0) + ml) } }));
+  const goal = { ml: waterGoalMl(data) };
+  const serving = waterServingMl(data);
+  const workouts = workoutsOn(data, date);
+  const kg = currentWeightKg(data);
+  const addWater = (ml: number) => update((d) => addWaterTo(d, date, ml));
 
   const toggleHabit = (h: string) =>
     update((d) => {
@@ -45,6 +50,8 @@ export function TodayScreen() {
         </Pressable>
       </Row>
 
+      <DidItCard date={date} />
+
       <Card>
         <Row style={{ gap: 16 }}>
           <Ring value={eaten.calories} max={target.calories}>
@@ -62,6 +69,9 @@ export function TodayScreen() {
             <MacroRow label="Fat" value={eaten.fat} max={target.fat} color={C.fat} />
           </View>
         </Row>
+        {data.health.connected && data.health.todayActive !== null && date === today() && (
+          <Sub style={{ marginTop: 10 }}>❤️ Active today: {data.health.todayActive} cal (Apple Health)</Sub>
+        )}
         {streak.current > 0 && (
           <View style={{ marginTop: 12, backgroundColor: '#FFF7ED', borderRadius: 10, padding: 10 }}>
             <Text style={{ color: '#C2410C', fontWeight: '600' }}>
@@ -72,9 +82,9 @@ export function TodayScreen() {
       </Card>
 
       {MEALS.map((meal) => {
-        const planned = data.plan[date]?.[meal] ?? [];
+        const planned = plannedFor(data, date, meal);
         // Diary entries not already represented by a ticked plan item.
-        const fromPlan = new Set(planned.map((p) => p.entryId).filter(Boolean));
+        const fromPlan = new Set(Object.values(data.planEaten[date] ?? {}));
         const logged = entries.filter((e) => e.meal === meal && !fromPlan.has(e.id));
         const mealCals = sumMacros(entries.filter((e) => e.meal === meal)).calories;
         return (
@@ -89,13 +99,13 @@ export function TodayScreen() {
                 onPress={() => update((d) => togglePlanEaten(d, date, meal, p.id))}
                 style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
               >
-                <Check on={!!p.eaten} />
+                <Check on={isEaten(data, date, p.id)} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 15, color: p.eaten ? C.sub : C.text }}>
+                  <Text style={{ fontSize: 15, color: isEaten(data, date, p.id) ? C.sub : C.text }}>
                     {p.name}
                     {p.servings !== 1 ? ` ×${p.servings}` : ''}
                   </Text>
-                  <Sub>{p.eaten ? 'Eaten · logged' : 'Planned — tap when eaten'}</Sub>
+                  <Sub>{isEaten(data, date, p.id) ? 'Eaten · logged' : 'Planned — tap when eaten'}</Sub>
                 </View>
                 <Text style={{ color: C.sub }}>{Math.round(p.calories * p.servings)}</Text>
               </Pressable>
@@ -138,14 +148,21 @@ export function TodayScreen() {
         <Row style={{ justifyContent: 'space-between' }}>
           <H>💧 Water</H>
           <Sub>
-            {fmtWater(water, data.profile.units)} / {fmtWater(data.profile.waterGoalMl, data.profile.units)}
+            {fmtWater(water, data.profile.units)} / {fmtWater(goal.ml, data.profile.units)}
           </Sub>
         </Row>
-        <Bar value={water} max={data.profile.waterGoalMl} color={C.water} />
+        <Bar value={water} max={goal.ml} color={C.water} />
+        {workouts
+          .filter((w) => !w.tracked)
+          .map((w) => (
+            <Text key={w.id} style={{ marginTop: 6, color: C.text, fontSize: 13 }}>
+              {w.emoji} {w.name} today at {fmtHM(w.time)}: about {Math.round(workoutKcal(w, kg))} cal burned that your watch won’t see.
+            </Text>
+          ))}
         <Row style={{ gap: 8, marginTop: 12 }}>
           <Button small kind="ghost" title="− Glass" onPress={() => addWater(-glass)} />
-          <Button small title={`+ Glass (${fmtWater(glass, data.profile.units)})`} onPress={() => addWater(glass)} style={{ flex: 1 }} />
-          <Button small kind="ghost" title="+ Bottle" onPress={() => addWater(glass * 2)} />
+          <Button small title={`+ ${fmtWater(serving, data.profile.units)}`} onPress={() => addWater(serving)} style={{ flex: 1 }} />
+          <Button small kind="ghost" title="+ Glass" onPress={() => addWater(glass)} />
         </Row>
       </Card>
 
@@ -166,25 +183,6 @@ export function TodayScreen() {
   );
 }
 
-export function Check({ on }: { on: boolean }) {
-  return (
-    <View
-      style={{
-        width: 22,
-        height: 22,
-        borderRadius: 11,
-        borderWidth: 2,
-        borderColor: on ? C.primary : '#CBD5E1',
-        backgroundColor: on ? C.primary : 'transparent',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 8,
-      }}
-    >
-      {on && <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>✓</Text>}
-    </View>
-  );
-}
 
 function MacroRow({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
   return (

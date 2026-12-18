@@ -1,12 +1,12 @@
 import * as Notifications from 'expo-notifications';
-import { addDays, parseHM, today, WEEKDAYS, weekStart } from './calc';
-import { shoppingList } from './shopping';
-import { AppData, CustomReminder, MEAL_LABEL, MEALS, Meal } from './types';
+import { isEaten, plannedFor, plannedOn } from './actions';
+import { addDays, fmtHM, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
+import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
+import { waterDrunk, waterServingMl } from './water';
+import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
-const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };
-
-/** iOS keeps at most 64 pending notifications per app; leave a little headroom. */
-export const MAX_SCHEDULED = 60;
+/** iOS keeps at most 64 pending notifications per app; keep one free for "send a test". */
+export const MAX_SCHEDULED = 63;
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -44,28 +44,90 @@ export function shoppingWeekFor(date: string): string {
 
 type Req = Notifications.NotificationRequestInput;
 
-function customRequests(r: CustomReminder, now: number): Req[] {
-  if (!r.enabled || !r.times.length) return [];
-  const content = { title: `${r.emoji} ${r.title}`.trim(), body: r.body || undefined, sound: true };
+/** Notification buttons. "Did it" opens the app for a moment to tick the task off (reliable even if the app was closed). */
+export const CATEGORY = { didIt: 'did-it', ate: 'ate-it', weigh: 'weigh-in', water: 'water', bed: 'bed' } as const;
+export const ACTION = { done: 'done', logWeight: 'log-weight', drank: 'drank', inBed: 'in-bed' } as const;
+
+async function registerCategories(): Promise<void> {
+  const opts = { opensAppToForeground: true };
+  await Notifications.setNotificationCategoryAsync(CATEGORY.didIt, [{ identifier: ACTION.done, buttonTitle: '✅ Did it', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.ate, [{ identifier: ACTION.done, buttonTitle: '✅ Ate it', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.bed, [{ identifier: ACTION.inBed, buttonTitle: '🛏️ I’m in bed', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.water, [{ identifier: ACTION.drank, buttonTitle: '💧 Drank it', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.weigh, [
+    {
+      identifier: ACTION.logWeight,
+      buttonTitle: '⚖️ Log weight',
+      textInput: { submitButtonTitle: 'Save', placeholder: 'Your weight, e.g. 197.4' },
+      options: opts,
+    },
+  ]);
+}
+
+/**
+ * A repeating alert at `hm` on the given iOS weekdays (1 = Sunday … 7 = Saturday).
+ * If the task is already done today and today's alert is still ahead, today's occurrence is
+ * skipped by booking the next one as a one-off instead; opening the app later puts the repeat back.
+ */
+function repeating(content: Req['content'], hm: string, days: number[], doneToday: boolean, now: number): Req[] {
   const T = Notifications.SchedulableTriggerInputTypes;
+  const { hour, minute } = parseHM(hm);
+  const t = today();
+  const tw = new Date(now).getDay() + 1;
+  const skip = doneToday && days.includes(tw) && at(t, hm).getTime() > now;
+  if (days.length === 7)
+    return [skip ? { content, trigger: { type: T.DATE, date: at(addDays(t, 1), hm) } } : { content, trigger: { type: T.DAILY, hour, minute } }];
+  return days.map((weekday) =>
+    skip && weekday === tw
+      ? { content, trigger: { type: T.DATE, date: at(addDays(t, 7), hm) } }
+      : { content, trigger: { type: T.WEEKLY, weekday, hour, minute } },
+  );
+}
+
+function customRequests(r: CustomReminder, now: number, doneToday = false): Req[] {
+  if (!r.enabled || !r.times.length) return [];
+  const content = {
+    title: `${r.emoji} ${r.title}`.trim(),
+    body: r.body || undefined,
+    sound: true,
+    categoryIdentifier: CATEGORY.didIt,
+    data: { task: `custom:${r.id}`, open: 'today' },
+  };
   if (r.repeat === 'once') {
+    if (doneToday && r.date === today()) return [];
     return r.times
       .map((hm) => at(r.date, hm))
       .filter((d) => d.getTime() > now)
-      .map((date) => ({ content, trigger: { type: T.DATE, date } }));
+      .map((date) => ({ content, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date } }));
   }
-  const everyDay = r.days.length === 7;
-  return r.times.flatMap((hm): Req[] => {
-    const { hour, minute } = parseHM(hm);
-    if (everyDay) return [{ content, trigger: { type: T.DAILY, hour, minute } }];
-    return r.days.map((weekday) => ({ content, trigger: { type: T.WEEKLY, weekday, hour, minute } }));
-  });
+  return r.times.flatMap((hm) => repeating(content, hm, r.days, doneToday, now));
 }
 
 /** How many iOS notification slots one custom reminder uses. */
 export function slotsUsed(r: CustomReminder): number {
   return customRequests(r, Date.now()).length;
 }
+
+/** Unique names of the foods planned for a weekday (0 = Sunday). */
+function foodsOnWeekday(data: AppData, weekday: number): string[] {
+  const names = new Set<string>();
+  for (const meal of MEALS) for (const x of plannedOn(data, weekday, meal)) names.add(x.name);
+  return [...names];
+}
+
+/** Times of day ("HH:MM") the weigh-in reminder fires, from start to end every N minutes. */
+export function timesBetween(start: string, endHm: string, every: number): string[] {
+  const out: string[] = [];
+  const end = hmToMin(endHm);
+  const step = Math.max(1, every);
+  for (let m = hmToMin(start); m <= end && out.length < 48; m += step)
+    out.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+  return out;
+}
+
+export const weighTimes = (r: AppData['reminders']) => timesBetween(r.weighStart, r.weighEnd, r.weighEvery);
+
+export { weighedOn };
 
 /** Everything that should be scheduled, highest priority first. */
 export function buildRequests(data: AppData): Req[] {
@@ -75,53 +137,129 @@ export function buildRequests(data: AppData): Req[] {
   const out: Req[] = [];
 
   // 1. Your own reminders come first.
-  for (const c of data.customReminders) out.push(...customRequests(c, now));
+  for (const c of data.customReminders) out.push(...customRequests(c, now, isTaskDone(data, t, `custom:${c.id}`)));
 
-  // 2. Shopping trip (next two occurrences).
+  // Evening report card.
+  if (r.report) {
+    const { hour, minute } = parseHM(r.reportTime);
+    out.push({
+      content: { title: '📋 Your report card is ready', body: 'See how you did today: food, water, steps, weigh-in and more.', sound: true, data: { open: 'progress' } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
+    });
+  }
+
+  // 2. Daily grocery checks: today's foods in the morning, tomorrow's in the evening.
+  //    The week plan repeats, so these are weekly repeating alerts (one per weekday and check):
+  //    they keep firing every day even if the app isn't opened. Fasting days (nothing planned) are skipped.
   if (r.shopping) {
-    let n = 0;
-    for (let i = 0; i < 15 && n < 2; i++) {
-      const date = addDays(t, i);
-      const [y, m, d] = date.split('-').map(Number);
-      if (new Date(y, m - 1, d).getDay() + 1 !== r.shopWeekday) continue;
-      const when = at(date, r.shopTime);
-      if (when.getTime() <= now) continue;
-      const wk = shoppingWeekFor(date);
-      const checked = new Set(data.shopChecked[wk] ?? []);
-      const left = shoppingList(data, wk).filter((x) => !checked.has(x.key));
-      const body = left.length
-        ? `${left.length} item${left.length === 1 ? '' : 's'} to buy: ` +
-          left.slice(0, 8).map((x) => x.name).join(', ') +
-          (left.length > 8 ? '…' : '')
-        : "Nothing on the list yet — plan this week's meals so you know what to buy.";
-      out.push({
-        content: { title: '🛒 Grocery run', body, sound: true },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
-      });
-      n++;
+    for (let k = 0; k < 7; k++) {
+      const next = (k + 1) % 7;
+      const checks = [
+        { key: 'shop-today', hm: r.shopTodayTime, plan: k, title: '🛒 Got everything for today?' },
+        { key: 'shop-tomorrow', hm: r.shopTomorrowTime, plan: next, title: `🛒 Ready for tomorrow (${WEEKDAY_LONG[next]})?` },
+      ];
+      for (const c of checks) {
+        const names = foodsOnWeekday(data, c.plan);
+        if (!names.length) continue;
+        const content = {
+          title: c.title,
+          body: 'Make sure you have: ' + names.slice(0, 10).join(', ') + (names.length > 10 ? '…' : ''),
+          sound: true,
+          categoryIdentifier: CATEGORY.didIt,
+          data: { task: c.key, open: 'today' },
+        };
+        out.push(...repeating(content, c.hm, [k + 1], isTaskDone(data, t, c.key), now)); // iOS weekday: 1 = Sunday
+      }
     }
   }
 
-  // 3. Planned meals over the next 7 days, soonest first.
+  // 3. Weigh-in nag: every few minutes in the morning window until today's weight is logged.
+  //    Not weighed today → repeating daily alerts (keep working even if the app isn't opened).
+  //    Already weighed → one-off alerts for tomorrow only, so the rest of today stays quiet;
+  //    logging tomorrow's weight re-plans from there.
+  if (r.weighNag) {
+    const content = {
+      title: '⚖️ Time to weigh in',
+      body: 'Step on the scale and log it. These stop as soon as you do.',
+      sound: true,
+      categoryIdentifier: CATEGORY.weigh,
+      data: { task: 'weigh', open: 'progress' },
+    };
+    const weighed = weighedOn(data, t);
+    for (const hm of weighTimes(r)) out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], weighed, now));
+  }
+  // Bedtime: a wind-down alert, then bedtime and "still up?" every 15 min until you tap I'm in bed.
+  if (r.bed) {
+    const inBed = !!data.bedLog[t];
+    const bt = fmtHM(r.bedTime);
+    const alerts: { hm: string; title: string; body: string }[] = [];
+    if (r.bedWindDown > 0)
+      alerts.push({ hm: shiftTime(r.bedTime, -r.bedWindDown), title: '🌙 Time to wind down', body: `Bed at ${bt}. Screens down, get ready for bed.` });
+    alerts.push({ hm: r.bedTime, title: `🛏️ Bedtime: ${bt}`, body: 'Head to bed, then tap 🛏️ I’m in bed.' });
+    for (let k = 1; k <= r.bedFollowUps; k++) {
+      const hm = shiftTime(r.bedTime, k * 15);
+      if (hmToMin(hm) <= hmToMin(r.bedTime)) break; // don't wrap past midnight
+      alerts.push({ hm, title: '🛏️ Still up?', body: `It’s ${k * 15} min past your ${bt} bedtime. Tap 🛏️ I’m in bed once you’re there.` });
+    }
+    for (const a of alerts) {
+      const content = { title: a.title, body: a.body, sound: true, categoryIdentifier: CATEGORY.bed, data: { open: 'today' } };
+      out.push(...repeating(content, a.hm, [1, 2, 3, 4, 5, 6, 7], inBed, now));
+    }
+  }
+
+  // 4. Water: the daily goal split across a few reminders. Each one repeats (every 15 min by default)
+  //    until that portion is logged: reminder n is done once you've had n × the portion today.
+  if (r.water && r.waterTimes.length) {
+    const u = data.profile.units;
+    const serving = waterServingMl(data);
+    const each = fmtWater(serving, u);
+    const drunk = waterDrunk(data, t);
+    const times = [...r.waterTimes].sort();
+    times.forEach((hm, n) => {
+      const done = drunk >= (n + 1) * serving - 1;
+      const label = `${n + 1} of ${times.length}`;
+      for (let k = 0; k <= r.waterFollowUps; k++) {
+        const content = {
+          title: k === 0 ? `💧 Water ${label}` : `💧 Still waiting on water ${label}`,
+          body: `Drink about ${each}. Tap 💧 Drank it to log it.`,
+          sound: true,
+          categoryIdentifier: CATEGORY.water,
+          data: { open: 'today' },
+        };
+        const at = shiftTime(hm, k * r.waterFollowEvery);
+        if (k > 0 && hmToMin(at) <= hmToMin(hm)) break; // don't wrap past midnight
+        out.push(...repeating(content, at, [1, 2, 3, 4, 5, 6, 7], done, now));
+      }
+    });
+  }
+
+  const dated: Req[] = [];
+
+  // 5. Planned meals over the next 7 days, soonest first.
   if (r.meals) {
     for (let i = 0; i < 7; i++) {
       const date = addDays(t, i);
       for (const meal of MEALS) {
-        const items = (data.plan[date]?.[meal] ?? []).filter((x) => !x.eaten);
+        const items = plannedFor(data, date, meal).filter((x) => !isEaten(data, date, x.id));
         if (!items.length) continue;
         const when = at(date, r.times[meal]);
         if (when.getTime() <= now) continue;
-        out.push({
+        dated.push({
           content: {
             title: `${MEAL_EMOJI[meal]} ${MEAL_LABEL[meal]} time`,
             body: 'On your plan: ' + items.map((x) => (x.servings !== 1 ? `${x.name} ×${x.servings}` : x.name)).join(', '),
             sound: true,
+            categoryIdentifier: CATEGORY.ate,
+            data: { task: `meal:${meal}`, open: 'today' },
           },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
         });
       }
     }
   }
+  // Meal alerts use what's left, soonest first.
+  const when = (q: Req) => ((q.trigger as { date?: Date }).date ?? new Date(0)).getTime();
+  out.push(...dated.sort((a, b) => when(a) - when(b)));
   return out;
 }
 
@@ -131,6 +269,7 @@ export async function rescheduleAll(data: AppData): Promise<void> {
   const reqs = buildRequests(data).slice(0, MAX_SCHEDULED);
   if (!reqs.length) return;
   if (!(await ensurePermission())) return;
+  await registerCategories().catch(() => {});
   for (const req of reqs) await Notifications.scheduleNotificationAsync(req);
 }
 

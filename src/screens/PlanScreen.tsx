@@ -1,88 +1,76 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { addPlanItem, copyWeek, removePlanItem, togglePlanEaten } from '../actions';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { addPlanItem, copyDay, plannedOn, removePlanItem } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
-import { addDays, calorieTarget, dayNum, dayShort, today, weekDays, weekLabel, weekStart } from '../calc';
+import { calorieTarget, today, WEEK_ORDER, WEEKDAY_LONG, weekdayOf, WEEKDAYS } from '../calc';
 import { useStore } from '../store';
 import { Meal, MEAL_LABEL, MEALS } from '../types';
-import { Check } from './TodayScreen';
 
+const WEEKDAYS_ONLY = [1, 2, 3, 4, 5];
+
+/** The meal plan: one fixed Monday–Sunday week that repeats every week. */
 export function PlanScreen() {
   const { data, update } = useStore();
-  const t = today();
-  const [monday, setMonday] = useState(weekStart(t));
-  const [selected, setSelected] = useState(t);
+  const todayWd = weekdayOf(today());
+  const [day, setDay] = useState(todayWd);
   const [adding, setAdding] = useState<Meal | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [copyTo, setCopyTo] = useState<number[]>([]);
+  const [copied, setCopied] = useState('');
 
-  const days = weekDays(monday);
   const target = calorieTarget(data);
+  const dayCals = (wd: number) =>
+    MEALS.flatMap((m) => plannedOn(data, wd, m)).reduce((a, x) => a + x.calories * x.servings, 0);
+  const dayCount = (wd: number) => MEALS.reduce((a, m) => a + plannedOn(data, wd, m).length, 0);
+  const selCals = dayCals(day);
 
-  const dayCals = (date: string) =>
-    MEALS.flatMap((m) => data.plan[date]?.[m] ?? []).reduce((a, x) => a + x.calories * x.servings, 0);
-
-  const goWeek = (n: number) => {
-    const m = addDays(monday, 7 * n);
-    setMonday(m);
-    setSelected(weekDays(m).includes(t) ? t : m);
+  const pickDay = (wd: number) => {
+    setDay(wd);
+    setCopying(false);
+    setCopied('');
   };
 
-  const copyLastWeek = () => {
-    const prev = weekDays(addDays(monday, -7));
-    const hasAny = prev.some((d) => data.plan[d]);
-    if (!hasAny) {
-      Alert.alert('Nothing to copy', 'Last week has no planned meals.');
-      return;
-    }
-    Alert.alert('Copy last week?', 'This replaces any days already planned this week.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Copy', onPress: () => update((d) => copyWeek(d, prev, days)) },
-    ]);
+  const doCopy = () => {
+    if (!copyTo.length) return;
+    update((d) => copyDay(d, day, copyTo));
+    setCopied(`Copied ${WEEKDAY_LONG[day]} to ${copyTo.length === 6 ? 'every other day' : copyTo.map((d) => WEEKDAYS[d]).join(', ')}.`);
+    setCopying(false);
+    setCopyTo([]);
   };
-
-  const selCals = dayCals(selected);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-      <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-        <Pressable onPress={() => goWeek(-1)} hitSlop={12}>
-          <Text style={{ fontSize: 22, color: C.primary }}>‹</Text>
-        </Pressable>
-        <Text style={{ fontSize: 18, fontWeight: '700', color: C.text }}>{weekLabel(monday)}</Text>
-        <Pressable onPress={() => goWeek(1)} hitSlop={12}>
-          <Text style={{ fontSize: 22, color: C.primary }}>›</Text>
-        </Pressable>
-      </Row>
+      <Text style={{ fontSize: 26, fontWeight: '800', color: C.text }}>My week</Text>
+      <Sub style={{ marginBottom: 12 }}>The same plan every week. Tick foods off on the Today tab as you eat them.</Sub>
 
-      {/* Monday → Sunday strip */}
+      {/* Monday → Sunday */}
       <Row style={{ gap: 4, marginBottom: 12 }}>
-        {days.map((d) => {
-          const on = d === selected;
-          const cals = dayCals(d);
-          const planned = cals > 0;
+        {WEEK_ORDER.map((wd) => {
+          const on = wd === day;
+          const cals = dayCals(wd);
           return (
             <Pressable
-              key={d}
-              onPress={() => setSelected(d)}
+              key={wd}
+              onPress={() => pickDay(wd)}
               style={{
                 flex: 1,
                 alignItems: 'center',
-                paddingVertical: 8,
+                paddingVertical: 10,
                 borderRadius: 12,
                 backgroundColor: on ? C.primary : C.card,
-                borderWidth: d === t && !on ? 2 : 0,
+                borderWidth: wd === todayWd && !on ? 2 : 0,
                 borderColor: C.primary,
               }}
             >
-              <Text style={{ fontSize: 12, color: on ? '#fff' : C.sub }}>{dayShort(d)}</Text>
-              <Text style={{ fontSize: 18, fontWeight: '700', color: on ? '#fff' : C.text }}>{dayNum(d)}</Text>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: on ? '#fff' : C.text }}>{WEEKDAYS[wd]}</Text>
               <View
                 style={{
                   width: 6,
                   height: 6,
                   borderRadius: 3,
-                  marginTop: 3,
-                  backgroundColor: planned ? (on ? '#fff' : cals > target ? C.danger : C.primary) : 'transparent',
+                  marginTop: 5,
+                  backgroundColor: cals > 0 ? (on ? '#fff' : cals > target ? C.danger : C.primary) : 'transparent',
                 }}
               />
             </Pressable>
@@ -91,11 +79,10 @@ export function PlanScreen() {
       </Row>
 
       <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>
-            {new Date(selected + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-          </Text>
-        </Row>
+        <Text style={{ fontSize: 18, fontWeight: '700', color: C.text }}>
+          Every {WEEKDAY_LONG[day]}
+          {day === todayWd ? ' (today)' : ''}
+        </Text>
         <Sub style={{ marginTop: 4, color: selCals > target ? C.danger : C.sub }}>
           Planned {Math.round(selCals)} of {target} cal
           {selCals > target ? ' — over target' : selCals > 0 ? ` — ${Math.round(target - selCals)} to spare` : ''}
@@ -103,7 +90,7 @@ export function PlanScreen() {
       </Card>
 
       {MEALS.map((meal) => {
-        const items = data.plan[selected]?.[meal] ?? [];
+        const items = plannedOn(data, day, meal);
         return (
           <Card key={meal}>
             <Row style={{ justifyContent: 'space-between' }}>
@@ -112,9 +99,6 @@ export function PlanScreen() {
             </Row>
             {items.map((p) => (
               <Row key={p.id} style={{ paddingVertical: 8 }}>
-                <Pressable onPress={() => update((d) => togglePlanEaten(d, selected, meal, p.id))} hitSlop={8}>
-                  <Check on={!!p.eaten} />
-                </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, color: C.text }}>
                     {p.name}
@@ -124,31 +108,76 @@ export function PlanScreen() {
                     {Math.round(p.calories * p.servings)} cal · P {Math.round(p.protein * p.servings)}g
                   </Sub>
                 </View>
-                <Pressable onPress={() => update((d) => removePlanItem(d, selected, meal, p.id))} hitSlop={10}>
+                <Pressable onPress={() => update((d) => removePlanItem(d, day, meal, p.id))} hitSlop={10}>
                   <Text style={{ fontSize: 18, color: C.sub, paddingHorizontal: 6 }}>✕</Text>
                 </Pressable>
               </Row>
             ))}
             {!items.length && <Sub style={{ marginBottom: 4 }}>Nothing planned</Sub>}
-            <Button small kind="ghost" title={`+ Plan ${MEAL_LABEL[meal].toLowerCase()}`} onPress={() => setAdding(meal)} style={{ marginTop: 8, alignSelf: 'flex-start' }} />
+            <Button
+              small
+              kind="ghost"
+              title={`+ Add to ${MEAL_LABEL[meal].toLowerCase()}`}
+              onPress={() => setAdding(meal)}
+              style={{ marginTop: 8, alignSelf: 'flex-start' }}
+            />
           </Card>
         );
       })}
 
-      <Button kind="ghost" title="Copy last week's plan into this week" onPress={copyLastWeek} />
-      <Sub style={{ textAlign: 'center', marginTop: 10 }}>
-        You’ll get a reminder at each meal time listing what’s planned. Everything planned this week shows up on the Shop tab.
+      {dayCount(day) > 0 && (
+        <Card>
+          {!copying ? (
+            <>
+              <Button kind="ghost" title={`Copy ${WEEKDAY_LONG[day]}’s meals to other days…`} onPress={() => setCopying(true)} />
+              {!!copied && <Sub style={{ marginTop: 8, textAlign: 'center' }}>{copied}</Sub>}
+            </>
+          ) : (
+            <>
+              <H>Copy {WEEKDAY_LONG[day]} to…</H>
+              <Row style={{ gap: 6, marginBottom: 10 }}>
+                {WEEK_ORDER.filter((wd) => wd !== day).map((wd) => {
+                  const on = copyTo.includes(wd);
+                  return (
+                    <Pressable
+                      key={wd}
+                      onPress={() => setCopyTo(on ? copyTo.filter((x) => x !== wd) : [...copyTo, wd])}
+                      style={{ flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center', backgroundColor: on ? C.primary : C.bg }}
+                    >
+                      <Text style={{ color: on ? '#fff' : C.sub, fontWeight: '600', fontSize: 13 }}>{WEEKDAYS[wd]}</Text>
+                    </Pressable>
+                  );
+                })}
+              </Row>
+              <Row style={{ gap: 8, marginBottom: 10 }}>
+                <Button small kind="ghost" title="Weekdays" onPress={() => setCopyTo(WEEKDAYS_ONLY.filter((x) => x !== day))} />
+                <Button small kind="ghost" title="Every day" onPress={() => setCopyTo(WEEK_ORDER.filter((x) => x !== day))} />
+              </Row>
+              {copyTo.some((wd) => dayCount(wd) > 0) && (
+                <Sub style={{ marginBottom: 10, color: C.danger }}>This replaces what’s already planned on those days.</Sub>
+              )}
+              <Row style={{ gap: 8 }}>
+                <Button small title="Copy" onPress={doCopy} disabled={!copyTo.length} />
+                <Button small kind="ghost" title="Cancel" onPress={() => { setCopying(false); setCopyTo([]); }} />
+              </Row>
+            </>
+          )}
+        </Card>
+      )}
+
+      <Sub style={{ textAlign: 'center', marginTop: 4 }}>
+        You get a reminder at each meal time with what’s planned, and the Shop tab lists everything for the week.
       </Sub>
 
       <AddFoodModal
         visible={adding !== null}
-        date={selected}
+        date={today()}
         meal={adding ?? 'breakfast'}
-        title="Plan a food"
+        title={`Add to every ${WEEKDAY_LONG[day]}`}
         onClose={() => setAdding(null)}
         onAdd={(item, servings, meal) =>
           update((d) =>
-            addPlanItem(d, selected, meal, {
+            addPlanItem(d, day, meal, {
               name: item.name,
               servings,
               calories: item.calories,

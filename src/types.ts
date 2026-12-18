@@ -67,8 +67,21 @@ export type Profile = {
   weeklyLossKg: number; // 0 = maintain
   calorieOverride: number | null;
   macroPct: { protein: number; carbs: number; fat: number }; // sums to 100
-  waterGoalMl: number;
+  waterGoalMl: number; // daily water goal
+  stepGoal: number; // daily steps goal
   habits: string[];
+};
+
+/** A weekly workout, e.g. Sunday soccer. Untracked ones (no watch on) are added to calories burned. */
+export type Workout = {
+  id: string;
+  emoji: string;
+  name: string;
+  weekday: number; // 0 = Sunday … 6 = Saturday
+  time: string; // "HH:MM" start
+  minutes: number;
+  met: number; // intensity (METs): 4 light … 10 very hard
+  tracked: boolean; // true if the watch records it (Apple Health already counts it)
 };
 
 export type PlanItem = Macros & {
@@ -76,12 +89,15 @@ export type PlanItem = Macros & {
   name: string;
   servings: number;
   savedFoodId?: string;
-  eaten?: boolean; // ticked off -> also logged to the food diary
-  entryId?: string; // diary entry created when ticked
 };
 
-/** date (YYYY-MM-DD) -> meal -> planned foods */
-export type MealPlan = Record<string, Partial<Record<Meal, PlanItem[]>>>;
+export type DayPlan = Partial<Record<Meal, PlanItem[]>>;
+
+/** The same plan every week: weekday ("0" = Sunday … "6" = Saturday) -> meal -> planned foods. */
+export type WeekPlan = Record<string, DayPlan>;
+
+/** What was actually ticked off: date (YYYY-MM-DD) -> plan item id -> diary entry id it created. */
+export type PlanEaten = Record<string, Record<string, string>>;
 
 export type ShopExtra = { id: string; name: string };
 
@@ -89,8 +105,22 @@ export type Reminders = {
   meals: boolean;
   times: Record<Meal, string>; // "HH:MM"
   shopping: boolean;
-  shopWeekday: number; // 1 = Sunday ... 7 = Saturday (iOS convention)
-  shopTime: string; // "HH:MM"
+  shopTodayTime: string; // "HH:MM" — daily check: got today's foods?
+  shopTomorrowTime: string; // "HH:MM" — daily check: got tomorrow's foods?
+  weighNag: boolean; // repeat a weigh-in reminder until today's weight is logged
+  weighStart: string; // "HH:MM"
+  weighEnd: string; // "HH:MM" (last reminder at or before this)
+  weighEvery: number; // minutes between reminders
+  water: boolean; // water reminders until today's goal is hit
+  waterTimes: string[]; // "HH:MM"; the daily goal is split evenly across these
+  waterFollowUps: number; // extra nudges after each water reminder until that portion is logged
+  waterFollowEvery: number; // minutes between follow-ups
+  report: boolean; // evening "your report card is ready" alert
+  bed: boolean; // bedtime routine: wind-down + bedtime alerts until "I'm in bed"
+  bedTime: string; // "HH:MM" target bedtime
+  bedWindDown: number; // minutes before bedtime for the wind-down alert (0 = off)
+  bedFollowUps: number; // extra "still up?" alerts after bedtime, every 15 min
+  reportTime: string; // "HH:MM"
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -106,6 +136,16 @@ export type CustomReminder = {
   date: string; // once: YYYY-MM-DD
 };
 
+/** Apple Health sync (read-only: active calories burned). */
+export type HealthSync = {
+  connected: boolean;
+  avgActive7: number | null; // average active kcal over the last 7 full days
+  todayActive: number | null; // active kcal so far today
+  steps: Record<string, number>; // date -> step count (from Apple Health)
+  sleep: Record<string, { asleep: string; minutes: number }>; // night (evening date) -> fell asleep at (ISO), minutes asleep
+  updatedAt: string | null; // ISO timestamp of last successful read
+};
+
 export type AppData = {
   version: 1;
   onboarded: boolean;
@@ -115,12 +155,17 @@ export type AppData = {
   weighIns: WeighIn[];
   water: Record<string, number>; // date -> ml
   habitsDone: Record<string, string[]>; // date -> habit names completed
-  plan: MealPlan;
+  tasksDone: Record<string, string[]>; // date -> "Did you do it?" task keys ticked (see tasks.ts)
+  weekPlan: WeekPlan;
+  planEaten: PlanEaten;
   shopChecked: Record<string, string[]>; // week start (Monday) -> item keys bought
   shopExtras: Record<string, ShopExtra[]>; // week start -> extra manual items
   reminders: Reminders;
   customReminders: CustomReminder[];
+  workouts: Workout[];
   barcodeCache: Record<string, ScannedProduct>;
+  health: HealthSync;
+  bedLog: Record<string, string>; // night (evening date) -> ISO time you tapped "I'm in bed"
 };
 
 export const DEFAULT_DATA: AppData = {
@@ -137,7 +182,8 @@ export const DEFAULT_DATA: AppData = {
     weeklyLossKg: 0.5,
     calorieOverride: null,
     macroPct: { protein: 30, carbs: 40, fat: 30 },
-    waterGoalMl: 2500,
+    waterGoalMl: 3785, // 1 US gallon
+    stepGoal: 12000,
     habits: ['No snacking after 8pm', 'Walk 30 min', 'Ate vegetables'],
   },
   entries: [],
@@ -145,16 +191,38 @@ export const DEFAULT_DATA: AppData = {
   weighIns: [],
   water: {},
   habitsDone: {},
-  plan: {},
+  tasksDone: {},
+  weekPlan: {},
+  planEaten: {},
   shopChecked: {},
   shopExtras: {},
   reminders: {
     meals: true,
     times: { breakfast: '07:30', lunch: '12:00', dinner: '18:00', snack: '15:00' },
     shopping: true,
-    shopWeekday: 1,
-    shopTime: '10:00',
+    shopTodayTime: '11:00',
+    shopTomorrowTime: '17:00',
+    weighNag: true,
+    weighStart: '07:00',
+    weighEnd: '10:00',
+    weighEvery: 10,
+    water: true,
+    waterTimes: ['08:00', '11:00', '14:00', '17:00', '20:00'],
+    waterFollowUps: 3,
+    waterFollowEvery: 15,
+    report: true,
+    bed: true,
+    bedTime: '22:30',
+    bedWindDown: 30,
+    bedFollowUps: 3,
+    reportTime: '21:30',
   },
   customReminders: [],
+  workouts: [
+    { id: 'soccer-sun', emoji: '⚽', name: 'Soccer', weekday: 0, time: '10:00', minutes: 60, met: 8, tracked: false },
+    { id: 'soccer-thu', emoji: '⚽', name: 'Soccer', weekday: 4, time: '20:00', minutes: 60, met: 8, tracked: false },
+  ],
   barcodeCache: {},
+  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, sleep: {} },
+  bedLog: {},
 };
