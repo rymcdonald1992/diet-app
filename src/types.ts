@@ -175,7 +175,7 @@ export const DEFAULT_DATA: AppData = {
     weighNag: true,
     weighStart: '07:00',
     weighEnd: '10:00',
-    weighEvery: 5,
+    weighEvery: 10,
   },
   customReminders: [],
   barcodeCache: {},
