@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { addDays, dayShort, prettyDate, today, weekLabel, weekStart } from '../calc';
 import { firstDataDate, Grade, GRADE_COLOR, gradeFor, reportFor } from '../report';
 import { useStore } from '../store';
-import { Button, C, Card, H, Row, Sub } from './ui';
+import { Button, C, Card, H, Row, Segmented, Sub } from './ui';
 
 export function Badge({ grade, size = 28 }: { grade: Grade | null; size?: number }) {
   const color = grade ? GRADE_COLOR[grade] : '#CBD5E1';
@@ -89,9 +89,23 @@ export function ReportHistory({ selected, onPick }: { selected: string; onPick: 
   const weeks: string[] = [];
   for (let m = weekStart(today()); m >= weekStart(first); m = addDays(m, -7)) weeks.push(m);
 
+  const [view, setView] = useState<'calendar' | 'list'>('calendar');
+
   return (
     <Card>
       <H>🗂️ Report card history</H>
+      <Segmented
+        options={[
+          { value: 'calendar', label: '📅 Calendar' },
+          { value: 'list', label: '☰ List' },
+        ]}
+        value={view}
+        onChange={setView}
+      />
+      {view === 'calendar' ? (
+        <ReportCalendar selected={selected} onPick={onPick} first={first} />
+      ) : (
+        <>
       {weeks.slice(0, weeksShown).map((monday) => {
         const days = Array.from({ length: 7 }, (_, i) => addDays(monday, 6 - i)).filter((d) => d <= today() && d >= first);
         const reps = days.map((d) => reportFor(data, d));
@@ -132,6 +146,100 @@ export function ReportHistory({ selected, onPick }: { selected: string; onPick: 
         );
       })}
       {weeks.length > weeksShown && <Button kind="ghost" title="Show older weeks" onPress={() => setWeeksShown(weeksShown + 4)} style={{ marginTop: 10 }} />}
+        </>
+      )}
     </Card>
+  );
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** Month calendar (Mon–Sun) with each day's grade. Tap a day to open its report card. */
+function ReportCalendar({ selected, onPick, first }: { selected: string; onPick: (d: string) => void; first: string }) {
+  const { data } = useStore();
+  const t = today();
+  const [month, setMonth] = useState(t.slice(0, 7)); // "YYYY-MM"
+  const [y, m] = month.split('-').map(Number);
+  const firstOfMonth = `${month}-01`;
+  const shift = (k: number) => {
+    const d = new Date(y, m - 1 + k, 1);
+    setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+  const canBack = month > first.slice(0, 7);
+  const canFwd = month < t.slice(0, 7);
+
+  // Grid starts on the Monday on/before the 1st, ends on the Sunday on/after the last day.
+  const start = weekStart(firstOfMonth);
+  const cells: (string | null)[] = [];
+  for (let d = start; ; d = addDays(d, 1)) {
+    const inMonth = d.slice(0, 7) === month;
+    if (!inMonth && d > firstOfMonth && cells.length % 7 === 0) break;
+    cells.push(inMonth ? d : null);
+  }
+  const rows = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+
+  const graded = cells
+    .filter((d): d is string => !!d && d <= t && d >= first)
+    .map((d) => reportFor(data, d))
+    .filter((r) => r.score !== null && !r.inProgress);
+  const avg = graded.length ? Math.round(graded.reduce((s, r) => s + (r.score as number), 0) / graded.length) : null;
+  const counts = (['A', 'B', 'C', 'D', 'F'] as Grade[]).map((g) => ({ g, n: graded.filter((r) => r.grade === g).length })).filter((x) => x.n);
+
+  return (
+    <View style={{ marginTop: 12 }}>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+        <Pressable onPress={() => canBack && shift(-1)} hitSlop={12}>
+          <Text style={{ fontSize: 22, color: canBack ? C.primary : '#CBD5E1' }}>‹</Text>
+        </Pressable>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>
+          {MONTHS[m - 1]} {y}
+        </Text>
+        <Pressable onPress={() => canFwd && shift(1)} hitSlop={12}>
+          <Text style={{ fontSize: 22, color: canFwd ? C.primary : '#CBD5E1' }}>›</Text>
+        </Pressable>
+      </Row>
+      <Row>
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+          <Text key={i} style={{ flex: 1, textAlign: 'center', fontSize: 12, color: C.sub, marginBottom: 4 }}>
+            {d}
+          </Text>
+        ))}
+      </Row>
+      {rows.map((row, i) => (
+        <Row key={i}>
+          {row.map((d, j) => {
+            if (!d) return <View key={j} style={{ flex: 1, height: 52 }} />;
+            const has = d <= t && d >= first;
+            const rep = has ? reportFor(data, d) : null;
+            const isSel = d === selected;
+            return (
+              <Pressable
+                key={j}
+                disabled={!has}
+                onPress={() => onPick(d)}
+                style={{
+                  flex: 1,
+                  height: 52,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 10,
+                  borderWidth: isSel ? 2 : 0,
+                  borderColor: C.primary,
+                  backgroundColor: d === t ? '#F1F5F9' : 'transparent',
+                }}
+              >
+                <Text style={{ fontSize: 11, color: has ? C.text : '#CBD5E1', marginBottom: 2 }}>{Number(d.slice(8))}</Text>
+                {rep ? <Badge grade={rep.grade} size={24} /> : <View style={{ height: 24 }} />}
+              </Pressable>
+            );
+          })}
+        </Row>
+      ))}
+      <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
+        <Sub>{avg === null ? 'No grades this month yet' : `Month avg ${avg} · ${counts.map((x) => `${x.n} ${x.g}`).join(' · ')}`}</Sub>
+        {avg !== null && <Badge grade={gradeFor(avg)} size={26} />}
+      </Row>
+      <Sub style={{ marginTop: 4 }}>Tap a day to open its report card.</Sub>
+    </View>
   );
 }
