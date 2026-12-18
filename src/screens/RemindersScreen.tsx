@@ -150,21 +150,29 @@ export function RemindersScreen() {
         <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>🛒 Grocery reminder</Text>
-            <Sub>Weekly nudge with what’s still on your shopping list</Sub>
+            <Sub>Daily nudge to check you have the foods for today and tomorrow</Sub>
           </View>
           <Switch value={r.shopping} onValueChange={(v) => setReminders({ shopping: v })} trackColor={{ true: C.primary }} />
         </Row>
         {r.shopping && (
           <>
-            <Segmented options={WEEKDAYS.map((w, i) => ({ value: i + 1, label: w.slice(0, 2) }))} value={r.shopWeekday} onChange={(v) => setReminders({ shopWeekday: v })} />
             <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
-              <Text style={{ color: C.text, fontSize: 15 }}>{WEEKDAYS[r.shopWeekday - 1]} at</Text>
+              <Text style={{ color: C.text, fontSize: 15 }}>Today’s foods</Text>
               <Stepper
-                label={fmtHM(r.shopTime)}
-                onMinus={() => setReminders({ shopTime: shiftTime(r.shopTime, -30) })}
-                onPlus={() => setReminders({ shopTime: shiftTime(r.shopTime, 30) })}
+                label={fmtHM(r.shopTodayTime)}
+                onMinus={() => setReminders({ shopTodayTime: shiftTime(r.shopTodayTime, -30) })}
+                onPlus={() => setReminders({ shopTodayTime: shiftTime(r.shopTodayTime, 30) })}
               />
             </Row>
+            <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>Tomorrow’s foods</Text>
+              <Stepper
+                label={fmtHM(r.shopTomorrowTime)}
+                onMinus={() => setReminders({ shopTomorrowTime: shiftTime(r.shopTomorrowTime, -30) })}
+                onPlus={() => setReminders({ shopTomorrowTime: shiftTime(r.shopTomorrowTime, 30) })}
+              />
+            </Row>
+            <Sub>Skipped on days with nothing planned.</Sub>
           </>
         )}
       </Card>

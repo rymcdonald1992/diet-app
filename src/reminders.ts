@@ -1,7 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { isEaten, plannedFor } from './actions';
-import { addDays, parseHM, today, WEEKDAYS, weekStart } from './calc';
-import { shoppingList } from './shopping';
+import { addDays, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekdayOf, weekStart } from './calc';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS, Meal } from './types';
 
 const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };
@@ -68,6 +67,14 @@ export function slotsUsed(r: CustomReminder): number {
   return customRequests(r, Date.now()).length;
 }
 
+/** Unique names of the foods planned for a date (optionally leaving out ones already eaten). */
+function foodsOn(data: AppData, date: string, skipEaten: boolean): string[] {
+  const names = new Set<string>();
+  for (const meal of MEALS)
+    for (const x of plannedFor(data, date, meal)) if (!skipEaten || !isEaten(data, date, x.id)) names.add(x.name);
+  return [...names];
+}
+
 /** Everything that should be scheduled, highest priority first. */
 export function buildRequests(data: AppData): Req[] {
   const now = Date.now();
@@ -78,28 +85,32 @@ export function buildRequests(data: AppData): Req[] {
   // 1. Your own reminders come first.
   for (const c of data.customReminders) out.push(...customRequests(c, now));
 
-  // 2. Shopping trip (next two occurrences).
+  // 2. Daily grocery checks: today's foods in the morning, tomorrow's in the evening.
   if (r.shopping) {
-    let n = 0;
-    for (let i = 0; i < 15 && n < 2; i++) {
+    for (let i = 0; i < 7; i++) {
       const date = addDays(t, i);
-      const [y, m, d] = date.split('-').map(Number);
-      if (new Date(y, m - 1, d).getDay() + 1 !== r.shopWeekday) continue;
-      const when = at(date, r.shopTime);
-      if (when.getTime() <= now) continue;
-      const wk = shoppingWeekFor(date);
-      const checked = new Set(data.shopChecked[wk] ?? []);
-      const left = shoppingList(data, wk).filter((x) => !checked.has(x.key));
-      const body = left.length
-        ? `${left.length} item${left.length === 1 ? '' : 's'} to buy: ` +
-          left.slice(0, 8).map((x) => x.name).join(', ') +
-          (left.length > 8 ? '…' : '')
-        : "Nothing on the list yet — fill in your weekly meal plan so you know what to buy.";
-      out.push({
-        content: { title: '🛒 Grocery run', body, sound: true },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
-      });
-      n++;
+      const checks = [
+        { when: at(date, r.shopTodayTime), day: date, title: '🛒 Got everything for today?', skipEaten: true },
+        {
+          when: at(date, r.shopTomorrowTime),
+          day: addDays(date, 1),
+          title: `🛒 Ready for tomorrow (${WEEKDAY_LONG[weekdayOf(addDays(date, 1))]})?`,
+          skipEaten: false,
+        },
+      ];
+      for (const c of checks) {
+        if (c.when.getTime() <= now) continue;
+        const names = foodsOn(data, c.day, c.skipEaten);
+        if (!names.length) continue;
+        out.push({
+          content: {
+            title: c.title,
+            body: 'Make sure you have: ' + names.slice(0, 10).join(', ') + (names.length > 10 ? '…' : ''),
+            sound: true,
+          },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: c.when },
+        });
+      }
     }
   }
 

@@ -26,7 +26,7 @@ Data: USDA FoodData Central SR Legacy (public domain), packaged as the [TempoLif
 ### Reminders
 - **Your own reminders**: anything you want, e.g. "💧 Drink water" every 2 hours from 9 to 9, or "⚖️ Weigh in" Mondays at 7.
 - **Meal reminders**: at each meal time (adjustable) you get a notification listing what's planned, e.g. "🥗 Lunch time — On your plan: Chicken salad, Apple". Meals you've already ticked off are skipped.
-- **Grocery reminder**: once a week on the day and time you choose, listing what's still unchecked on the shopping list. A Saturday or Sunday trip shops for the coming week.
+- **Grocery checks**: every day at 11:00 AM ("Got everything for today?") and 5:00 PM ("Ready for tomorrow?"), listing the foods planned for that day so you can grab anything missing. Both times are adjustable; days with nothing planned are skipped.
 
 Reminders are local notifications. Your own repeating reminders keep going on their own. Meal and grocery reminders are scheduled 7 days ahead each time you change the plan or open the app, so open it at least once a week to keep those going. iPhone allows about 64 scheduled alerts per app, and the Reminders tab shows how many you're using.
 

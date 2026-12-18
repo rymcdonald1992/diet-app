@@ -92,8 +92,8 @@ export type Reminders = {
   meals: boolean;
   times: Record<Meal, string>; // "HH:MM"
   shopping: boolean;
-  shopWeekday: number; // 1 = Sunday ... 7 = Saturday (iOS convention)
-  shopTime: string; // "HH:MM"
+  shopTodayTime: string; // "HH:MM" — daily check: got today's foods?
+  shopTomorrowTime: string; // "HH:MM" — daily check: got tomorrow's foods?
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -166,8 +166,8 @@ export const DEFAULT_DATA: AppData = {
     meals: true,
     times: { breakfast: '07:30', lunch: '12:00', dinner: '18:00', snack: '15:00' },
     shopping: true,
-    shopWeekday: 1,
-    shopTime: '10:00',
+    shopTodayTime: '11:00',
+    shopTomorrowTime: '17:00',
   },
   customReminders: [],
   barcodeCache: {},
