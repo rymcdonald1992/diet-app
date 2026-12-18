@@ -16,6 +16,7 @@ import { ShopScreen } from './src/screens/ShopScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
 import { logWeight, setTaskDone } from './src/tasks';
+import { addWater, glassMl } from './src/water';
 
 const TABS = [
   { key: 'today', label: 'Today', icon: '🍽️', Screen: TodayScreen },
@@ -136,6 +137,9 @@ function useNotificationTaps(open: (key: TabKey) => void) {
         const task = data.task;
         update((d) => setTaskDone(d, date, task, true));
         goTo('today');
+      } else if (r.actionIdentifier === ACTION.drank) {
+        update((d) => addWater(d, date, glassMl(d.profile.units)));
+        goTo('today');
       } else if (r.actionIdentifier === ACTION.logWeight) {
         const v = parseFloat((r.userText ?? '').replace(',', '.').replace(/[^0-9.]/g, ''));
         if (v > 0) update((d) => logWeight(d, date, displayToKg(v, d.profile.units)));
@@ -172,7 +176,7 @@ function useReminderSync() {
     }, 1500);
   };
 
-  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.tasksDone, data.onboarded]);
+  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.tasksDone, data.water, data.workouts, data.profile, data.onboarded]);
 
   // Re-plan the rolling 7-day window whenever the app comes back to the foreground.
   useEffect(() => {

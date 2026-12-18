@@ -67,8 +67,22 @@ export type Profile = {
   weeklyLossKg: number; // 0 = maintain
   calorieOverride: number | null;
   macroPct: { protein: number; carbs: number; fat: number }; // sums to 100
-  waterGoalMl: number;
+  waterGoalMl: number; // used when waterAuto is off
+  waterAuto: boolean; // work the water goal out from weight, activity, sweat and workouts
+  heavySweat: boolean; // sweats a lot: more water every day and per workout
   habits: string[];
+};
+
+/** A weekly workout, e.g. Sunday soccer. Untracked ones (no watch on) are added to calories burned. */
+export type Workout = {
+  id: string;
+  emoji: string;
+  name: string;
+  weekday: number; // 0 = Sunday … 6 = Saturday
+  time: string; // "HH:MM" start
+  minutes: number;
+  met: number; // intensity (METs): 4 light … 10 very hard
+  tracked: boolean; // true if the watch records it (Apple Health already counts it)
 };
 
 export type PlanItem = Macros & {
@@ -98,6 +112,11 @@ export type Reminders = {
   weighStart: string; // "HH:MM"
   weighEnd: string; // "HH:MM" (last reminder at or before this)
   weighEvery: number; // minutes between reminders
+  water: boolean; // "drink a glass" nudges until today's water goal is hit
+  waterStart: string; // "HH:MM"
+  waterEnd: string; // "HH:MM"
+  waterEvery: number; // minutes
+  workoutWater: boolean; // drink-up reminders before and after each workout
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -137,6 +156,7 @@ export type AppData = {
   shopExtras: Record<string, ShopExtra[]>; // week start -> extra manual items
   reminders: Reminders;
   customReminders: CustomReminder[];
+  workouts: Workout[];
   barcodeCache: Record<string, ScannedProduct>;
   health: HealthSync;
 };
@@ -156,6 +176,8 @@ export const DEFAULT_DATA: AppData = {
     calorieOverride: null,
     macroPct: { protein: 30, carbs: 40, fat: 30 },
     waterGoalMl: 2500,
+    waterAuto: true,
+    heavySweat: true,
     habits: ['No snacking after 8pm', 'Walk 30 min', 'Ate vegetables'],
   },
   entries: [],
@@ -178,8 +200,17 @@ export const DEFAULT_DATA: AppData = {
     weighStart: '07:00',
     weighEnd: '10:00',
     weighEvery: 10,
+    water: true,
+    waterStart: '09:00',
+    waterEnd: '21:00',
+    waterEvery: 120,
+    workoutWater: true,
   },
   customReminders: [],
+  workouts: [
+    { id: 'soccer-sun', emoji: '⚽', name: 'Soccer', weekday: 0, time: '10:00', minutes: 60, met: 8, tracked: false },
+    { id: 'soccer-thu', emoji: '⚽', name: 'Soccer', weekday: 4, time: '20:00', minutes: 60, met: 8, tracked: false },
+  ],
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null },
 };

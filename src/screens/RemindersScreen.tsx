@@ -23,6 +23,7 @@ import {
   scheduleSummary,
   sendTest,
   slotsUsed,
+  timesBetween,
   weighedOn,
   weighTimes,
 } from '../reminders';
@@ -128,6 +129,8 @@ export function RemindersScreen() {
       </Card>
 
       <WeighNagCard />
+
+      <WaterReminderCard />
 
       <Card>
         <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
@@ -435,6 +438,58 @@ function WeighNagCard() {
           </Sub>
         </>
       )}
+    </Card>
+  );
+}
+
+function WaterReminderCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  const count = timesBetween(r.waterStart, r.waterEnd, r.waterEvery).length;
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>💧 Water reminders</Text>
+          <Sub>A nudge to drink until you hit today’s goal</Sub>
+        </View>
+        <Switch value={r.water} onValueChange={(v) => set({ water: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.water && (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>From</Text>
+            <Stepper
+              label={fmtHM(r.waterStart)}
+              onMinus={() => set({ waterStart: shiftTime(r.waterStart, -30) })}
+              onPlus={() => hmToMin(r.waterStart) + 30 <= hmToMin(r.waterEnd) && set({ waterStart: shiftTime(r.waterStart, 30) })}
+            />
+          </Row>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>Until</Text>
+            <Stepper
+              label={fmtHM(r.waterEnd)}
+              onMinus={() => hmToMin(r.waterEnd) - 30 >= hmToMin(r.waterStart) && set({ waterEnd: shiftTime(r.waterEnd, -30) })}
+              onPlus={() => set({ waterEnd: shiftTime(r.waterEnd, 30) })}
+            />
+          </Row>
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 4, marginBottom: 6 }}>Every</Text>
+          <Segmented
+            options={[60, 90, 120, 180].map((m) => ({ value: m, label: `${m / 60}h` }))}
+            value={r.waterEvery}
+            onChange={(v) => set({ waterEvery: v })}
+          />
+          <Sub style={{ marginTop: 8 }}>{count} a day. Tap 💧 Drank a glass on the alert to log it.</Sub>
+        </>
+      )}
+      <Row style={{ justifyContent: 'space-between', marginTop: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Before & after workouts</Text>
+          <Sub>2 hours before, and right after (set workouts on the Me tab)</Sub>
+        </View>
+        <Switch value={r.workoutWater} onValueChange={(v) => set({ workoutWater: v })} trackColor={{ true: C.primary }} />
+      </Row>
     </Card>
   );
 }

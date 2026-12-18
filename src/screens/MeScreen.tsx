@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Switch, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
-import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../calc';
+import { calorieTarget, dailyBurn, fmtWater, macroTargets, ML_PER_OZ, num, today, uid } from '../calc';
+import { waterGoal } from '../water';
+import { WorkoutsCard } from '../components/WorkoutsCard';
 import { HealthCard } from '../components/HealthCard';
 import { DB_CREDIT } from '../foodDb';
 import { useStore } from '../store';
@@ -16,7 +18,7 @@ export function MeScreen() {
   const [newHabit, setNewHabit] = useState('');
   const [editing, setEditing] = useState<SavedFood | null>(null);
   const [override, setOverride] = useState(p.calorieOverride ? String(p.calorieOverride) : '');
-  const [waterGoal, setWaterGoal] = useState(
+  const [waterGoalText, setWaterGoalText] = useState(
     String(p.units === 'imperial' ? Math.round(p.waterGoalMl / ML_PER_OZ) : p.waterGoalMl)
   );
 
@@ -47,25 +49,46 @@ export function MeScreen() {
             onPress={() => update((d) => ({ ...d, profile: { ...d.profile, calorieOverride: num(override) || null } }))}
           />
         </Row>
-        <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
-          <Field
-            style={{ flex: 1, marginBottom: 0 }}
-            label="Water goal"
-            value={waterGoal}
-            onChangeText={setWaterGoal}
-            keyboardType="number-pad"
-            suffix={p.units === 'imperial' ? 'oz' : 'ml'}
-          />
-          <Button
-            small
-            title="Set"
-            onPress={() => {
-              const v = num(waterGoal);
-              if (v > 0)
-                update((d) => ({ ...d, profile: { ...d.profile, waterGoalMl: p.units === 'imperial' ? v * ML_PER_OZ : v } }));
-            }}
-          />
-        </Row>
+        <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 10 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>💧 Water goal: {fmtWater(waterGoal(data, today()).ml, p.units)} today</Text>
+          </Row>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>Work it out for me</Text>
+            <Switch value={p.waterAuto} onValueChange={(v) => update((d) => ({ ...d, profile: { ...d.profile, waterAuto: v } }))} trackColor={{ true: C.primary }} />
+          </Row>
+          {p.waterAuto ? (
+            <>
+              <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+                <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>I sweat a lot</Text>
+                <Switch value={p.heavySweat} onValueChange={(v) => update((d) => ({ ...d, profile: { ...d.profile, heavySweat: v } }))} trackColor={{ true: C.primary }} />
+              </Row>
+              <Sub>
+                Based on your weight (33 ml per kg), activity level{p.heavySweat ? ', heavy sweating (+15%)' : ''} and extra on workout days to replace sweat. Rest
+                days are lower, workout days higher.
+              </Sub>
+            </>
+          ) : (
+            <Row style={{ gap: 8, alignItems: 'flex-end' }}>
+              <Field
+                style={{ flex: 1, marginBottom: 0 }}
+                label="My water goal"
+                value={waterGoalText}
+                onChangeText={setWaterGoalText}
+                keyboardType="number-pad"
+                suffix={p.units === 'imperial' ? 'oz' : 'ml'}
+              />
+              <Button
+                small
+                title="Set"
+                onPress={() => {
+                  const v = num(waterGoalText);
+                  if (v > 0) update((d) => ({ ...d, profile: { ...d.profile, waterGoalMl: p.units === 'imperial' ? v * ML_PER_OZ : v } }));
+                }}
+              />
+            </Row>
+          )}
+        </View>
         <Button kind="ghost" title={editProfile ? 'Close profile' : 'Edit my stats & goal'} onPress={() => setEditProfile(!editProfile)} style={{ marginTop: 12 }} />
         {editProfile && (
           <ProfileForm
@@ -77,6 +100,8 @@ export function MeScreen() {
           />
         )}
       </Card>
+
+      <WorkoutsCard />
 
       <HealthCard />
 

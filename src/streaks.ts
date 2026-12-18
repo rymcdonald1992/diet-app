@@ -1,6 +1,7 @@
 import { isEaten, plannedFor } from './actions';
 import { addDays, calorieTarget, sumMacros, today } from './calc';
 import { tasksFor } from './tasks';
+import { waterGoal } from './water';
 import { AppData, MEALS } from './types';
 
 export type StreakKind = 'target' | 'logged' | 'water' | 'habits' | 'plan' | 'tasks';
@@ -26,7 +27,7 @@ export function dayMet(data: AppData, kind: StreakKind, date: string, target: nu
       return sumMacros(items).calories <= target;
     }
     case 'water':
-      return (data.water[date] ?? 0) >= data.profile.waterGoalMl;
+      return (data.water[date] ?? 0) >= waterGoal(data, date).ml;
     case 'habits': {
       const habits = data.profile.habits;
       if (!habits.length) return false;

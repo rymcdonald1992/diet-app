@@ -1,4 +1,4 @@
-import { ACTIVITY, AppData, Macros, Profile, Units, WeighIn } from './types';
+import { ACTIVITY, AppData, Macros, Profile, Units, WeighIn, Workout } from './types';
 
 export const KG_PER_LB = 0.45359237;
 export const ML_PER_OZ = 29.5735;
@@ -77,8 +77,20 @@ export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } 
   const p = data.profile;
   const w = currentWeightKg(data);
   const h = data.health;
-  if (h.connected && h.avgActive7 !== null) return { kcal: bmr(p, w) + h.avgActive7, fromHealth: true };
+  // Apple Health misses workouts done without the watch, so add those back (averaged over the week).
+  if (h.connected && h.avgActive7 !== null)
+    return { kcal: bmr(p, w) + h.avgActive7 + untrackedWorkoutKcalWeekly(data) / 7, fromHealth: true };
   return { kcal: tdee(p, w), fromHealth: false };
+}
+
+/** Calories a workout burns beyond resting: (METs − 1) × kg × hours. */
+export function workoutKcal(w: Workout, kg: number): number {
+  return Math.max(0, w.met - 1) * kg * (w.minutes / 60);
+}
+
+export function untrackedWorkoutKcalWeekly(data: AppData): number {
+  const kg = currentWeightKg(data);
+  return data.workouts.filter((w) => !w.tracked).reduce((s, w) => s + workoutKcal(w, kg), 0);
 }
 
 export function calorieTarget(data: AppData): number {

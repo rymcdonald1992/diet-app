@@ -2,13 +2,14 @@
 // The Today checklist, the "✅ Did it" notification buttons and the reminder scheduler all use this,
 // so ticking something anywhere stops its remaining alerts for that day.
 import { isEaten, plannedFor, togglePlanEaten } from './actions';
-import { weekdayOf } from './calc';
+import { fmtWater, weekdayOf } from './calc';
 import { AppData, Meal, MEAL_LABEL, MEALS } from './types';
+import { addWater, glassMl, waterDrunk, waterGoal, workoutsOn } from './water';
 
-export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom';
+export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout';
 
 export type Task = {
-  key: string; // 'weigh' | 'meal:<meal>' | 'shop-today' | 'shop-tomorrow' | 'custom:<id>'
+  key: string; // 'weigh' | 'meal:<meal>' | 'shop-today' | 'shop-tomorrow' | 'custom:<id>' | 'water' | 'workout:<id>'
   kind: TaskKind;
   emoji: string;
   title: string;
@@ -86,6 +87,26 @@ export function tasksFor(data: AppData, date: string): Task[] {
       });
   }
 
+  for (const w of workoutsOn(data, date)) {
+    const key = `workout:${w.id}`;
+    out.push({ key, kind: 'workout', emoji: w.emoji, title: w.name, detail: `${w.minutes} min`, time: w.time, done: isTaskDone(data, date, key) });
+  }
+
+  if (r.water) {
+    const goal = waterGoal(data, date).ml;
+    const drunk = waterDrunk(data, date);
+    const u = data.profile.units;
+    out.push({
+      key: 'water',
+      kind: 'water',
+      emoji: '💧',
+      title: `Drink ${fmtWater(goal, u)}`,
+      detail: drunk >= goal ? `${fmtWater(drunk, u)} 🎉` : `${fmtWater(drunk, u)} so far · tap to add a glass`,
+      time: r.waterEnd,
+      done: drunk >= goal,
+    });
+  }
+
   const iosWeekday = weekdayOf(date) + 1;
   for (const c of data.customReminders) {
     if (!c.enabled || !c.times.length) continue;
@@ -111,7 +132,8 @@ export function tasksFor(data: AppData, date: string): Task[] {
  * Weigh-ins need a number, so they're done by logging a weight instead (see logWeight).
  */
 export function setTaskDone(d: AppData, date: string, key: string, on: boolean): AppData {
-  if (key === 'weigh') return d;
+  if (key === 'weigh') return d; // needs a number: see logWeight
+  if (key === 'water') return on ? addWater(d, date, glassMl(d.profile.units)) : d; // done once the goal is reached
   if (key.startsWith('meal:')) {
     const meal = key.slice(5) as Meal;
     let next = d;

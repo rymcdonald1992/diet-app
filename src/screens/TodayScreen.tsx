@@ -4,7 +4,8 @@ import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { DidItCard } from '../components/DidItCard';
 import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
-import { addDays, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
+import { addDays, currentWeightKg, fmtHM, fmtWater, macroTargets, prettyDate, sumMacros, today, workoutKcal } from '../calc';
+import { addWater as addWaterTo, waterGoal, workoutsOn, workoutWaterMl } from '../water';
 import { useStore } from '../store';
 import { computeStreak } from '../streaks';
 import { Meal, MEAL_LABEL, MEALS } from '../types';
@@ -23,8 +24,10 @@ export function TodayScreen() {
   const streak = computeStreak(data, 'target');
   const glass = data.profile.units === 'imperial' ? 236.6 : 250; // 8 oz / 250 ml
 
-  const addWater = (ml: number) =>
-    update((d) => ({ ...d, water: { ...d.water, [date]: Math.max(0, (d.water[date] ?? 0) + ml) } }));
+  const goal = waterGoal(data, date);
+  const workouts = workoutsOn(data, date);
+  const kg = currentWeightKg(data);
+  const addWater = (ml: number) => update((d) => addWaterTo(d, date, ml));
 
   const toggleHabit = (h: string) =>
     update((d) => {
@@ -144,10 +147,22 @@ export function TodayScreen() {
         <Row style={{ justifyContent: 'space-between' }}>
           <H>💧 Water</H>
           <Sub>
-            {fmtWater(water, data.profile.units)} / {fmtWater(data.profile.waterGoalMl, data.profile.units)}
+            {fmtWater(water, data.profile.units)} / {fmtWater(goal.ml, data.profile.units)}
           </Sub>
         </Row>
-        <Bar value={water} max={data.profile.waterGoalMl} color={C.water} />
+        <Bar value={water} max={goal.ml} color={C.water} />
+        {goal.auto && (
+          <Sub style={{ marginTop: 6 }}>
+            Goal: {goal.parts.map((x) => `${fmtWater(x.ml, data.profile.units)} ${x.label}`).join(' + ')}
+          </Sub>
+        )}
+        {workouts.map((w) => (
+          <Text key={w.id} style={{ marginTop: 6, color: C.text, fontSize: 13 }}>
+            {w.emoji} {w.name} today at {fmtHM(w.time)} ({w.minutes} min): drink {fmtWater(500, data.profile.units)} two hours before and{' '}
+            {fmtWater(workoutWaterMl(data, w), data.profile.units)} after.
+            {!w.tracked ? ` Adds about ${Math.round(workoutKcal(w, kg))} cal burned (not on your watch).` : ''}
+          </Text>
+        ))}
         <Row style={{ gap: 8, marginTop: 12 }}>
           <Button small kind="ghost" title="− Glass" onPress={() => addWater(-glass)} />
           <Button small title={`+ Glass (${fmtWater(glass, data.profile.units)})`} onPress={() => addWater(glass)} style={{ flex: 1 }} />
