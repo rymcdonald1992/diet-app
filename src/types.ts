@@ -18,6 +18,20 @@ export type SavedFood = Macros & {
   id: string;
   name: string;
   serving: string; // e.g. "1 cup", "100 g"
+  barcode?: string; // scanning this barcode picks this food straight away
+};
+
+/** A packaged food found by barcode (nutrition per 100 g). */
+export type ScannedProduct = {
+  code: string;
+  name: string;
+  brand: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  servingGrams?: number;
+  servingLabel?: string;
 };
 
 export type FoodEntry = Macros & {
@@ -106,6 +120,7 @@ export type AppData = {
   shopExtras: Record<string, ShopExtra[]>; // week start -> extra manual items
   reminders: Reminders;
   customReminders: CustomReminder[];
+  barcodeCache: Record<string, ScannedProduct>;
 };
 
 export const DEFAULT_DATA: AppData = {
@@ -141,4 +156,5 @@ export const DEFAULT_DATA: AppData = {
     shopTime: '10:00',
   },
   customReminders: [],
+  barcodeCache: {},
 };

@@ -16,6 +16,8 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 ### Food database
 "Add food" searches about 6,500 built-in foods (calories, protein, carbs and fat per 100 g) plus your own saved foods. It works offline. Pick a food, enter grams or ounces, and it does the math. Turn on "Save this amount" to make it a one-tap favourite.
 
+**Barcode scanning**: tap **▥ Scan** in "Add food" and point the camera at a package. The product is looked up in [Open Food Facts](https://world.openfoodfacts.org) (free, open, good Canada/US coverage; ODbL licence). The serving size from the label is filled in for you. Scanned products are remembered, so the next scan is instant and works offline. If a product isn't in Open Food Facts, enter the label numbers once and the app links them to that barcode. You can also type the barcode number if the camera won't focus.
+
 Data: USDA FoodData Central SR Legacy (public domain), packaged as the [TempoLife food dataset](https://tempolife.app) (CC-BY-4.0). `scripts/build-foods.py` regenerates `src/data/foods.json`.
 
 ### Reminders

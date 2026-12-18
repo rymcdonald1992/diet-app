@@ -156,7 +156,7 @@ export function MeScreen() {
         <Sub style={{ marginBottom: 10 }}>
           Everything is stored only on this phone. Export a backup now and then (save it to Notes or Files).
         </Sub>
-        <Sub style={{ marginBottom: 10 }}>{DB_CREDIT}</Sub>
+        <Sub style={{ marginBottom: 10 }}>{DB_CREDIT} Barcode data: Open Food Facts (openfoodfacts.org), ODbL.</Sub>
         <Button kind="ghost" title="Export backup" onPress={() => Share.share({ message: JSON.stringify(data) })} />
         <Button
           kind="danger"

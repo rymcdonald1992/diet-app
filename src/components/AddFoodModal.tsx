@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -14,11 +15,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { num, uid } from '../calc';
 import { DB_SIZE, DbFood, forGrams, searchFoods } from '../foodDb';
+import { lookupBarcode, sameBarcode } from '../barcode';
 import { useStore } from '../store';
+import { ScannerModal } from './ScannerModal';
 import { FoodEntry, Macros, Meal, MEAL_LABEL, MEALS, SavedFood } from '../types';
 import { Button, C, Field, Row, s, Segmented, Sub } from './ui';
 
-export type Pick = { name: string; serving: string; savedFoodId?: string; db?: DbFood } & Macros;
+/** A database food, or a scanned package (which may know its serving size). */
+type FoodRef = DbFood & { servingGrams?: number; servingLabel?: string; barcode?: string };
+
+export type Pick = { name: string; serving: string; savedFoodId?: string; db?: FoodRef } & Macros;
 
 const OZ = 28.3495;
 
@@ -47,6 +53,9 @@ export function AddFoodModal({
   const [amount, setAmount] = useState('100');
   const [amtUnit, setAmtUnit] = useState<'g' | 'oz'>('g');
   const [saveDb, setSaveDb] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [pendingBarcode, setPendingBarcode] = useState<string | null>(null);
 
   // manual form
   const [name, setName] = useState('');
@@ -71,8 +80,68 @@ export function AddFoodModal({
       setCb('');
       setF('');
       setSave(true);
+      setPendingBarcode(null);
+      setScanning(false);
     }
   }, [visible]);
+
+  async function handleCode(code: string) {
+    // 1. A food you already saved for this barcode.
+    const saved = data.savedFoods.find((x) => x.barcode && sameBarcode(code, x.barcode));
+    if (saved) {
+      setScanning(false);
+      pick({ ...saved, savedFoodId: saved.id });
+      return;
+    }
+    // 2. Scanned before (works offline), else 3. Open Food Facts.
+    let product = Object.values(data.barcodeCache).find((x) => sameBarcode(code, x.code));
+    if (!product) {
+      setLooking(true);
+      const res = await lookupBarcode(code);
+      setLooking(false);
+      if (res.status === 'found') {
+        product = res.product;
+        const pr = product;
+        update((d) => ({ ...d, barcodeCache: { ...d.barcodeCache, [code]: pr } }));
+      } else if (res.status === 'offline') {
+        Alert.alert("Couldn't look it up", 'Check your internet connection and try again.');
+        return;
+      } else {
+        setScanning(false);
+        setTab('manual');
+        setPendingBarcode(code);
+        setName(res.status === 'no-nutrition' ? res.name : '');
+        setSave(true);
+        Alert.alert(
+          res.status === 'no-nutrition' ? 'No nutrition info for this one' : 'Product not found',
+          'Enter the calories from the label once. The app will remember this barcode next time.'
+        );
+        return;
+      }
+    }
+    setScanning(false);
+    const label = [product.brand, product.name].filter(Boolean).join(' ');
+    pick({
+      name: label,
+      serving: '100 g',
+      calories: product.kcal,
+      protein: product.protein,
+      carbs: product.carbs,
+      fat: product.fat,
+      db: {
+        name: label,
+        category: 'Scanned package',
+        kcal: product.kcal,
+        protein: product.protein,
+        carbs: product.carbs,
+        fat: product.fat,
+        usda: false,
+        servingGrams: product.servingGrams,
+        servingLabel: product.servingLabel,
+        barcode: code,
+      },
+    });
+  }
 
   const list: Pick[] = useMemo(() => {
     const saved: Pick[] = data.savedFoods.map((sf) => ({ ...sf, savedFoodId: sf.id }));
@@ -110,7 +179,8 @@ export function AddFoodModal({
     setServings('1');
     setSaveDb(false);
     setAmtUnit('g');
-    setAmount('100');
+    setAmount(String(item.db?.servingGrams ? Math.round(item.db.servingGrams * 10) / 10 : 100));
+    setSaveDb(!!item.db?.barcode); // scanned packages: remember by default
   }
 
   const grams = picked?.db ? num(amount) * (amtUnit === 'oz' ? OZ : 1) : 0;
@@ -128,6 +198,7 @@ export function AddFoodModal({
         protein: item.protein,
         carbs: item.carbs,
         fat: item.fat,
+        barcode: picked.db.barcode,
       };
       item.savedFoodId = sf.id;
       update((d) => ({ ...d, savedFoods: [...d.savedFoods, sf] }));
@@ -159,15 +230,15 @@ export function AddFoodModal({
 
   function addManual() {
     const item: Pick = {
-      name: name.trim() || 'Quick add',
+      name: name.trim() || (pendingBarcode ? 'Scanned product' : 'Quick add'),
       serving: serving.trim() || '1 serving',
       calories: num(cal),
       protein: num(p),
       carbs: num(cb),
       fat: num(f),
     };
-    if (save && name.trim()) {
-      const sf: SavedFood = { id: uid(), ...item };
+    if (save && (name.trim() || pendingBarcode)) {
+      const sf: SavedFood = { id: uid(), ...item, barcode: pendingBarcode ?? undefined };
       item.savedFoodId = sf.id;
       update((d) => ({ ...d, savedFoods: [...d.savedFoods, sf] }));
     }
@@ -239,6 +310,16 @@ export function AddFoodModal({
                 </View>
               </Row>
               <Row style={{ gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
+                {picked.db.servingGrams && amtUnit === 'g'
+                  ? [1, 2].map((k) => (
+                      <Button
+                        key={'s' + k}
+                        small
+                        title={`${k} serving${k > 1 ? 's' : ''}${k === 1 && picked.db?.servingLabel ? ` (${picked.db.servingLabel})` : ''}`}
+                        onPress={() => setAmount(String(Math.round(picked.db!.servingGrams! * k * 10) / 10))}
+                      />
+                    ))
+                  : null}
                 {(amtUnit === 'g' ? [30, 50, 100, 150, 200, 250] : [1, 2, 3, 4, 6, 8]).map((v) => (
                   <Button key={v} small kind="ghost" title={`${v} ${amtUnit}`} onPress={() => setAmount(String(v))} />
                 ))}
@@ -256,7 +337,9 @@ export function AddFoodModal({
                 <Text style={{ fontSize: 15, color: C.text, flex: 1 }}>Save this amount to My foods (one tap next time)</Text>
                 <Switch value={saveDb} onValueChange={setSaveDb} trackColor={{ true: C.primary }} />
               </Row>
-              <Sub style={{ marginBottom: 12 }}>Tip: a kitchen scale is the most accurate. A fist ≈ 1 cup, a palm of meat ≈ 100 g.</Sub>
+              {!picked.db.barcode && (
+                <Sub style={{ marginBottom: 12 }}>Tip: a kitchen scale is the most accurate. A fist ≈ 1 cup, a palm of meat ≈ 100 g.</Sub>
+              )}
               <Button title={`Add to ${MEAL_LABEL[meal]}`} onPress={addDbFood} disabled={grams <= 0} />
               <Button title="Back" kind="ghost" style={{ marginTop: 8 }} onPress={() => setPicked(null)} />
             </ScrollView>
@@ -282,8 +365,8 @@ export function AddFoodModal({
             </ScrollView>
           ) : tab === 'foods' ? (
             <View style={{ flex: 1 }}>
-              <View style={{ paddingHorizontal: 16 }}>
-                <View style={s.inputWrap}>
+              <View style={{ paddingHorizontal: 16, flexDirection: 'row', gap: 8 }}>
+                <View style={[s.inputWrap, { flex: 1 }]}>
                   <TextInput
                     placeholder={`Search ${DB_SIZE.toLocaleString()} foods + yours`}
                     placeholderTextColor="#9CA3AF"
@@ -293,6 +376,18 @@ export function AddFoodModal({
                     clearButtonMode="while-editing"
                   />
                 </View>
+                <Pressable
+                  onPress={() => setScanning(true)}
+                  style={({ pressed }) => ({
+                    backgroundColor: C.primary,
+                    borderRadius: 10,
+                    paddingHorizontal: 14,
+                    justifyContent: 'center',
+                    opacity: pressed ? 0.75 : 1,
+                  })}
+                >
+                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>▥ Scan</Text>
+                </Pressable>
               </View>
               <FlatList
                 data={list}
@@ -335,6 +430,12 @@ export function AddFoodModal({
             </View>
           ) : (
             <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+              {pendingBarcode && (
+                <View style={{ backgroundColor: C.primarySoft, borderRadius: 10, padding: 10, marginBottom: 12 }}>
+                  <Text style={{ color: C.primary, fontWeight: '600' }}>Barcode {pendingBarcode}</Text>
+                  <Sub>Enter the numbers for one serving from the label. Next time you scan it, it's one tap.</Sub>
+                </View>
+              )}
               <Field label="Food name" value={name} onChangeText={setName} placeholder="e.g. Greek yogurt" />
               <Field label="Serving size" value={serving} onChangeText={setServing} placeholder="e.g. 1 cup (optional)" />
               <Field label="Calories" value={cal} onChangeText={setCal} keyboardType="decimal-pad" suffix="cal" />
@@ -352,6 +453,7 @@ export function AddFoodModal({
           )}
         </KeyboardAvoidingView>
       </SafeAreaView>
+      <ScannerModal visible={scanning} busy={looking} onCode={handleCode} onClose={() => setScanning(false)} />
     </Modal>
   );
 }
