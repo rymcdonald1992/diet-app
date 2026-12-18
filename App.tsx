@@ -22,7 +22,7 @@ const TABS = [
   { key: 'today', label: 'Today', icon: '🍽️', Screen: TodayScreen },
   { key: 'plan', label: 'Plan', icon: '📅', Screen: PlanScreen },
   { key: 'shop', label: 'Shop', icon: '🛒', Screen: ShopScreen },
-  { key: 'progress', label: 'Progress', icon: '🔥', Screen: ProgressScreen },
+  { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
   { key: 'me', label: 'Me', icon: '⚙️', Screen: MeScreen },
 ] as const;

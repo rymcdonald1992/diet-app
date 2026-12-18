@@ -164,3 +164,18 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     workOn,
   };
 }
+
+/** The first day the app has any data for (start of report card history). */
+export function firstDataDate(data: AppData): string {
+  const dates = [
+    ...data.entries.map((e) => e.date),
+    ...data.weighIns.map((w) => w.date),
+    ...Object.keys(data.water),
+    ...Object.keys(data.habitsDone),
+    ...Object.keys(data.tasksDone),
+    ...Object.keys(data.planEaten),
+    ...Object.keys(data.health.steps),
+  ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  const t = today();
+  return dates.length ? dates.reduce((a, b) => (a < b ? a : b), t) : t;
+}

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { addDays, dayShort, prettyDate, today } from '../calc';
-import { Grade, GRADE_COLOR, gradeFor, reportFor } from '../report';
+import { addDays, dayShort, prettyDate, today, weekLabel, weekStart } from '../calc';
+import { firstDataDate, Grade, GRADE_COLOR, gradeFor, reportFor } from '../report';
 import { useStore } from '../store';
-import { C, Card, H, Row, Sub } from './ui';
+import { Button, C, Card, H, Row, Sub } from './ui';
 
-function Badge({ grade, size = 28 }: { grade: Grade | null; size?: number }) {
+export function Badge({ grade, size = 28 }: { grade: Grade | null; size?: number }) {
   const color = grade ? GRADE_COLOR[grade] : '#CBD5E1';
   return (
     <View
@@ -24,9 +24,8 @@ function Badge({ grade, size = 28 }: { grade: Grade | null; size?: number }) {
 }
 
 /** Daily report card: a grade for calories, protein, water, steps, weigh-in, plan and habits, plus overall. */
-export function ReportCard() {
+export function ReportCard({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const { data } = useStore();
-  const [date, setDate] = useState(today());
   const r = reportFor(data, date);
   const week = Array.from({ length: 7 }, (_, i) => addDays(today(), i - 6)).map((d) => ({ d, rep: reportFor(data, d) }));
 
@@ -78,6 +77,61 @@ export function ReportCard() {
         ))}
       </Row>
       {r.inProgress && <Sub style={{ marginTop: 8 }}>Today is graded on pace: where you should be by now. The final grade locks in at 10 PM.</Sub>}
+    </Card>
+  );
+}
+
+/** Every past report card, newest first, grouped by week with the week's average. Tap a day to open it. */
+export function ReportHistory({ selected, onPick }: { selected: string; onPick: (d: string) => void }) {
+  const { data } = useStore();
+  const [weeksShown, setWeeksShown] = useState(2);
+  const first = firstDataDate(data);
+  const weeks: string[] = [];
+  for (let m = weekStart(today()); m >= weekStart(first); m = addDays(m, -7)) weeks.push(m);
+
+  return (
+    <Card>
+      <H>🗂️ Report card history</H>
+      {weeks.slice(0, weeksShown).map((monday) => {
+        const days = Array.from({ length: 7 }, (_, i) => addDays(monday, 6 - i)).filter((d) => d <= today() && d >= first);
+        const reps = days.map((d) => reportFor(data, d));
+        const scored = reps.filter((r) => r.score !== null && !r.inProgress);
+        const avg = scored.length ? Math.round(scored.reduce((s, r) => s + (r.score as number), 0) / scored.length) : null;
+        return (
+          <View key={monday} style={{ marginTop: 10 }}>
+            <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: C.text }}>{weekLabel(monday)}</Text>
+              <Row style={{ gap: 6 }}>
+                <Text style={{ fontSize: 12, color: C.sub }}>{avg === null ? 'No grade' : `Week avg ${avg}`}</Text>
+                <Badge grade={avg === null ? null : gradeFor(avg)} size={24} />
+              </Row>
+            </Row>
+            {reps.map((r) => (
+              <Pressable
+                key={r.date}
+                onPress={() => onPick(r.date)}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  paddingVertical: 6,
+                  paddingHorizontal: 6,
+                  borderRadius: 8,
+                  backgroundColor: r.date === selected ? '#F1F5F9' : 'transparent',
+                }}
+              >
+                <Badge grade={r.grade} size={26} />
+                <Text style={{ width: 92, fontSize: 14, color: C.text }}>{prettyDate(r.date)}</Text>
+                <Text style={{ flex: 1, fontSize: 12, color: C.sub }} numberOfLines={1}>
+                  {r.score === null ? 'Nothing logged' : `${r.score}${r.inProgress ? ' so far' : ''}${r.workOn.length ? ' · work on ' + r.workOn.map((w) => w.split(' (')[0]).join(', ') : ' · all good'}`}
+                </Text>
+                <Text style={{ color: C.sub }}>›</Text>
+              </Pressable>
+            ))}
+          </View>
+        );
+      })}
+      {weeks.length > weeksShown && <Button kind="ghost" title="Show older weeks" onPress={() => setWeeksShown(weeksShown + 4)} style={{ marginTop: 10 }} />}
     </Card>
   );
 }
