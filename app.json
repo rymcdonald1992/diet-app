@@ -36,6 +36,14 @@
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "My Diet reads your active calories burned to set your daily calorie target.",
+          "NSHealthUpdateUsageDescription": false,
+          "background": false
+        }
       ]
     ]
   }

@@ -11,7 +11,10 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 | **Shop** | Grocery list built from the week's plan (foods merged, with servings counted). Check items off and add your own extras. |
 | **Reminders** | Make your own notifications for anything: your text, any number of times a day, chosen days (or a one-time date), "every few hours" helper, on/off switches and a "send me a test" button. Meal and grocery reminder settings live here too. |
 | **Progress** | Streaks (on target, followed plan, logged food, water goal, all habits) with current run, best run and the last 14 days. Weight log with a trend chart and a goal date. |
-| **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), water goal, habits, saved foods, backup export. |
+| **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), Apple Health connection, water goal, habits, saved foods, backup export. |
+
+### Apple Health
+Connect on the Me tab. The app reads **Active Energy** only and never writes anything. With at least 3 days of data, your daily burn becomes resting burn (formula) + your real 7-day average of active calories, replacing the activity-level guess. Today shows "Active today" from Health. HealthKit needs the installed app (TestFlight). In Expo Go and the web preview the button explains that.
 
 ### Food database
 "Add food" searches about 6,500 built-in foods (calories, protein, carbs and fat per 100 g) plus your own saved foods. It works offline. Pick a food, enter grams or ounces, and it does the math. Turn on "Save this amount" to make it a one-tap favourite.

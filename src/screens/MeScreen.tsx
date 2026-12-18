@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
-import { calorieTarget, macroTargets, ML_PER_OZ, num, tdee, currentWeightKg, uid } from '../calc';
+import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../calc';
+import { HealthCard } from '../components/HealthCard';
 import { DB_CREDIT } from '../foodDb';
 import { useStore } from '../store';
 import { DEFAULT_DATA, SavedFood } from '../types';
@@ -28,7 +29,7 @@ export function MeScreen() {
           Protein {target.protein}g · Carbs {target.carbs}g · Fat {target.fat}g
         </Sub>
         <Sub style={{ marginTop: 6 }}>
-          You burn about {Math.round(tdee(p, currentWeightKg(data)))} cal/day.
+          You burn about {Math.round(dailyBurn(data).kcal)} cal/day{dailyBurn(data).fromHealth ? ' (from Apple Health)' : ' (estimated from your activity level)'}.
           {p.calorieOverride ? ' Using your custom target.' : ''}
         </Sub>
         <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
@@ -76,6 +77,8 @@ export function MeScreen() {
           />
         )}
       </Card>
+
+      <HealthCard />
 
       <Card>
         <H>✅ Daily habits</H>

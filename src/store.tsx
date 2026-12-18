@@ -43,6 +43,7 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     ...rest,
     ...migrated,
     profile: { ...DEFAULT_DATA.profile, ...(saved.profile ?? {}) },
+    health: { ...DEFAULT_DATA.health, ...(saved.health ?? {}) },
     reminders: {
       ...DEFAULT_DATA.reminders,
       ...(saved.reminders ?? {}),

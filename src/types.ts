@@ -109,6 +109,14 @@ export type CustomReminder = {
   date: string; // once: YYYY-MM-DD
 };
 
+/** Apple Health sync (read-only: active calories burned). */
+export type HealthSync = {
+  connected: boolean;
+  avgActive7: number | null; // average active kcal over the last 7 full days
+  todayActive: number | null; // active kcal so far today
+  updatedAt: string | null; // ISO timestamp of last successful read
+};
+
 export type AppData = {
   version: 1;
   onboarded: boolean;
@@ -125,6 +133,7 @@ export type AppData = {
   reminders: Reminders;
   customReminders: CustomReminder[];
   barcodeCache: Record<string, ScannedProduct>;
+  health: HealthSync;
 };
 
 export const DEFAULT_DATA: AppData = {
@@ -162,4 +171,5 @@ export const DEFAULT_DATA: AppData = {
   },
   customReminders: [],
   barcodeCache: {},
+  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null },
 };

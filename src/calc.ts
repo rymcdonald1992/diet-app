@@ -69,13 +69,24 @@ export function tdee(p: Profile, weightKg: number): number {
   return bmr(p, weightKg) * f;
 }
 
+/**
+ * Daily calories burned. With Apple Health connected (and at least 3 days of data) this is
+ * resting burn + your real 7-day average of active calories; otherwise the activity-level estimate.
+ */
+export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } {
+  const p = data.profile;
+  const w = currentWeightKg(data);
+  const h = data.health;
+  if (h.connected && h.avgActive7 !== null) return { kcal: bmr(p, w) + h.avgActive7, fromHealth: true };
+  return { kcal: tdee(p, w), fromHealth: false };
+}
+
 export function calorieTarget(data: AppData): number {
   const p = data.profile;
   if (p.calorieOverride && p.calorieOverride > 0) return Math.round(p.calorieOverride);
-  const w = currentWeightKg(data);
   const deficit = (p.weeklyLossKg * KCAL_PER_KG_FAT) / 7;
   const floor = p.sex === 'male' ? 1500 : 1200;
-  return Math.round(Math.max(floor, tdee(p, w) - deficit) / 10) * 10;
+  return Math.round(Math.max(floor, dailyBurn(data).kcal - deficit) / 10) * 10;
 }
 
 export function macroTargets(data: AppData): Macros {

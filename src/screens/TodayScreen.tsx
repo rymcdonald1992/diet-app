@@ -62,6 +62,9 @@ export function TodayScreen() {
             <MacroRow label="Fat" value={eaten.fat} max={target.fat} color={C.fat} />
           </View>
         </Row>
+        {data.health.connected && data.health.todayActive !== null && date === today() && (
+          <Sub style={{ marginTop: 10 }}>❤️ Active today: {data.health.todayActive} cal (Apple Health)</Sub>
+        )}
         {streak.current > 0 && (
           <View style={{ marginTop: 12, backgroundColor: '#FFF7ED', borderRadius: 10, padding: 10 }}>
             <Text style={{ color: '#C2410C', fontWeight: '600' }}>

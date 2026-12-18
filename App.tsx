@@ -4,6 +4,7 @@ import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
+import { readActiveEnergy } from './src/health';
 import { rescheduleAll } from './src/reminders';
 import { MeScreen } from './src/screens/MeScreen';
 import { PlanScreen } from './src/screens/PlanScreen';
@@ -38,6 +39,7 @@ function Root() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('today');
   useReminderSync();
+  useHealthSync();
 
   if (!data.onboarded) {
     return (
@@ -85,6 +87,22 @@ function Root() {
       </View>
     </View>
   );
+}
+
+/** Refreshes Apple Health numbers on launch and whenever the app comes back to the foreground. */
+function useHealthSync() {
+  const { data, update } = useStore();
+  const connected = data.onboarded && data.health.connected;
+  useEffect(() => {
+    if (!connected) return;
+    const run = () =>
+      readActiveEnergy()
+        .then((r) => r && update((d) => ({ ...d, health: { ...d.health, ...r, updatedAt: new Date().toISOString() } })))
+        .catch(() => {});
+    run();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    return () => sub.remove();
+  }, [connected, update]);
 }
 
 /** Keeps scheduled notifications in step with the plan, shopping list and reminder settings. */
