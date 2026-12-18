@@ -132,6 +132,8 @@ export function RemindersScreen() {
 
       <WaterReminderCard />
 
+      <ReportReminderCard />
+
       <Card>
         <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <View style={{ flex: 1 }}>
@@ -484,6 +486,29 @@ function WaterReminderCard() {
               : 'One alert per reminder.'}
           </Sub>
         </>
+      )}
+    </Card>
+  );
+}
+
+function ReportReminderCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>📋 Report card</Text>
+          <Sub>An evening alert to check how you did today</Sub>
+        </View>
+        <Switch value={r.report} onValueChange={(v) => set({ report: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.report && (
+        <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>Every day at</Text>
+          <Stepper label={fmtHM(r.reportTime)} onMinus={() => set({ reportTime: shiftTime(r.reportTime, -30) })} onPlus={() => set({ reportTime: shiftTime(r.reportTime, 30) })} />
+        </Row>
       )}
     </Card>
   );

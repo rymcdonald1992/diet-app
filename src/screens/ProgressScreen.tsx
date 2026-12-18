@@ -15,6 +15,7 @@ import {
   weightUnit,
 } from '../calc';
 import { useStore } from '../store';
+import { ReportCard } from '../components/ReportCard';
 
 export function ProgressScreen() {
   const { data, update } = useStore();
@@ -38,6 +39,8 @@ export function ProgressScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+      <ReportCard />
+
       <Streaks />
 
       <Card>

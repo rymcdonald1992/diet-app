@@ -138,6 +138,15 @@ export function buildRequests(data: AppData): Req[] {
   // 1. Your own reminders come first.
   for (const c of data.customReminders) out.push(...customRequests(c, now, isTaskDone(data, t, `custom:${c.id}`)));
 
+  // Evening report card.
+  if (r.report) {
+    const { hour, minute } = parseHM(r.reportTime);
+    out.push({
+      content: { title: '📋 Your report card is ready', body: 'See how you did today: food, water, steps, weigh-in and more.', sound: true, data: { open: 'progress' } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute },
+    });
+  }
+
   // 2. Daily grocery checks: today's foods in the morning, tomorrow's in the evening.
   //    The week plan repeats, so these are weekly repeating alerts (one per weekday and check):
   //    they keep firing every day even if the app isn't opened. Fasting days (nothing planned) are skipped.

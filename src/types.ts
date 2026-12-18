@@ -68,6 +68,7 @@ export type Profile = {
   calorieOverride: number | null;
   macroPct: { protein: number; carbs: number; fat: number }; // sums to 100
   waterGoalMl: number; // daily water goal
+  stepGoal: number; // daily steps goal
   habits: string[];
 };
 
@@ -114,6 +115,8 @@ export type Reminders = {
   waterTimes: string[]; // "HH:MM"; the daily goal is split evenly across these
   waterFollowUps: number; // extra nudges after each water reminder until that portion is logged
   waterFollowEvery: number; // minutes between follow-ups
+  report: boolean; // evening "your report card is ready" alert
+  reportTime: string; // "HH:MM"
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -134,6 +137,7 @@ export type HealthSync = {
   connected: boolean;
   avgActive7: number | null; // average active kcal over the last 7 full days
   todayActive: number | null; // active kcal so far today
+  steps: Record<string, number>; // date -> step count (from Apple Health)
   updatedAt: string | null; // ISO timestamp of last successful read
 };
 
@@ -173,6 +177,7 @@ export const DEFAULT_DATA: AppData = {
     calorieOverride: null,
     macroPct: { protein: 30, carbs: 40, fat: 30 },
     waterGoalMl: 3785, // 1 US gallon
+    stepGoal: 12000,
     habits: ['No snacking after 8pm', 'Walk 30 min', 'Ate vegetables'],
   },
   entries: [],
@@ -199,6 +204,8 @@ export const DEFAULT_DATA: AppData = {
     waterTimes: ['08:00', '11:00', '14:00', '17:00', '20:00'],
     waterFollowUps: 3,
     waterFollowEvery: 15,
+    report: true,
+    reportTime: '21:30',
   },
   customReminders: [],
   workouts: [
@@ -206,5 +213,5 @@ export const DEFAULT_DATA: AppData = {
     { id: 'soccer-thu', emoji: '⚽', name: 'Soccer', weekday: 4, time: '20:00', minutes: 60, met: 8, tracked: false },
   ],
   barcodeCache: {},
-  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null },
+  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {} },
 };

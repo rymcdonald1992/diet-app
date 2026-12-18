@@ -12,7 +12,7 @@ export function HealthCard() {
 
   const refresh = async () => {
     const r = await readActiveEnergy();
-    if (r) update((d) => ({ ...d, health: { ...d.health, ...r, updatedAt: new Date().toISOString() } }));
+    if (r) update((d) => ({ ...d, health: { ...d.health, ...r, steps: { ...d.health.steps, ...r.steps }, updatedAt: new Date().toISOString() } }));
     return r;
   };
 
@@ -68,7 +68,7 @@ export function HealthCard() {
               small
               kind="ghost"
               title="Disconnect"
-              onPress={() => update((d) => ({ ...d, health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null } }))}
+              onPress={() => update((d) => ({ ...d, health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {} } }))}
             />
           </Row>
         </>

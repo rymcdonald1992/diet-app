@@ -17,6 +17,7 @@ export function MeScreen() {
   const [newHabit, setNewHabit] = useState('');
   const [editing, setEditing] = useState<SavedFood | null>(null);
   const [override, setOverride] = useState(p.calorieOverride ? String(p.calorieOverride) : '');
+  const [stepGoalText, setStepGoalText] = useState(String(p.stepGoal));
   const [waterGoalText, setWaterGoalText] = useState(
     String(p.units === 'imperial' ? Math.round(p.waterGoalMl / ML_PER_OZ) : p.waterGoalMl)
   );
@@ -63,6 +64,23 @@ export function MeScreen() {
             onPress={() => {
               const v = num(waterGoalText);
               if (v > 0) update((d) => ({ ...d, profile: { ...d.profile, waterGoalMl: p.units === 'imperial' ? v * ML_PER_OZ : v } }));
+            }}
+          />
+        </Row>
+        <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
+          <Field
+            style={{ flex: 1, marginBottom: 0 }}
+            label="Daily steps goal"
+            value={stepGoalText}
+            onChangeText={setStepGoalText}
+            keyboardType="number-pad"
+          />
+          <Button
+            small
+            title="Set"
+            onPress={() => {
+              const v = Math.round(num(stepGoalText));
+              if (v > 0) update((d) => ({ ...d, profile: { ...d.profile, stepGoal: v } }));
             }}
           />
         </Row>
