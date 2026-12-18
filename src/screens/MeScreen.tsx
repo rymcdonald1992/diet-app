@@ -18,6 +18,7 @@ export function MeScreen() {
   const [editing, setEditing] = useState<SavedFood | null>(null);
   const [override, setOverride] = useState(p.calorieOverride ? String(p.calorieOverride) : '');
   const [stepGoalText, setStepGoalText] = useState(String(p.stepGoal));
+  const [proteinText, setProteinText] = useState(String(p.proteinMinG));
   const [waterGoalText, setWaterGoalText] = useState(
     String(p.units === 'imperial' ? Math.round(p.waterGoalMl / ML_PER_OZ) : p.waterGoalMl)
   );
@@ -64,6 +65,24 @@ export function MeScreen() {
             onPress={() => {
               const v = num(waterGoalText);
               if (v > 0) update((d) => ({ ...d, profile: { ...d.profile, waterGoalMl: p.units === 'imperial' ? v * ML_PER_OZ : v } }));
+            }}
+          />
+        </Row>
+        <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
+          <Field
+            style={{ flex: 1, marginBottom: 0 }}
+            label="Protein: at least"
+            value={proteinText}
+            onChangeText={setProteinText}
+            keyboardType="number-pad"
+            suffix="g / day"
+          />
+          <Button
+            small
+            title="Set"
+            onPress={() => {
+              const v = Math.round(num(proteinText));
+              if (v >= 0) update((d) => ({ ...d, profile: { ...d.profile, proteinMinG: v } }));
             }}
           />
         </Row>

@@ -16,6 +16,9 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 ### Apple Health
 Connect on the Me tab. The app reads **Active Energy** only and never writes anything. With at least 3 days of data, your daily burn becomes resting burn (formula) + your real 7-day average of active calories, replacing the activity-level guess. Today shows "Active today" from Health. HealthKit needs the installed app (TestFlight). In Expo Go and the web preview the button explains that.
 
+### Protein
+Your protein target is at least **150 g a day** (change it on the Me tab under "Protein: at least"). Carbs and fat share the rest of your calories. The Plan tab shows each day's planned calories, protein, carbs and fat at the top, plus protein per meal, and tells you how many grams short you are.
+
 ### Food database
 "Add food" searches about 6,500 built-in foods (calories, protein, carbs and fat per 100 g) plus your own saved foods. It works offline. Foods you count (eggs, fruit, slices of bread or toast, bagels, tortillas, bacon strips, potatoes and so on, about 380 in all) are logged by the piece with a **− 1 +** counter, e.g. 1 large egg = 50 g = 78 cal. Everything you weigh (ground beef, chicken, rice, pasta) takes grams or ounces. Portion sizes are USDA household measures, in `src/portions.ts`. Turn on "Save this amount" to make it a one-tap favourite.
 

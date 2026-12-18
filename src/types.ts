@@ -69,6 +69,7 @@ export type Profile = {
   macroPct: { protein: number; carbs: number; fat: number }; // sums to 100
   waterGoalMl: number; // daily water goal
   stepGoal: number; // daily steps goal
+  proteinMinG: number; // protein target is at least this many grams a day
   habits: string[];
 };
 
@@ -184,6 +185,7 @@ export const DEFAULT_DATA: AppData = {
     macroPct: { protein: 30, carbs: 40, fat: 30 },
     waterGoalMl: 3785, // 1 US gallon
     stepGoal: 12000,
+    proteinMinG: 150,
     habits: ['No snacking after 8pm', 'Walk 30 min'],
   },
   entries: [],

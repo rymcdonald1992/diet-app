@@ -104,11 +104,16 @@ export function calorieTarget(data: AppData): number {
 export function macroTargets(data: AppData): Macros {
   const cals = calorieTarget(data);
   const { protein, carbs, fat } = data.profile.macroPct;
+  // Protein: your % of calories, but never below your minimum (150 g by default).
+  const proteinG = Math.max(Math.round((cals * protein) / 100 / 4), data.profile.proteinMinG ?? 0);
+  // Carbs and fat share what's left, in the same ratio as their percentages.
+  const rest = Math.max(0, cals - proteinG * 4);
+  const cf = carbs + fat || 1;
   return {
     calories: cals,
-    protein: Math.round((cals * protein) / 100 / 4),
-    carbs: Math.round((cals * carbs) / 100 / 4),
-    fat: Math.round((cals * fat) / 100 / 9),
+    protein: proteinG,
+    carbs: Math.round((rest * carbs) / cf / 4),
+    fat: Math.round((rest * fat) / cf / 9),
   };
 }
 
