@@ -184,7 +184,7 @@ export const DEFAULT_DATA: AppData = {
     macroPct: { protein: 30, carbs: 40, fat: 30 },
     waterGoalMl: 3785, // 1 US gallon
     stepGoal: 12000,
-    habits: ['No snacking after 8pm', 'Walk 30 min', 'Ate vegetables'],
+    habits: ['No snacking after 8pm', 'Walk 30 min'],
   },
   entries: [],
   savedFoods: [],
