@@ -16,7 +16,7 @@ import { ShopScreen } from './src/screens/ShopScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
 import { logWeight, setTaskDone } from './src/tasks';
-import { addWater, glassMl } from './src/water';
+import { addWater, waterServingMl } from './src/water';
 
 const TABS = [
   { key: 'today', label: 'Today', icon: '🍽️', Screen: TodayScreen },
@@ -138,7 +138,7 @@ function useNotificationTaps(open: (key: TabKey) => void) {
         update((d) => setTaskDone(d, date, task, true));
         goTo('today');
       } else if (r.actionIdentifier === ACTION.drank) {
-        update((d) => addWater(d, date, glassMl(d.profile.units)));
+        update((d) => addWater(d, date, waterServingMl(d)));
         goTo('today');
       } else if (r.actionIdentifier === ACTION.logWeight) {
         const v = parseFloat((r.userText ?? '').replace(',', '.').replace(/[^0-9.]/g, ''));

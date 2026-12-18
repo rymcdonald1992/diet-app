@@ -29,8 +29,7 @@ export function WorkoutsCard() {
     <Card>
       <H>🏃 Weekly workouts</H>
       <Sub style={{ marginBottom: 8 }}>
-        Adds water on workout days and reminds you to drink before and after. Turn off “On my watch” for anything Apple Health can’t see, and its
-        calories get added to what you burn.
+        Turn off “On my watch” for anything Apple Health can’t see (like soccer), and its calories get added to what you burn.
       </Sub>
       {data.workouts.map((w) => (
         <View key={w.id} style={{ borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 10, marginTop: 6 }}>

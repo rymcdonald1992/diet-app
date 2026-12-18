@@ -1,8 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import { isEaten, plannedFor, plannedOn } from './actions';
-import { addDays, fmtHM, fmtWater, hmToMin, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
+import { addDays, fmtWater, hmToMin, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
 import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
-import { waterDrunk, waterGoal, workoutWaterMl } from './water';
+import { waterDrunk, waterGoalMl, waterServingMl } from './water';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
 /** iOS keeps at most 64 pending notifications per app; leave a little headroom. */
@@ -52,7 +52,7 @@ async function registerCategories(): Promise<void> {
   const opts = { opensAppToForeground: true };
   await Notifications.setNotificationCategoryAsync(CATEGORY.didIt, [{ identifier: ACTION.done, buttonTitle: '✅ Did it', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.ate, [{ identifier: ACTION.done, buttonTitle: '✅ Ate it', options: opts }]);
-  await Notifications.setNotificationCategoryAsync(CATEGORY.water, [{ identifier: ACTION.drank, buttonTitle: '💧 Drank a glass', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.water, [{ identifier: ACTION.drank, buttonTitle: '💧 Drank it', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.weigh, [
     {
       identifier: ACTION.logWeight,
@@ -178,43 +178,27 @@ export function buildRequests(data: AppData): Req[] {
     const weighed = weighedOn(data, t);
     for (const hm of weighTimes(r)) out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], weighed, now));
   }
-  // 4. Workouts: drink up 2 hours before, and replace the sweat right after.
-  if (r.workoutWater) {
-    const T = Notifications.SchedulableTriggerInputTypes;
-    for (const w of data.workouts) {
-      const start = hmToMin(w.time);
-      const extra = workoutWaterMl(data, w);
-      const u = data.profile.units;
-      const alerts = [
-        { min: start - 120, title: `${w.emoji} ${w.name} at ${fmtHM(w.time)}`, body: `Drink about ${fmtWater(500, u)} now so you start hydrated.` },
-        { min: start + w.minutes, title: `${w.emoji} ${w.name} done?`, body: `Drink about ${fmtWater(extra, u)} over the next hour to replace what you sweated.` },
-      ];
-      for (const a of alerts) {
-        if (a.min < 0 || a.min >= 24 * 60) continue;
-        out.push({
-          content: { title: a.title, body: a.body, sound: true, categoryIdentifier: CATEGORY.water, data: { open: 'today' } },
-          trigger: { type: T.WEEKLY, weekday: w.weekday + 1, hour: Math.floor(a.min / 60), minute: a.min % 60 },
-        });
-      }
-    }
-  }
-
-  // 5. Water: a glass every couple of hours until today's goal is reached.
-  if (r.water) {
-    const content = {
-      title: '💧 Drink a glass of water',
-      body: 'Tap 💧 Drank a glass to log it. These stop for today once you hit your goal.',
-      sound: true,
-      categoryIdentifier: CATEGORY.water,
-      data: { open: 'today' },
-    };
-    const hit = waterDrunk(data, t) >= waterGoal(data, t).ml;
-    for (const hm of timesBetween(r.waterStart, r.waterEnd, r.waterEvery)) out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], hit, now));
+  // 4. Water: the daily goal split across a few reminders, until it's reached.
+  if (r.water && r.waterTimes.length) {
+    const u = data.profile.units;
+    const each = fmtWater(waterServingMl(data), u);
+    const hit = waterDrunk(data, t) >= waterGoalMl(data);
+    const times = [...r.waterTimes].sort();
+    times.forEach((hm, n) => {
+      const content = {
+        title: `💧 Water ${n + 1} of ${times.length}`,
+        body: `Drink about ${each}. Tap 💧 Drank it to log it.`,
+        sound: true,
+        categoryIdentifier: CATEGORY.water,
+        data: { open: 'today' },
+      };
+      out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], hit, now));
+    });
   }
 
   const dated: Req[] = [];
 
-  // 6. Planned meals over the next 7 days, soonest first.
+  // 5. Planned meals over the next 7 days, soonest first.
   if (r.meals) {
     for (let i = 0; i < 7; i++) {
       const date = addDays(t, i);

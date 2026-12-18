@@ -4,7 +4,7 @@
 import { isEaten, plannedFor, togglePlanEaten } from './actions';
 import { fmtWater, weekdayOf } from './calc';
 import { AppData, Meal, MEAL_LABEL, MEALS } from './types';
-import { addWater, glassMl, waterDrunk, waterGoal, workoutsOn } from './water';
+import { addWater, waterDrunk, waterGoalMl, waterServingMl, workoutsOn } from './water';
 
 export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout';
 
@@ -93,7 +93,7 @@ export function tasksFor(data: AppData, date: string): Task[] {
   }
 
   if (r.water) {
-    const goal = waterGoal(data, date).ml;
+    const goal = waterGoalMl(data);
     const drunk = waterDrunk(data, date);
     const u = data.profile.units;
     out.push({
@@ -101,8 +101,8 @@ export function tasksFor(data: AppData, date: string): Task[] {
       kind: 'water',
       emoji: '💧',
       title: `Drink ${fmtWater(goal, u)}`,
-      detail: drunk >= goal ? `${fmtWater(drunk, u)} 🎉` : `${fmtWater(drunk, u)} so far · tap to add a glass`,
-      time: r.waterEnd,
+      detail: drunk >= goal ? `${fmtWater(drunk, u)} 🎉` : `${fmtWater(drunk, u)} so far · tap to log ${fmtWater(waterServingMl(data), u)}`,
+      time: [...r.waterTimes].sort().at(-1) ?? '20:00',
       done: drunk >= goal,
     });
   }
@@ -133,7 +133,7 @@ export function tasksFor(data: AppData, date: string): Task[] {
  */
 export function setTaskDone(d: AppData, date: string, key: string, on: boolean): AppData {
   if (key === 'weigh') return d; // needs a number: see logWeight
-  if (key === 'water') return on ? addWater(d, date, glassMl(d.profile.units)) : d; // done once the goal is reached
+  if (key === 'water') return on ? addWater(d, date, waterServingMl(d)) : d; // done once the goal is reached
   if (key.startsWith('meal:')) {
     const meal = key.slice(5) as Meal;
     let next = d;

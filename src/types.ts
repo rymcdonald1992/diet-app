@@ -67,9 +67,7 @@ export type Profile = {
   weeklyLossKg: number; // 0 = maintain
   calorieOverride: number | null;
   macroPct: { protein: number; carbs: number; fat: number }; // sums to 100
-  waterGoalMl: number; // used when waterAuto is off
-  waterAuto: boolean; // work the water goal out from weight, activity, sweat and workouts
-  heavySweat: boolean; // sweats a lot: more water every day and per workout
+  waterGoalMl: number; // daily water goal
   habits: string[];
 };
 
@@ -112,11 +110,8 @@ export type Reminders = {
   weighStart: string; // "HH:MM"
   weighEnd: string; // "HH:MM" (last reminder at or before this)
   weighEvery: number; // minutes between reminders
-  water: boolean; // "drink a glass" nudges until today's water goal is hit
-  waterStart: string; // "HH:MM"
-  waterEnd: string; // "HH:MM"
-  waterEvery: number; // minutes
-  workoutWater: boolean; // drink-up reminders before and after each workout
+  water: boolean; // water reminders until today's goal is hit
+  waterTimes: string[]; // "HH:MM"; the daily goal is split evenly across these
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -175,9 +170,7 @@ export const DEFAULT_DATA: AppData = {
     weeklyLossKg: 0.5,
     calorieOverride: null,
     macroPct: { protein: 30, carbs: 40, fat: 30 },
-    waterGoalMl: 2500,
-    waterAuto: true,
-    heavySweat: true,
+    waterGoalMl: 3785, // 1 US gallon
     habits: ['No snacking after 8pm', 'Walk 30 min', 'Ate vegetables'],
   },
   entries: [],
@@ -201,10 +194,7 @@ export const DEFAULT_DATA: AppData = {
     weighEnd: '10:00',
     weighEvery: 10,
     water: true,
-    waterStart: '09:00',
-    waterEnd: '21:00',
-    waterEvery: 120,
-    workoutWater: true,
+    waterTimes: ['08:00', '11:00', '14:00', '17:00', '20:00'],
   },
   customReminders: [],
   workouts: [
