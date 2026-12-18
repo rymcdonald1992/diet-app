@@ -12,6 +12,7 @@ export function DidItCard({ date }: { date: string }) {
   if (!tasks.length) return null;
   const doneCount = tasks.filter((t) => t.done).length;
   const all = doneCount === tasks.length;
+  const logged = data.weighIns.find((w) => w.date === date);
 
   return (
     <Card>
@@ -29,14 +30,14 @@ export function DidItCard({ date }: { date: string }) {
           ) : (
             <Pressable
               key={t.key}
-              onPress={() => t.kind !== 'weigh' && update((d) => setTaskDone(d, date, t.key, !t.done))}
+              onPress={() => !(t.kind === 'weigh' && logged) && update((d) => setTaskDone(d, date, t.key, !t.done))}
               style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 9 }}
             >
               <Check on={t.done} />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, color: t.done ? C.sub : C.text, textDecorationLine: t.done ? 'line-through' : 'none' }}>
                   {t.emoji} {t.title}
-                  {t.kind === 'weigh' ? ` · ${fmtWeight(data.weighIns.find((w) => w.date === date)?.kg ?? 0, data.profile.units)}` : ''}
+                  {t.kind === 'weigh' && logged ? ` · ${fmtWeight(logged.kg, data.profile.units)}` : ''}
                 </Text>
                 {t.detail ? (
                   <Text style={{ fontSize: 12, color: C.sub }} numberOfLines={1}>
@@ -64,17 +65,17 @@ function WeighRow({ task, date }: { task: Task; date: string }) {
   };
   return (
     <View style={{ paddingVertical: 6 }}>
-      <Row style={{ alignItems: 'center' }}>
+      <Pressable onPress={() => update((d) => setTaskDone(d, date, 'weigh', true))} style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Check on={false} />
         <Text style={{ flex: 1, fontSize: 15, color: C.text }}>
           {task.emoji} {task.title}
         </Text>
         <Text style={{ fontSize: 12, color: C.sub }}>{fmtHM(task.time)}</Text>
-      </Row>
+      </Pressable>
       <Row style={{ gap: 8, marginTop: 6, marginLeft: 30, alignItems: 'flex-end' }}>
         <Field
           style={{ flex: 1, marginBottom: 0 }}
-          label="Today’s weight"
+          label="Weight (optional)"
           value={v}
           onChangeText={setV}
           keyboardType="decimal-pad"

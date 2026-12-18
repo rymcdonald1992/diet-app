@@ -52,6 +52,7 @@ async function registerCategories(): Promise<void> {
   await Notifications.setNotificationCategoryAsync(CATEGORY.didIt, [{ identifier: ACTION.done, buttonTitle: '✅ Did it', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.ate, [{ identifier: ACTION.done, buttonTitle: '✅ Ate it', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.weigh, [
+    { identifier: ACTION.done, buttonTitle: '✅ Weighed in', options: opts },
     {
       identifier: ACTION.logWeight,
       buttonTitle: '⚖️ Log weight',
@@ -166,7 +167,7 @@ export function buildRequests(data: AppData): Req[] {
   if (r.weighNag) {
     const content = {
       title: '⚖️ Time to weigh in',
-      body: 'Step on the scale and log it. These stop as soon as you do.',
+      body: 'Step on the scale, then tap ✅ Weighed in (or log the number). These stop for today once you do.',
       sound: true,
       categoryIdentifier: CATEGORY.weigh,
       data: { task: 'weigh', open: 'progress' },

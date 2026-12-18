@@ -26,7 +26,7 @@ Data: USDA FoodData Central SR Legacy (public domain), packaged as the [TempoLif
 ### Reminders
 - **Your own reminders**: anything you want, e.g. "💧 Drink water" every 2 hours from 9 to 9, or "⚖️ Weigh in" Mondays at 7.
 - **Meal reminders**: at each meal time (adjustable) you get a notification listing what's planned, e.g. "🥗 Lunch time — On your plan: Chicken salad, Apple". Meals you've already ticked off are skipped.
-- **“✅ Did it” buttons**: meal, grocery and custom alerts have a button that ticks the item off (it opens the app for a moment, which keeps it reliable even if the app was closed). The weigh-in alert has **⚖️ Log weight**: type your weight right in the notification.
+- **“✅ Did it” buttons**: meal, grocery and custom alerts have a button that ticks the item off (it opens the app for a moment, which keeps it reliable even if the app was closed). The weigh-in alert has **✅ Weighed in** (stops the reminders for the day, no number needed) and **⚖️ Log weight** (type your weight right in the notification).
 - **Weigh-in reminder**: every 10 minutes from 7:00 to 10:00 AM until you log today's weight on the Progress tab (tap the alert to jump there). Window and interval (5/10/15/30 min) are adjustable. Uses 19 of iPhone's ~64 alert slots (37 at every 5 min), so meal alerts are planned a few days ahead and topped up each time you open the app.
 - **Grocery checks**: every day at 11:00 AM ("Got everything for today?") and 5:00 PM ("Ready for tomorrow?"), listing the foods planned for that day so you can grab anything missing. Both times are adjustable; days with nothing planned (fasting days) are skipped. These repeat weekly from your plan, so they keep coming every day even if you don't open the app.
 
