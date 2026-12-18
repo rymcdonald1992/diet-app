@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { isEaten, plannedFor } from './actions';
-import { addDays, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekdayOf, weekStart } from './calc';
+import { addDays, hmToMin, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekdayOf, weekStart } from './calc';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS, Meal } from './types';
 
 const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };
@@ -75,6 +75,18 @@ function foodsOn(data: AppData, date: string, skipEaten: boolean): string[] {
   return [...names];
 }
 
+/** Times of day ("HH:MM") the weigh-in reminder fires, from start to end every N minutes. */
+export function weighTimes(r: AppData['reminders']): string[] {
+  const out: string[] = [];
+  const end = hmToMin(r.weighEnd);
+  const step = Math.max(1, r.weighEvery);
+  for (let m = hmToMin(r.weighStart); m <= end && out.length < 48; m += step)
+    out.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+  return out;
+}
+
+export const weighedOn = (data: AppData, date: string) => data.weighIns.some((w) => w.date === date);
+
 /** Everything that should be scheduled, highest priority first. */
 export function buildRequests(data: AppData): Req[] {
   const now = Date.now();
@@ -85,7 +97,31 @@ export function buildRequests(data: AppData): Req[] {
   // 1. Your own reminders come first.
   for (const c of data.customReminders) out.push(...customRequests(c, now));
 
-  // 2. Daily grocery checks: today's foods in the morning, tomorrow's in the evening.
+  // 2. Weigh-in nag: every few minutes in the morning window until today's weight is logged.
+  //    Not weighed today → repeating daily alerts (keep working even if the app isn't opened).
+  //    Already weighed → one-off alerts for tomorrow only, so the rest of today stays quiet;
+  //    logging tomorrow's weight re-plans from there.
+  if (r.weighNag) {
+    const content = {
+      title: '⚖️ Time to weigh in',
+      body: 'Step on the scale and log it. These stop as soon as you do.',
+      sound: true,
+      data: { open: 'progress' },
+    };
+    const T = Notifications.SchedulableTriggerInputTypes;
+    const weighed = weighedOn(data, t);
+    for (const hm of weighTimes(r)) {
+      const { hour, minute } = parseHM(hm);
+      out.push(
+        weighed
+          ? { content, trigger: { type: T.DATE, date: at(addDays(t, 1), hm) } }
+          : { content, trigger: { type: T.DAILY, hour, minute } },
+      );
+    }
+  }
+  const dated: Req[] = [];
+
+  // 3. Daily grocery checks: today's foods in the morning, tomorrow's in the evening.
   if (r.shopping) {
     for (let i = 0; i < 7; i++) {
       const date = addDays(t, i);
@@ -102,7 +138,7 @@ export function buildRequests(data: AppData): Req[] {
         if (c.when.getTime() <= now) continue;
         const names = foodsOn(data, c.day, c.skipEaten);
         if (!names.length) continue;
-        out.push({
+        dated.push({
           content: {
             title: c.title,
             body: 'Make sure you have: ' + names.slice(0, 10).join(', ') + (names.length > 10 ? '…' : ''),
@@ -114,7 +150,7 @@ export function buildRequests(data: AppData): Req[] {
     }
   }
 
-  // 3. Planned meals over the next 7 days, soonest first.
+  // 4. Planned meals over the next 7 days, soonest first.
   if (r.meals) {
     for (let i = 0; i < 7; i++) {
       const date = addDays(t, i);
@@ -123,7 +159,7 @@ export function buildRequests(data: AppData): Req[] {
         if (!items.length) continue;
         const when = at(date, r.times[meal]);
         if (when.getTime() <= now) continue;
-        out.push({
+        dated.push({
           content: {
             title: `${MEAL_EMOJI[meal]} ${MEAL_LABEL[meal]} time`,
             body: 'On your plan: ' + items.map((x) => (x.servings !== 1 ? `${x.name} ×${x.servings}` : x.name)).join(', '),
@@ -134,6 +170,9 @@ export function buildRequests(data: AppData): Req[] {
       }
     }
   }
+  // Grocery and meal alerts share what's left, soonest first.
+  const when = (q: Req) => ((q.trigger as { date?: Date }).date ?? new Date(0)).getTime();
+  out.push(...dated.sort((a, b) => when(a) - when(b)));
   return out;
 }
 

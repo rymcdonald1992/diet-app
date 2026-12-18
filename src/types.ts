@@ -94,6 +94,10 @@ export type Reminders = {
   shopping: boolean;
   shopTodayTime: string; // "HH:MM" — daily check: got today's foods?
   shopTomorrowTime: string; // "HH:MM" — daily check: got tomorrow's foods?
+  weighNag: boolean; // repeat a weigh-in reminder until today's weight is logged
+  weighStart: string; // "HH:MM"
+  weighEnd: string; // "HH:MM" (last reminder at or before this)
+  weighEvery: number; // minutes between reminders
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -168,6 +172,10 @@ export const DEFAULT_DATA: AppData = {
     shopping: true,
     shopTodayTime: '11:00',
     shopTomorrowTime: '17:00',
+    weighNag: true,
+    weighStart: '07:00',
+    weighEnd: '10:00',
+    weighEvery: 5,
   },
   customReminders: [],
   barcodeCache: {},

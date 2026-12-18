@@ -1,3 +1,4 @@
+import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
@@ -40,6 +41,7 @@ function Root() {
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('today');
   useReminderSync();
   useHealthSync();
+  useNotificationTaps((key) => setTab(key));
 
   if (!data.onboarded) {
     return (
@@ -106,6 +108,27 @@ function useHealthSync() {
 }
 
 /** Keeps scheduled notifications in step with the plan, shopping list and reminder settings. */
+type TabKey = (typeof TABS)[number]['key'];
+
+/** Tapping a notification that carries data.open (e.g. the weigh-in reminder) jumps to that tab. */
+function useNotificationTaps(open: (key: TabKey) => void) {
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+  useEffect(() => {
+    const handle = (r: Notifications.NotificationResponse | null) => {
+      const key = r?.notification.request.content.data?.open;
+      if (typeof key === 'string' && TABS.some((t) => t.key === key)) openRef.current(key as TabKey);
+    };
+    // The app may have been launched by the tap (cold start) …
+    Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {});
+    // … or already be running.
+    const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    return () => sub.remove();
+  }, []);
+}
+
 function useReminderSync() {
   const { data } = useStore();
   const latest = useRef(data);
@@ -122,7 +145,7 @@ function useReminderSync() {
     }, 1500);
   };
 
-  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.onboarded]);
+  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.onboarded]);
 
   // Re-plan the rolling 7-day window whenever the app comes back to the foreground.
   useEffect(() => {

@@ -23,6 +23,8 @@ import {
   scheduleSummary,
   sendTest,
   slotsUsed,
+  weighedOn,
+  weighTimes,
 } from '../reminders';
 import { useStore } from '../store';
 import { CustomReminder, Meal, MEAL_LABEL, MEALS, Reminders } from '../types';
@@ -125,6 +127,8 @@ export function RemindersScreen() {
         </View>
       </Card>
 
+      <WeighNagCard />
+
       <Card>
         <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
           <View style={{ flex: 1 }}>
@@ -179,7 +183,7 @@ export function RemindersScreen() {
 
       <Sub style={{ textAlign: 'center', color: total > MAX_SCHEDULED ? C.danger : C.sub }}>
         {total > MAX_SCHEDULED
-          ? `iPhone allows about ${MAX_SCHEDULED} scheduled alerts per app. You have ${total}, so the furthest-out meal reminders are skipped until closer to the day.`
+          ? `iPhone allows about ${MAX_SCHEDULED} scheduled alerts per app. You have ${total}, so the furthest-out meal and grocery reminders wait until closer to the day.`
           : `${total} alert${total === 1 ? '' : 's'} scheduled (iPhone limit ≈ ${MAX_SCHEDULED}).`}
       </Sub>
 
@@ -383,5 +387,54 @@ function ReminderEditorSheet({
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
+  );
+}
+
+function WeighNagCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  const count = weighTimes(r).length;
+  const done = weighedOn(data, today());
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>⚖️ Weigh-in reminder</Text>
+          <Sub>Keeps reminding you until you log today’s weight</Sub>
+        </View>
+        <Switch value={r.weighNag} onValueChange={(v) => set({ weighNag: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.weighNag && (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>From</Text>
+            <Stepper
+              label={fmtHM(r.weighStart)}
+              onMinus={() => set({ weighStart: shiftTime(r.weighStart, -30) })}
+              onPlus={() => hmToMin(r.weighStart) + 30 <= hmToMin(r.weighEnd) && set({ weighStart: shiftTime(r.weighStart, 30) })}
+            />
+          </Row>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>Until</Text>
+            <Stepper
+              label={fmtHM(r.weighEnd)}
+              onMinus={() => hmToMin(r.weighEnd) - 30 >= hmToMin(r.weighStart) && set({ weighEnd: shiftTime(r.weighEnd, -30) })}
+              onPlus={() => set({ weighEnd: shiftTime(r.weighEnd, 30) })}
+            />
+          </Row>
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 4, marginBottom: 6 }}>Every</Text>
+          <Segmented
+            options={[5, 10, 15, 30].map((m) => ({ value: m, label: `${m} min` }))}
+            value={r.weighEvery}
+            onChange={(v) => set({ weighEvery: v })}
+          />
+          <Sub style={{ marginTop: 8 }}>
+            {done ? '✅ Weighed in today. No more reminders until tomorrow. ' : ''}
+            Up to {count} reminders a morning. Tap one to go straight to the weigh-in. Log your weight on the Progress tab and they stop.
+          </Sub>
+        </>
+      )}
+    </Card>
   );
 }
