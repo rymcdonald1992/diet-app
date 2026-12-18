@@ -112,6 +112,8 @@ export type Reminders = {
   weighEvery: number; // minutes between reminders
   water: boolean; // water reminders until today's goal is hit
   waterTimes: string[]; // "HH:MM"; the daily goal is split evenly across these
+  waterFollowUps: number; // extra nudges after each water reminder until that portion is logged
+  waterFollowEvery: number; // minutes between follow-ups
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -195,6 +197,8 @@ export const DEFAULT_DATA: AppData = {
     weighEvery: 10,
     water: true,
     waterTimes: ['08:00', '11:00', '14:00', '17:00', '20:00'],
+    waterFollowUps: 3,
+    waterFollowEvery: 15,
   },
   customReminders: [],
   workouts: [

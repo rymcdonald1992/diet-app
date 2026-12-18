@@ -470,6 +470,21 @@ function WaterReminderCard() {
             <Stepper label={fmtHM(hm)} onMinus={() => setTime(n, shiftTime(hm, -30))} onPlus={() => setTime(n, shiftTime(hm, 30))} />
           </Row>
         ))}
+      {r.water && (
+        <>
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 8, marginBottom: 6 }}>Keep nudging every {r.waterFollowEvery} min until logged</Text>
+          <Segmented
+            options={[0, 1, 2, 3, 4].map((k) => ({ value: k, label: k === 0 ? 'Off' : `${k * r.waterFollowEvery}m` }))}
+            value={r.waterFollowUps}
+            onChange={(v) => set({ waterFollowUps: v })}
+          />
+          <Sub style={{ marginTop: 6 }}>
+            {r.waterFollowUps
+              ? `Each reminder repeats up to ${r.waterFollowUps} more times (${times.length * (r.waterFollowUps + 1)} water alerts a day at most). Reminder 3 stops once you've logged 3 portions, and so on.`
+              : 'One alert per reminder.'}
+          </Sub>
+        </>
+      )}
     </Card>
   );
 }

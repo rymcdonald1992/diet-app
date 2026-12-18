@@ -1,8 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import { isEaten, plannedFor, plannedOn } from './actions';
-import { addDays, fmtWater, hmToMin, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
+import { addDays, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
 import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
-import { waterDrunk, waterGoalMl, waterServingMl } from './water';
+import { waterDrunk, waterServingMl } from './water';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
 /** iOS keeps at most 64 pending notifications per app; leave a little headroom. */
@@ -178,21 +178,29 @@ export function buildRequests(data: AppData): Req[] {
     const weighed = weighedOn(data, t);
     for (const hm of weighTimes(r)) out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], weighed, now));
   }
-  // 4. Water: the daily goal split across a few reminders, until it's reached.
+  // 4. Water: the daily goal split across a few reminders. Each one repeats (every 15 min by default)
+  //    until that portion is logged: reminder n is done once you've had n × the portion today.
   if (r.water && r.waterTimes.length) {
     const u = data.profile.units;
-    const each = fmtWater(waterServingMl(data), u);
-    const hit = waterDrunk(data, t) >= waterGoalMl(data);
+    const serving = waterServingMl(data);
+    const each = fmtWater(serving, u);
+    const drunk = waterDrunk(data, t);
     const times = [...r.waterTimes].sort();
     times.forEach((hm, n) => {
-      const content = {
-        title: `💧 Water ${n + 1} of ${times.length}`,
-        body: `Drink about ${each}. Tap 💧 Drank it to log it.`,
-        sound: true,
-        categoryIdentifier: CATEGORY.water,
-        data: { open: 'today' },
-      };
-      out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], hit, now));
+      const done = drunk >= (n + 1) * serving - 1;
+      const label = `${n + 1} of ${times.length}`;
+      for (let k = 0; k <= r.waterFollowUps; k++) {
+        const content = {
+          title: k === 0 ? `💧 Water ${label}` : `💧 Still waiting on water ${label}`,
+          body: `Drink about ${each}. Tap 💧 Drank it to log it.`,
+          sound: true,
+          categoryIdentifier: CATEGORY.water,
+          data: { open: 'today' },
+        };
+        const at = shiftTime(hm, k * r.waterFollowEvery);
+        if (k > 0 && hmToMin(at) <= hmToMin(hm)) break; // don't wrap past midnight
+        out.push(...repeating(content, at, [1, 2, 3, 4, 5, 6, 7], done, now));
+      }
     });
   }
 
