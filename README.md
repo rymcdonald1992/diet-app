@@ -7,7 +7,7 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 | Tab | |
 |---|---|
 | **Today** | Calories left (ring), protein/carbs/fat bars, breakfast/lunch/dinner/snacks. Planned foods show up with a checkbox: tap it when you eat the food and it's logged. Also water glasses and daily habits. |
-| **Plan** | Monday–Sunday week calendar. Fill in breakfast, lunch, dinner and snacks for each day. Shows planned calories against your target. You can copy last week's plan. |
+| **Plan** | One fixed Monday–Sunday week that repeats every week: set breakfast, lunch, dinner and snacks for each weekday once. Copy a day to other days (e.g. Monday → all weekdays). Ticking foods off happens on Today, per date. |
 | **Shop** | Grocery list built from the week's plan (foods merged, with servings counted). Check items off and add your own extras. |
 | **Reminders** | Make your own notifications for anything: your text, any number of times a day, chosen days (or a one-time date), "every few hours" helper, on/off switches and a "send me a test" button. Meal and grocery reminder settings live here too. |
 | **Progress** | Streaks (on target, followed plan, logged food, water goal, all habits) with current run, best run and the last 14 days. Weight log with a trend chart and a goal date. |

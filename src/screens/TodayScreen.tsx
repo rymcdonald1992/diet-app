@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { removeEntry, togglePlanEaten } from '../actions';
+import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { Bar, Button, C, Card, H, Ring, Row, Sub } from '../components/ui';
 import { addDays, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
@@ -72,9 +72,9 @@ export function TodayScreen() {
       </Card>
 
       {MEALS.map((meal) => {
-        const planned = data.plan[date]?.[meal] ?? [];
+        const planned = plannedFor(data, date, meal);
         // Diary entries not already represented by a ticked plan item.
-        const fromPlan = new Set(planned.map((p) => p.entryId).filter(Boolean));
+        const fromPlan = new Set(Object.values(data.planEaten[date] ?? {}));
         const logged = entries.filter((e) => e.meal === meal && !fromPlan.has(e.id));
         const mealCals = sumMacros(entries.filter((e) => e.meal === meal)).calories;
         return (
@@ -89,13 +89,13 @@ export function TodayScreen() {
                 onPress={() => update((d) => togglePlanEaten(d, date, meal, p.id))}
                 style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
               >
-                <Check on={!!p.eaten} />
+                <Check on={isEaten(data, date, p.id)} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 15, color: p.eaten ? C.sub : C.text }}>
+                  <Text style={{ fontSize: 15, color: isEaten(data, date, p.id) ? C.sub : C.text }}>
                     {p.name}
                     {p.servings !== 1 ? ` ×${p.servings}` : ''}
                   </Text>
-                  <Sub>{p.eaten ? 'Eaten · logged' : 'Planned — tap when eaten'}</Sub>
+                  <Sub>{isEaten(data, date, p.id) ? 'Eaten · logged' : 'Planned — tap when eaten'}</Sub>
                 </View>
                 <Text style={{ color: C.sub }}>{Math.round(p.calories * p.servings)}</Text>
               </Pressable>

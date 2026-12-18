@@ -1,6 +1,29 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppData, DEFAULT_DATA } from './types';
+import { weekdayOf } from './calc';
+import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, WeekPlan } from './types';
+
+type OldPlanItem = DayPlan[keyof DayPlan] extends (infer I)[] | undefined ? I & { eaten?: boolean; entryId?: string } : never;
+
+/**
+ * Older versions planned specific dates. Turn that into the fixed weekly plan: for each weekday,
+ * the most recently planned date wins. Ticks become per-date records.
+ */
+function migratePlan(old: Record<string, Partial<Record<string, OldPlanItem[]>>>): { weekPlan: WeekPlan; planEaten: PlanEaten } {
+  const weekPlan: WeekPlan = {};
+  const planEaten: PlanEaten = {};
+  for (const date of Object.keys(old).sort()) {
+    const day: DayPlan = {};
+    for (const [meal, items] of Object.entries(old[date] ?? {})) {
+      day[meal as keyof DayPlan] = (items ?? []).map(({ eaten, entryId, ...rest }) => {
+        if (eaten && entryId) (planEaten[date] ??= {})[rest.id] = entryId;
+        return rest;
+      });
+    }
+    if (Object.values(day).some((x) => x?.length)) weekPlan[String(weekdayOf(date))] = day;
+  }
+  return { weekPlan, planEaten };
+}
 
 const KEY = 'diet-app/data/v1';
 
@@ -12,10 +35,13 @@ type Store = {
 
 const Ctx = createContext<Store | null>(null);
 
-function merge(saved: Partial<AppData>): AppData {
+function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<string, OldPlanItem[]>>> }): AppData {
+  const { plan: oldPlan, ...rest } = saved;
+  const migrated = oldPlan && !saved.weekPlan ? migratePlan(oldPlan) : {};
   return {
     ...DEFAULT_DATA,
-    ...saved,
+    ...rest,
+    ...migrated,
     profile: { ...DEFAULT_DATA.profile, ...(saved.profile ?? {}) },
     reminders: {
       ...DEFAULT_DATA.reminders,

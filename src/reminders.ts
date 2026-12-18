@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { isEaten, plannedFor } from './actions';
 import { addDays, parseHM, today, WEEKDAYS, weekStart } from './calc';
 import { shoppingList } from './shopping';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS, Meal } from './types';
@@ -93,7 +94,7 @@ export function buildRequests(data: AppData): Req[] {
         ? `${left.length} item${left.length === 1 ? '' : 's'} to buy: ` +
           left.slice(0, 8).map((x) => x.name).join(', ') +
           (left.length > 8 ? '…' : '')
-        : "Nothing on the list yet — plan this week's meals so you know what to buy.";
+        : "Nothing on the list yet — fill in your weekly meal plan so you know what to buy.";
       out.push({
         content: { title: '🛒 Grocery run', body, sound: true },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
@@ -107,7 +108,7 @@ export function buildRequests(data: AppData): Req[] {
     for (let i = 0; i < 7; i++) {
       const date = addDays(t, i);
       for (const meal of MEALS) {
-        const items = (data.plan[date]?.[meal] ?? []).filter((x) => !x.eaten);
+        const items = plannedFor(data, date, meal).filter((x) => !isEaten(data, date, x.id));
         if (!items.length) continue;
         const when = at(date, r.times[meal]);
         if (when.getTime() <= now) continue;

@@ -76,12 +76,15 @@ export type PlanItem = Macros & {
   name: string;
   servings: number;
   savedFoodId?: string;
-  eaten?: boolean; // ticked off -> also logged to the food diary
-  entryId?: string; // diary entry created when ticked
 };
 
-/** date (YYYY-MM-DD) -> meal -> planned foods */
-export type MealPlan = Record<string, Partial<Record<Meal, PlanItem[]>>>;
+export type DayPlan = Partial<Record<Meal, PlanItem[]>>;
+
+/** The same plan every week: weekday ("0" = Sunday … "6" = Saturday) -> meal -> planned foods. */
+export type WeekPlan = Record<string, DayPlan>;
+
+/** What was actually ticked off: date (YYYY-MM-DD) -> plan item id -> diary entry id it created. */
+export type PlanEaten = Record<string, Record<string, string>>;
 
 export type ShopExtra = { id: string; name: string };
 
@@ -115,7 +118,8 @@ export type AppData = {
   weighIns: WeighIn[];
   water: Record<string, number>; // date -> ml
   habitsDone: Record<string, string[]>; // date -> habit names completed
-  plan: MealPlan;
+  weekPlan: WeekPlan;
+  planEaten: PlanEaten;
   shopChecked: Record<string, string[]>; // week start (Monday) -> item keys bought
   shopExtras: Record<string, ShopExtra[]>; // week start -> extra manual items
   reminders: Reminders;
@@ -145,7 +149,8 @@ export const DEFAULT_DATA: AppData = {
   weighIns: [],
   water: {},
   habitsDone: {},
-  plan: {},
+  weekPlan: {},
+  planEaten: {},
   shopChecked: {},
   shopExtras: {},
   reminders: {

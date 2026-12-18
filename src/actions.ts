@@ -1,30 +1,62 @@
-import { uid } from './calc';
-import { AppData, FoodEntry, Meal, PlanItem } from './types';
+import { uid, weekdayOf } from './calc';
+import { AppData, DayPlan, FoodEntry, Meal, PlanItem } from './types';
 
-function setDayMeal(d: AppData, date: string, meal: Meal, items: PlanItem[]): AppData {
-  return { ...d, plan: { ...d.plan, [date]: { ...(d.plan[date] ?? {}), [meal]: items } } };
+// ---------- the weekly plan (same every week) ----------
+
+/** Planned foods for a weekday (0 = Sunday) and meal. */
+export function plannedOn(d: AppData, weekday: number, meal: Meal): PlanItem[] {
+  return d.weekPlan[String(weekday)]?.[meal] ?? [];
 }
 
-export function addPlanItem(d: AppData, date: string, meal: Meal, item: Omit<PlanItem, 'id'>): AppData {
-  const cur = d.plan[date]?.[meal] ?? [];
-  return setDayMeal(d, date, meal, [...cur, { ...item, id: uid() }]);
+/** Planned foods for a calendar date (looks up that date's weekday). */
+export function plannedFor(d: AppData, date: string, meal: Meal): PlanItem[] {
+  return plannedOn(d, weekdayOf(date), meal);
 }
 
-export function removePlanItem(d: AppData, date: string, meal: Meal, id: string): AppData {
-  const cur = d.plan[date]?.[meal] ?? [];
-  const item = cur.find((x) => x.id === id);
-  const next = setDayMeal(d, date, meal, cur.filter((x) => x.id !== id));
-  return item?.entryId ? { ...next, entries: next.entries.filter((e) => e.id !== item.entryId) } : next;
+export function isEaten(d: AppData, date: string, itemId: string): boolean {
+  return !!d.planEaten[date]?.[itemId];
 }
 
-/** Ticking a planned food logs it to the diary; unticking removes that diary entry. */
+function setMeal(d: AppData, weekday: number, meal: Meal, items: PlanItem[]): AppData {
+  const k = String(weekday);
+  return { ...d, weekPlan: { ...d.weekPlan, [k]: { ...(d.weekPlan[k] ?? {}), [meal]: items } } };
+}
+
+export function addPlanItem(d: AppData, weekday: number, meal: Meal, item: Omit<PlanItem, 'id'>): AppData {
+  return setMeal(d, weekday, meal, [...plannedOn(d, weekday, meal), { ...item, id: uid() }]);
+}
+
+/** Removes a food from the weekly plan. Anything already eaten stays in the diary. */
+export function removePlanItem(d: AppData, weekday: number, meal: Meal, id: string): AppData {
+  return setMeal(d, weekday, meal, plannedOn(d, weekday, meal).filter((x) => x.id !== id));
+}
+
+/** Copies one weekday's plan onto other weekdays (replacing what they had). */
+export function copyDay(d: AppData, from: number, to: number[]): AppData {
+  const src = d.weekPlan[String(from)] ?? {};
+  const weekPlan = { ...d.weekPlan };
+  for (const day of to) {
+    if (day === from) continue;
+    const copy: DayPlan = {};
+    for (const [meal, items] of Object.entries(src)) {
+      copy[meal as Meal] = (items ?? []).map((x) => ({ ...x, id: uid() }));
+    }
+    weekPlan[String(day)] = copy;
+  }
+  return { ...d, weekPlan };
+}
+
+// ---------- ticking off what you ate (per date) ----------
+
+/** Ticking a planned food logs it to that day's diary; unticking removes the entry. */
 export function togglePlanEaten(d: AppData, date: string, meal: Meal, id: string): AppData {
-  const cur = d.plan[date]?.[meal] ?? [];
-  const item = cur.find((x) => x.id === id);
+  const item = plannedFor(d, date, meal).find((x) => x.id === id);
   if (!item) return d;
-  if (item.eaten) {
-    const next = setDayMeal(d, date, meal, cur.map((x) => (x.id === id ? { ...x, eaten: false, entryId: undefined } : x)));
-    return { ...next, entries: next.entries.filter((e) => e.id !== item.entryId) };
+  const day = { ...(d.planEaten[date] ?? {}) };
+  const existing = day[id];
+  if (existing) {
+    delete day[id];
+    return { ...d, planEaten: { ...d.planEaten, [date]: day }, entries: d.entries.filter((e) => e.id !== existing) };
   }
   const entry: FoodEntry = {
     id: uid(),
@@ -38,34 +70,18 @@ export function togglePlanEaten(d: AppData, date: string, meal: Meal, id: string
     fat: item.fat,
     savedFoodId: item.savedFoodId,
   };
-  const next = setDayMeal(d, date, meal, cur.map((x) => (x.id === id ? { ...x, eaten: true, entryId: entry.id } : x)));
-  return { ...next, entries: [...next.entries, entry] };
+  day[id] = entry.id;
+  return { ...d, planEaten: { ...d.planEaten, [date]: day }, entries: [...d.entries, entry] };
 }
 
-/** Deleting a diary entry that came from the plan un-ticks the planned item. */
+/** Deleting a diary entry that came from the plan also un-ticks it. */
 export function removeEntry(d: AppData, entryId: string): AppData {
   const e = d.entries.find((x) => x.id === entryId);
-  let next: AppData = { ...d, entries: d.entries.filter((x) => x.id !== entryId) };
-  if (e) {
-    const cur = next.plan[e.date]?.[e.meal];
-    if (cur?.some((x) => x.entryId === entryId)) {
-      next = setDayMeal(next, e.date, e.meal, cur.map((x) => (x.entryId === entryId ? { ...x, eaten: false, entryId: undefined } : x)));
-    }
+  const next: AppData = { ...d, entries: d.entries.filter((x) => x.id !== entryId) };
+  const day = e && next.planEaten[e.date];
+  if (day) {
+    const cleaned = Object.fromEntries(Object.entries(day).filter(([, v]) => v !== entryId));
+    next.planEaten = { ...next.planEaten, [e.date]: cleaned };
   }
   return next;
-}
-
-/** Copy a whole week's plan (Mon–Sun) onto another week, un-ticked. Existing days in the target are replaced. */
-export function copyWeek(d: AppData, fromDays: string[], toDays: string[]): AppData {
-  const plan = { ...d.plan };
-  fromDays.forEach((from, i) => {
-    const src = d.plan[from];
-    if (!src) return;
-    const copy: AppData['plan'][string] = {};
-    for (const [meal, items] of Object.entries(src)) {
-      copy[meal as Meal] = (items ?? []).map((x) => ({ ...x, id: uid(), eaten: false, entryId: undefined }));
-    }
-    plan[toDays[i]] = copy;
-  });
-  return { ...d, plan };
 }

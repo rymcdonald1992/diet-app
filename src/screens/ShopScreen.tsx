@@ -80,14 +80,14 @@ export function ShopScreen() {
         </Pressable>
       </Row>
       <Sub style={{ textAlign: 'center', marginBottom: 12 }}>
-        {items.length ? `${got.length} of ${items.length} in the cart` : 'Built from the meals you plan for this week'}
+        {items.length ? `${got.length} of ${items.length} in the cart` : 'Built from your weekly meal plan · check marks reset each week'}
       </Sub>
 
       <Card>
         <H>🛒 To buy ({toBuy.length})</H>
         {toBuy.map(renderItem)}
         {!toBuy.length && (
-          <Sub>{items.length ? 'All done — you got everything! 🎉' : 'Nothing planned for this week yet. Fill in the Plan tab and your list builds itself.'}</Sub>
+          <Sub>{items.length ? 'All done — you got everything! 🎉' : 'Your weekly plan is empty. Fill in the Plan tab and your list builds itself.'}</Sub>
         )}
         <Row style={{ gap: 8, marginTop: 12 }}>
           <View style={[s.inputWrap, { flex: 1 }]}>

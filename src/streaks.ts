@@ -1,3 +1,4 @@
+import { isEaten, plannedFor } from './actions';
 import { addDays, calorieTarget, sumMacros, today } from './calc';
 import { AppData, MEALS } from './types';
 
@@ -31,9 +32,8 @@ export function dayMet(data: AppData, kind: StreakKind, date: string, target: nu
       return habits.every((h) => done.includes(h));
     }
     case 'plan': {
-      const day = data.plan[date];
-      const items = MEALS.flatMap((m) => day?.[m] ?? []);
-      return items.length > 0 && items.every((i) => i.eaten);
+      const items = MEALS.flatMap((m) => plannedFor(data, date, m));
+      return items.length > 0 && items.every((i) => isEaten(data, date, i.id));
     }
   }
 }
@@ -43,7 +43,7 @@ function earliestDate(data: AppData): string | null {
     ...data.entries.map((e) => e.date),
     ...Object.keys(data.water),
     ...Object.keys(data.habitsDone),
-    ...Object.keys(data.plan),
+    ...Object.keys(data.planEaten),
   ];
   return dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : null;
 }

@@ -104,7 +104,7 @@ function useReminderSync() {
     }, 1500);
   };
 
-  useEffect(sync, [data.plan, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.onboarded]);
+  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.onboarded]);
 
   // Re-plan the rolling 7-day window whenever the app comes back to the foreground.
   useEffect(() => {
