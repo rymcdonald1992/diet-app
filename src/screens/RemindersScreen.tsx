@@ -183,7 +183,7 @@ export function RemindersScreen() {
 
       <Sub style={{ textAlign: 'center', color: total > MAX_SCHEDULED ? C.danger : C.sub }}>
         {total > MAX_SCHEDULED
-          ? `iPhone allows about ${MAX_SCHEDULED} scheduled alerts per app. You have ${total}, so the furthest-out meal and grocery reminders wait until closer to the day.`
+          ? `iPhone allows about ${MAX_SCHEDULED} scheduled alerts per app. You have ${total}, so the furthest-out meal reminders wait until closer to the day.`
           : `${total} alert${total === 1 ? '' : 's'} scheduled (iPhone limit ≈ ${MAX_SCHEDULED}).`}
       </Sub>
 

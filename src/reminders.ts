@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
-import { isEaten, plannedFor } from './actions';
-import { addDays, hmToMin, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekdayOf, weekStart } from './calc';
+import { isEaten, plannedFor, plannedOn } from './actions';
+import { addDays, hmToMin, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS, Meal } from './types';
 
 const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };
@@ -67,11 +67,10 @@ export function slotsUsed(r: CustomReminder): number {
   return customRequests(r, Date.now()).length;
 }
 
-/** Unique names of the foods planned for a date (optionally leaving out ones already eaten). */
-function foodsOn(data: AppData, date: string, skipEaten: boolean): string[] {
+/** Unique names of the foods planned for a weekday (0 = Sunday). */
+function foodsOnWeekday(data: AppData, weekday: number): string[] {
   const names = new Set<string>();
-  for (const meal of MEALS)
-    for (const x of plannedFor(data, date, meal)) if (!skipEaten || !isEaten(data, date, x.id)) names.add(x.name);
+  for (const meal of MEALS) for (const x of plannedOn(data, weekday, meal)) names.add(x.name);
   return [...names];
 }
 
@@ -97,7 +96,34 @@ export function buildRequests(data: AppData): Req[] {
   // 1. Your own reminders come first.
   for (const c of data.customReminders) out.push(...customRequests(c, now));
 
-  // 2. Weigh-in nag: every few minutes in the morning window until today's weight is logged.
+  // 2. Daily grocery checks: today's foods in the morning, tomorrow's in the evening.
+  //    The week plan repeats, so these are weekly repeating alerts (one per weekday and check):
+  //    they keep firing every day even if the app isn't opened. Fasting days (nothing planned) are skipped.
+  if (r.shopping) {
+    const T = Notifications.SchedulableTriggerInputTypes;
+    for (let k = 0; k < 7; k++) {
+      const next = (k + 1) % 7;
+      const checks = [
+        { hm: r.shopTodayTime, plan: k, title: '🛒 Got everything for today?' },
+        { hm: r.shopTomorrowTime, plan: next, title: `🛒 Ready for tomorrow (${WEEKDAY_LONG[next]})?` },
+      ];
+      for (const c of checks) {
+        const names = foodsOnWeekday(data, c.plan);
+        if (!names.length) continue;
+        const { hour, minute } = parseHM(c.hm);
+        out.push({
+          content: {
+            title: c.title,
+            body: 'Make sure you have: ' + names.slice(0, 10).join(', ') + (names.length > 10 ? '…' : ''),
+            sound: true,
+          },
+          trigger: { type: T.WEEKLY, weekday: k + 1, hour, minute }, // iOS weekday: 1 = Sunday
+        });
+      }
+    }
+  }
+
+  // 3. Weigh-in nag: every few minutes in the morning window until today's weight is logged.
   //    Not weighed today → repeating daily alerts (keep working even if the app isn't opened).
   //    Already weighed → one-off alerts for tomorrow only, so the rest of today stays quiet;
   //    logging tomorrow's weight re-plans from there.
@@ -121,35 +147,6 @@ export function buildRequests(data: AppData): Req[] {
   }
   const dated: Req[] = [];
 
-  // 3. Daily grocery checks: today's foods in the morning, tomorrow's in the evening.
-  if (r.shopping) {
-    for (let i = 0; i < 7; i++) {
-      const date = addDays(t, i);
-      const checks = [
-        { when: at(date, r.shopTodayTime), day: date, title: '🛒 Got everything for today?', skipEaten: true },
-        {
-          when: at(date, r.shopTomorrowTime),
-          day: addDays(date, 1),
-          title: `🛒 Ready for tomorrow (${WEEKDAY_LONG[weekdayOf(addDays(date, 1))]})?`,
-          skipEaten: false,
-        },
-      ];
-      for (const c of checks) {
-        if (c.when.getTime() <= now) continue;
-        const names = foodsOn(data, c.day, c.skipEaten);
-        if (!names.length) continue;
-        dated.push({
-          content: {
-            title: c.title,
-            body: 'Make sure you have: ' + names.slice(0, 10).join(', ') + (names.length > 10 ? '…' : ''),
-            sound: true,
-          },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: c.when },
-        });
-      }
-    }
-  }
-
   // 4. Planned meals over the next 7 days, soonest first.
   if (r.meals) {
     for (let i = 0; i < 7; i++) {
@@ -170,7 +167,7 @@ export function buildRequests(data: AppData): Req[] {
       }
     }
   }
-  // Grocery and meal alerts share what's left, soonest first.
+  // Meal alerts use what's left, soonest first.
   const when = (q: Req) => ((q.trigger as { date?: Date }).date ?? new Date(0)).getTime();
   out.push(...dated.sort((a, b) => when(a) - when(b)));
   return out;
