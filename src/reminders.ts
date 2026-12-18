@@ -1,9 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import { isEaten, plannedFor, plannedOn } from './actions';
 import { addDays, hmToMin, parseHM, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
-import { AppData, CustomReminder, MEAL_LABEL, MEALS, Meal } from './types';
-
-const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };
+import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
+import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
 /** iOS keeps at most 64 pending notifications per app; leave a little headroom. */
 export const MAX_SCHEDULED = 60;
@@ -44,22 +43,61 @@ export function shoppingWeekFor(date: string): string {
 
 type Req = Notifications.NotificationRequestInput;
 
-function customRequests(r: CustomReminder, now: number): Req[] {
-  if (!r.enabled || !r.times.length) return [];
-  const content = { title: `${r.emoji} ${r.title}`.trim(), body: r.body || undefined, sound: true };
+/** Notification buttons. "Did it" opens the app for a moment to tick the task off (reliable even if the app was closed). */
+export const CATEGORY = { didIt: 'did-it', ate: 'ate-it', weigh: 'weigh-in' } as const;
+export const ACTION = { done: 'done', logWeight: 'log-weight' } as const;
+
+async function registerCategories(): Promise<void> {
+  const opts = { opensAppToForeground: true };
+  await Notifications.setNotificationCategoryAsync(CATEGORY.didIt, [{ identifier: ACTION.done, buttonTitle: '✅ Did it', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.ate, [{ identifier: ACTION.done, buttonTitle: '✅ Ate it', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.weigh, [
+    {
+      identifier: ACTION.logWeight,
+      buttonTitle: '⚖️ Log weight',
+      textInput: { submitButtonTitle: 'Save', placeholder: 'Your weight, e.g. 197.4' },
+      options: opts,
+    },
+  ]);
+}
+
+/**
+ * A repeating alert at `hm` on the given iOS weekdays (1 = Sunday … 7 = Saturday).
+ * If the task is already done today and today's alert is still ahead, today's occurrence is
+ * skipped by booking the next one as a one-off instead; opening the app later puts the repeat back.
+ */
+function repeating(content: Req['content'], hm: string, days: number[], doneToday: boolean, now: number): Req[] {
   const T = Notifications.SchedulableTriggerInputTypes;
+  const { hour, minute } = parseHM(hm);
+  const t = today();
+  const tw = new Date(now).getDay() + 1;
+  const skip = doneToday && days.includes(tw) && at(t, hm).getTime() > now;
+  if (days.length === 7)
+    return [skip ? { content, trigger: { type: T.DATE, date: at(addDays(t, 1), hm) } } : { content, trigger: { type: T.DAILY, hour, minute } }];
+  return days.map((weekday) =>
+    skip && weekday === tw
+      ? { content, trigger: { type: T.DATE, date: at(addDays(t, 7), hm) } }
+      : { content, trigger: { type: T.WEEKLY, weekday, hour, minute } },
+  );
+}
+
+function customRequests(r: CustomReminder, now: number, doneToday = false): Req[] {
+  if (!r.enabled || !r.times.length) return [];
+  const content = {
+    title: `${r.emoji} ${r.title}`.trim(),
+    body: r.body || undefined,
+    sound: true,
+    categoryIdentifier: CATEGORY.didIt,
+    data: { task: `custom:${r.id}`, open: 'today' },
+  };
   if (r.repeat === 'once') {
+    if (doneToday && r.date === today()) return [];
     return r.times
       .map((hm) => at(r.date, hm))
       .filter((d) => d.getTime() > now)
-      .map((date) => ({ content, trigger: { type: T.DATE, date } }));
+      .map((date) => ({ content, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date } }));
   }
-  const everyDay = r.days.length === 7;
-  return r.times.flatMap((hm): Req[] => {
-    const { hour, minute } = parseHM(hm);
-    if (everyDay) return [{ content, trigger: { type: T.DAILY, hour, minute } }];
-    return r.days.map((weekday) => ({ content, trigger: { type: T.WEEKLY, weekday, hour, minute } }));
-  });
+  return r.times.flatMap((hm) => repeating(content, hm, r.days, doneToday, now));
 }
 
 /** How many iOS notification slots one custom reminder uses. */
@@ -84,7 +122,7 @@ export function weighTimes(r: AppData['reminders']): string[] {
   return out;
 }
 
-export const weighedOn = (data: AppData, date: string) => data.weighIns.some((w) => w.date === date);
+export { weighedOn };
 
 /** Everything that should be scheduled, highest priority first. */
 export function buildRequests(data: AppData): Req[] {
@@ -94,31 +132,29 @@ export function buildRequests(data: AppData): Req[] {
   const out: Req[] = [];
 
   // 1. Your own reminders come first.
-  for (const c of data.customReminders) out.push(...customRequests(c, now));
+  for (const c of data.customReminders) out.push(...customRequests(c, now, isTaskDone(data, t, `custom:${c.id}`)));
 
   // 2. Daily grocery checks: today's foods in the morning, tomorrow's in the evening.
   //    The week plan repeats, so these are weekly repeating alerts (one per weekday and check):
   //    they keep firing every day even if the app isn't opened. Fasting days (nothing planned) are skipped.
   if (r.shopping) {
-    const T = Notifications.SchedulableTriggerInputTypes;
     for (let k = 0; k < 7; k++) {
       const next = (k + 1) % 7;
       const checks = [
-        { hm: r.shopTodayTime, plan: k, title: '🛒 Got everything for today?' },
-        { hm: r.shopTomorrowTime, plan: next, title: `🛒 Ready for tomorrow (${WEEKDAY_LONG[next]})?` },
+        { key: 'shop-today', hm: r.shopTodayTime, plan: k, title: '🛒 Got everything for today?' },
+        { key: 'shop-tomorrow', hm: r.shopTomorrowTime, plan: next, title: `🛒 Ready for tomorrow (${WEEKDAY_LONG[next]})?` },
       ];
       for (const c of checks) {
         const names = foodsOnWeekday(data, c.plan);
         if (!names.length) continue;
-        const { hour, minute } = parseHM(c.hm);
-        out.push({
-          content: {
-            title: c.title,
-            body: 'Make sure you have: ' + names.slice(0, 10).join(', ') + (names.length > 10 ? '…' : ''),
-            sound: true,
-          },
-          trigger: { type: T.WEEKLY, weekday: k + 1, hour, minute }, // iOS weekday: 1 = Sunday
-        });
+        const content = {
+          title: c.title,
+          body: 'Make sure you have: ' + names.slice(0, 10).join(', ') + (names.length > 10 ? '…' : ''),
+          sound: true,
+          categoryIdentifier: CATEGORY.didIt,
+          data: { task: c.key, open: 'today' },
+        };
+        out.push(...repeating(content, c.hm, [k + 1], isTaskDone(data, t, c.key), now)); // iOS weekday: 1 = Sunday
       }
     }
   }
@@ -132,18 +168,11 @@ export function buildRequests(data: AppData): Req[] {
       title: '⚖️ Time to weigh in',
       body: 'Step on the scale and log it. These stop as soon as you do.',
       sound: true,
-      data: { open: 'progress' },
+      categoryIdentifier: CATEGORY.weigh,
+      data: { task: 'weigh', open: 'progress' },
     };
-    const T = Notifications.SchedulableTriggerInputTypes;
     const weighed = weighedOn(data, t);
-    for (const hm of weighTimes(r)) {
-      const { hour, minute } = parseHM(hm);
-      out.push(
-        weighed
-          ? { content, trigger: { type: T.DATE, date: at(addDays(t, 1), hm) } }
-          : { content, trigger: { type: T.DAILY, hour, minute } },
-      );
-    }
+    for (const hm of weighTimes(r)) out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], weighed, now));
   }
   const dated: Req[] = [];
 
@@ -161,6 +190,8 @@ export function buildRequests(data: AppData): Req[] {
             title: `${MEAL_EMOJI[meal]} ${MEAL_LABEL[meal]} time`,
             body: 'On your plan: ' + items.map((x) => (x.servings !== 1 ? `${x.name} ×${x.servings}` : x.name)).join(', '),
             sound: true,
+            categoryIdentifier: CATEGORY.ate,
+            data: { task: `meal:${meal}`, open: 'today' },
           },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
         });
@@ -179,6 +210,7 @@ export async function rescheduleAll(data: AppData): Promise<void> {
   const reqs = buildRequests(data).slice(0, MAX_SCHEDULED);
   if (!reqs.length) return;
   if (!(await ensurePermission())) return;
+  await registerCategories().catch(() => {});
   for (const req of reqs) await Notifications.scheduleNotificationAsync(req);
 }
 

@@ -6,7 +6,8 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
 import { readActiveEnergy } from './src/health';
-import { rescheduleAll } from './src/reminders';
+import { displayToKg, toISODate } from './src/calc';
+import { ACTION, rescheduleAll } from './src/reminders';
 import { MeScreen } from './src/screens/MeScreen';
 import { PlanScreen } from './src/screens/PlanScreen';
 import { ProgressScreen } from './src/screens/ProgressScreen';
@@ -14,6 +15,7 @@ import { RemindersScreen } from './src/screens/RemindersScreen';
 import { ShopScreen } from './src/screens/ShopScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
+import { logWeight, setTaskDone } from './src/tasks';
 
 const TABS = [
   { key: 'today', label: 'Today', icon: '🍽️', Screen: TodayScreen },
@@ -110,23 +112,48 @@ function useHealthSync() {
 /** Keeps scheduled notifications in step with the plan, shopping list and reminder settings. */
 type TabKey = (typeof TABS)[number]['key'];
 
-/** Tapping a notification that carries data.open (e.g. the weigh-in reminder) jumps to that tab. */
+/**
+ * Notification taps and buttons:
+ * - "✅ Did it" / "✅ Ate it" ticks the task off for the day the alert was for, then shows Today.
+ * - "⚖️ Log weight" saves the number typed into the alert.
+ * - A plain tap jumps to the tab in data.open (e.g. the weigh-in alert opens Progress).
+ */
 function useNotificationTaps(open: (key: TabKey) => void) {
+  const { update } = useStore();
   const openRef = useRef(open);
   useEffect(() => {
     openRef.current = open;
   });
   useEffect(() => {
-    const handle = (r: Notifications.NotificationResponse | null) => {
-      const key = r?.notification.request.content.data?.open;
+    const goTo = (key: unknown) => {
       if (typeof key === 'string' && TABS.some((t) => t.key === key)) openRef.current(key as TabKey);
+    };
+    const handle = (r: Notifications.NotificationResponse | null) => {
+      if (!r) return;
+      const data = r.notification.request.content.data ?? {};
+      const date = toISODate(new Date(r.notification.date || Date.now()));
+      if (r.actionIdentifier === ACTION.done && typeof data.task === 'string') {
+        const task = data.task;
+        update((d) => setTaskDone(d, date, task, true));
+        goTo('today');
+      } else if (r.actionIdentifier === ACTION.logWeight) {
+        const v = parseFloat((r.userText ?? '').replace(',', '.').replace(/[^0-9.]/g, ''));
+        if (v > 0) update((d) => logWeight(d, date, displayToKg(v, d.profile.units)));
+        goTo('progress');
+      } else {
+        goTo(data.open);
+      }
+      // Handled: don't act on the same response again next launch.
+      try {
+        Notifications.clearLastNotificationResponse();
+      } catch {}
     };
     // The app may have been launched by the tap (cold start) …
     Notifications.getLastNotificationResponseAsync().then(handle).catch(() => {});
     // … or already be running.
     const sub = Notifications.addNotificationResponseReceivedListener(handle);
     return () => sub.remove();
-  }, []);
+  }, [update]);
 }
 
 function useReminderSync() {
@@ -145,7 +172,7 @@ function useReminderSync() {
     }, 1500);
   };
 
-  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.onboarded]);
+  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.tasksDone, data.onboarded]);
 
   // Re-plan the rolling 7-day window whenever the app comes back to the foreground.
   useEffect(() => {

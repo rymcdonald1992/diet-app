@@ -130,6 +130,7 @@ export type AppData = {
   weighIns: WeighIn[];
   water: Record<string, number>; // date -> ml
   habitsDone: Record<string, string[]>; // date -> habit names completed
+  tasksDone: Record<string, string[]>; // date -> "Did you do it?" task keys ticked (see tasks.ts)
   weekPlan: WeekPlan;
   planEaten: PlanEaten;
   shopChecked: Record<string, string[]>; // week start (Monday) -> item keys bought
@@ -162,6 +163,7 @@ export const DEFAULT_DATA: AppData = {
   weighIns: [],
   water: {},
   habitsDone: {},
+  tasksDone: {},
   weekPlan: {},
   planEaten: {},
   shopChecked: {},

@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { Button, C, Card, H, Row, s, Sub } from '../components/ui';
+import { Button, C, Card, H, Row, s, Sub, Check } from '../components/ui';
 import { addDays, today, uid, weekLabel } from '../calc';
 import { shoppingWeekFor } from '../reminders';
 import { ShopItem, shoppingList, usesLabel } from '../shopping';
 import { useStore } from '../store';
-import { Check } from './TodayScreen';
 
 export function ShopScreen() {
   const { data, update } = useStore();

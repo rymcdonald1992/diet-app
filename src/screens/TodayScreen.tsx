@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
-import { Bar, Button, C, Card, H, Ring, Row, Sub } from '../components/ui';
+import { DidItCard } from '../components/DidItCard';
+import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
 import { addDays, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
 import { useStore } from '../store';
 import { computeStreak } from '../streaks';
@@ -44,6 +45,8 @@ export function TodayScreen() {
           <Text style={{ fontSize: 22, color: C.primary }}>›</Text>
         </Pressable>
       </Row>
+
+      <DidItCard date={date} />
 
       <Card>
         <Row style={{ gap: 16 }}>
@@ -169,25 +172,6 @@ export function TodayScreen() {
   );
 }
 
-export function Check({ on }: { on: boolean }) {
-  return (
-    <View
-      style={{
-        width: 22,
-        height: 22,
-        borderRadius: 11,
-        borderWidth: 2,
-        borderColor: on ? C.primary : '#CBD5E1',
-        backgroundColor: on ? C.primary : 'transparent',
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginRight: 8,
-      }}
-    >
-      {on && <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>✓</Text>}
-    </View>
-  );
-}
 
 function MacroRow({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
   return (
