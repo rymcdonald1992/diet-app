@@ -267,6 +267,7 @@ export function servingScale(name: string, serving: string): ServingScale {
     ml = g / density;
     guessed.push('cup', 'tbsp', 'tsp', 'ml');
   }
+  if (g === undefined && metricMl !== undefined) g = metricMl; // labels in mL: 1 mL = 1 g
   if (g === undefined && ml !== undefined) {
     g = ml * density;
     guessed.push('g', 'oz');
