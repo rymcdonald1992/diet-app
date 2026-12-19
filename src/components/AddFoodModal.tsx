@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { num, uid } from '../calc';
 import { DB_SIZE, DbFood, forGrams, searchFoods } from '../foodDb';
-import { countLabel, Portion, portionFor } from '../portions';
+import { AmountUnit, countLabel, Portion, portionFor, unitGrams } from '../portions';
 import { lookupBarcode, sameBarcode } from '../barcode';
 import { useStore } from '../store';
 import { ScannerModal } from './ScannerModal';
@@ -27,7 +27,6 @@ type FoodRef = DbFood & { servingGrams?: number; servingLabel?: string; barcode?
 
 export type Pick = { name: string; serving: string; savedFoodId?: string; db?: FoodRef } & Macros;
 
-const OZ = 28.3495;
 
 /** − 1 + counter. */
 function Stepper({ value, onChange, min = 0.5 }: { value: string; onChange: (v: string) => void; min?: number }) {
@@ -82,6 +81,8 @@ type AddFoodProps = {
   /** When given, the picked food is handed back instead of being logged to the diary. */
   onAdd?: (item: Pick, servings: number, meal: Meal) => void;
   title?: string;
+  /** Hide the Breakfast/Lunch/… picker (e.g. when adding a recipe ingredient). */
+  hideMeal?: boolean;
 };
 
 /** Rendered only while open, so every opening starts with a fresh form. */
@@ -96,6 +97,7 @@ function AddFoodSheet({
   onClose,
   onAdd,
   title = 'Add food',
+  hideMeal,
 }: AddFoodProps) {
   const { data, update } = useStore();
   const [tab, setTab] = useState<'foods' | 'manual'>('foods');
@@ -104,7 +106,7 @@ function AddFoodSheet({
   const [picked, setPicked] = useState<Pick | null>(null);
   const [servings, setServings] = useState('1');
   const [amount, setAmount] = useState('100');
-  const [amtUnit, setAmtUnit] = useState<'g' | 'oz'>('g');
+  const [amtUnit, setAmtUnit] = useState<AmountUnit>('g');
   const [count, setCount] = useState('1');
   const [byWeight, setByWeight] = useState(false);
   const [saveDb, setSaveDb] = useState(false);
@@ -219,7 +221,7 @@ function AddFoodSheet({
   }
 
   const portion = picked?.db?.portion && !byWeight ? picked.db.portion : null;
-  const grams = picked?.db ? (portion ? portion.grams * num(count) : num(amount) * (amtUnit === 'oz' ? OZ : 1)) : 0;
+  const grams = picked?.db ? (portion ? portion.grams * num(count) : num(amount) * unitGrams(picked.db.name, amtUnit)) : 0;
 
   function addDbFood() {
     if (!picked?.db || grams <= 0) return;
@@ -235,7 +237,7 @@ function AddFoodSheet({
       addEntry(item, num(count));
       return;
     }
-    const label = amtUnit === 'oz' ? `${num(amount)} oz` : `${Math.round(grams)} g`;
+    const label = amtUnit === 'g' ? `${Math.round(grams)} g` : `${num(amount)} ${amtUnit}`;
     const item: Pick = { name: `${picked.db.name} · ${label}`, serving: label, ...forGrams(picked.db, grams) };
     if (saveDb) {
       const sf: SavedFood = {
@@ -306,11 +308,9 @@ function AddFoodSheet({
             </Pressable>
           </Row>
           <View style={{ paddingHorizontal: 16, gap: 8, marginBottom: 8 }}>
-            <Segmented
-              options={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))}
-              value={meal}
-              onChange={setMeal}
-            />
+            {!hideMeal && (
+              <Segmented options={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} value={meal} onChange={setMeal} />
+            )}
             {!picked && (
               <Segmented
                 options={[
@@ -357,22 +357,26 @@ function AddFoodSheet({
                   selectTextOnFocus
                   suffix={amtUnit}
                 />
-                <View style={{ width: 110, marginBottom: 12 }}>
-                  <Segmented
-                    options={[
-                      { value: 'g', label: 'g' },
-                      { value: 'oz', label: 'oz' },
-                    ]}
-                    value={amtUnit}
-                    onChange={(u) => {
-                      if (u === amtUnit) return;
-                      const v = num(amount);
-                      setAmount(u === 'oz' ? String(Math.round((v / OZ) * 10) / 10) : String(Math.round(v * OZ)));
-                      setAmtUnit(u);
-                    }}
-                  />
-                </View>
               </Row>
+              <View style={{ marginBottom: 10 }}>
+                <Segmented
+                  options={(['g', 'oz', 'tbsp', 'tsp', 'cup'] as AmountUnit[]).map((u) => ({ value: u, label: u }))}
+                  value={amtUnit}
+                  onChange={(u) => {
+                    if (u === amtUnit || !picked.db) return;
+                    // Keep the same amount of food when switching units.
+                    const g = num(amount) * unitGrams(picked.db.name, amtUnit);
+                    const v = g / unitGrams(picked.db.name, u);
+                    setAmount(String(u === 'g' ? Math.round(v) : u === 'oz' ? Math.round(v * 10) / 10 : Math.round(v * 4) / 4));
+                    setAmtUnit(u);
+                  }}
+                />
+                {(amtUnit === 'tbsp' || amtUnit === 'tsp' || amtUnit === 'cup') && (
+                  <Sub style={{ marginTop: 6 }}>
+                    ≈ {Math.round(grams * 10) / 10} g ({Math.round(unitGrams(picked.db.name, 'tbsp') * 10) / 10} g per tbsp for this food)
+                  </Sub>
+                )}
+              </View>
               <Row style={{ gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
                 {picked.db.servingGrams && amtUnit === 'g'
                   ? [1, 2].map((k) => (
@@ -384,7 +388,7 @@ function AddFoodSheet({
                       />
                     ))
                   : null}
-                {(amtUnit === 'g' ? [30, 50, 100, 150, 200, 250] : [1, 2, 3, 4, 6, 8]).map((v) => (
+                {({ g: [30, 50, 100, 150, 200, 250], oz: [1, 2, 3, 4, 6, 8], tbsp: [0.5, 1, 2, 3, 4], tsp: [0.25, 0.5, 1, 2, 3], cup: [0.25, 0.5, 1, 1.5, 2] } as Record<AmountUnit, number[]>)[amtUnit].map((v) => (
                   <Button key={v} small kind="ghost" title={`${v} ${amtUnit}`} onPress={() => setAmount(String(v))} />
                 ))}
               </Row>
@@ -413,7 +417,7 @@ function AddFoodSheet({
               {!picked.db.barcode && !portion && (
                 <Sub style={{ marginBottom: 12 }}>Tip: a kitchen scale is the most accurate. A fist ≈ 1 cup, a palm of meat ≈ 100 g.</Sub>
               )}
-              <Button title={`Add to ${MEAL_LABEL[meal]}`} onPress={addDbFood} disabled={grams <= 0} />
+              <Button title={hideMeal ? 'Add' : `Add to ${MEAL_LABEL[meal]}`} onPress={addDbFood} disabled={grams <= 0} />
               <Button title="Back" kind="ghost" style={{ marginTop: 8 }} onPress={() => setPicked(null)} />
             </ScrollView>
           ) : picked ? (
@@ -434,7 +438,7 @@ function AddFoodSheet({
                 Total: <Text style={{ fontWeight: '700' }}>{Math.round(picked.calories * n)} cal</Text> · P{' '}
                 {Math.round(picked.protein * n)}g · C {Math.round(picked.carbs * n)}g · F {Math.round(picked.fat * n)}g
               </Text>
-              <Button title={`Add to ${MEAL_LABEL[meal]}`} onPress={() => addEntry(picked, n)} />
+              <Button title={hideMeal ? 'Add' : `Add to ${MEAL_LABEL[meal]}`} onPress={() => addEntry(picked, n)} />
               <Button title="Back" kind="ghost" style={{ marginTop: 8 }} onPress={() => setPicked(null)} />
             </ScrollView>
           ) : tab === 'foods' ? (
@@ -488,7 +492,7 @@ function AddFoodSheet({
                     <Row style={{ justifyContent: 'space-between' }}>
                       <View style={{ flex: 1, paddingRight: 8 }}>
                         <Text style={{ fontSize: 16, color: C.text }}>
-                          {item.savedFoodId ? '★ ' : ''}
+                          {item.savedFoodId ? (data.savedFoods.find((x) => x.id === item.savedFoodId)?.recipe ? '🍳 ' : '★ ') : ''}
                           {item.name}
                         </Text>
                         <Sub>
@@ -522,7 +526,7 @@ function AddFoodSheet({
                 <Text style={{ fontSize: 15, color: C.text }}>Save to My foods</Text>
                 <Switch value={save} onValueChange={setSave} trackColor={{ true: C.primary }} />
               </Row>
-              <Button title={`Add to ${MEAL_LABEL[meal]}`} onPress={addManual} disabled={!cal.trim() && !name.trim()} />
+              <Button title={hideMeal ? 'Add' : `Add to ${MEAL_LABEL[meal]}`} onPress={addManual} disabled={!cal.trim() && !name.trim()} />
             </ScrollView>
           )}
         </KeyboardAvoidingView>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
+import { RecipeEditor } from '../components/RecipeEditor';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
 import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../calc';
 import { WorkoutsCard } from '../components/WorkoutsCard';
@@ -16,6 +17,7 @@ export function MeScreen() {
   const [editProfile, setEditProfile] = useState(false);
   const [newHabit, setNewHabit] = useState('');
   const [editing, setEditing] = useState<SavedFood | null>(null);
+  const [editingRecipe, setEditingRecipe] = useState<SavedFood | null>(null);
   const [override, setOverride] = useState(p.calorieOverride ? String(p.calorieOverride) : '');
   const [stepGoalText, setStepGoalText] = useState(String(p.stepGoal));
   const [proteinText, setProteinText] = useState(String(p.proteinMinG));
@@ -149,30 +151,84 @@ export function MeScreen() {
       </Card>
 
       <Card>
-        <H>★ My foods ({data.savedFoods.length})</H>
+        <H>★ My foods & recipes ({data.savedFoods.length})</H>
         {!data.savedFoods.length && <Sub>Foods you save while logging or planning show up here.</Sub>}
         {[...data.savedFoods]
           .sort((a, b) => a.name.localeCompare(b.name))
           .map((f) => (
-            <Pressable key={f.id} onPress={() => setEditing(f)}>
+            <Pressable key={f.id} onPress={() => (f.recipe ? setEditingRecipe(f) : setEditing(f))}>
               <Row style={{ justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: C.text, fontSize: 15 }}>{f.name}</Text>
+                  <Text style={{ color: C.text, fontSize: 15 }}>
+                    {f.recipe ? '🍳 ' : ''}
+                    {f.name}
+                  </Text>
                   <Sub>
-                    {f.serving} · P {f.protein}g · C {f.carbs}g · F {f.fat}g
+                    {f.recipe ? `per serving (makes ${f.recipe.servings})` : f.serving} · P {f.protein}g · C {f.carbs}g · F {f.fat}g
                   </Sub>
                 </View>
                 <Text style={{ color: C.text, fontWeight: '600' }}>{Math.round(f.calories)}</Text>
               </Row>
             </Pressable>
           ))}
-        <Button
-          small
-          kind="ghost"
-          title="+ New food"
-          style={{ marginTop: 10, alignSelf: 'flex-start' }}
-          onPress={() => setEditing({ id: '', name: '', serving: '1 serving', calories: 0, protein: 0, carbs: 0, fat: 0 })}
-        />
+        <Row style={{ gap: 8, marginTop: 10 }}>
+          <Button
+            small
+            kind="ghost"
+            title="+ New food"
+            onPress={() => setEditing({ id: '', name: '', serving: '1 serving', calories: 0, protein: 0, carbs: 0, fat: 0 })}
+          />
+          <Button
+            small
+            kind="ghost"
+            title="🍳 + New recipe"
+            onPress={() =>
+              setEditingRecipe({
+                id: '',
+                name: '',
+                serving: '1 serving',
+                calories: 0,
+                protein: 0,
+                carbs: 0,
+                fat: 0,
+                recipe: { servings: 4, ingredients: [], instructions: '' },
+              })
+            }
+          />
+        </Row>
+        {editingRecipe && (
+          <RecipeEditor
+            food={editingRecipe}
+            onClose={() => setEditingRecipe(null)}
+            onDelete={() => {
+              update((d) => ({ ...d, savedFoods: d.savedFoods.filter((x) => x.id !== editingRecipe.id) }));
+              setEditingRecipe(null);
+            }}
+            onSave={(f) => {
+              update((d) => {
+                if (!f.id) return { ...d, savedFoods: [...d.savedFoods, { ...f, id: uid() }] };
+                // Keep planned meals that use this recipe in step with its new numbers.
+                const weekPlan = Object.fromEntries(
+                  Object.entries(d.weekPlan).map(([wd, day]) => [
+                    wd,
+                    Object.fromEntries(
+                      Object.entries(day).map(([meal, items]) => [
+                        meal,
+                        (items ?? []).map((x) =>
+                          x.savedFoodId === f.id
+                            ? { ...x, name: f.name, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat }
+                            : x
+                        ),
+                      ])
+                    ),
+                  ])
+                );
+                return { ...d, weekPlan, savedFoods: d.savedFoods.map((x) => (x.id === f.id ? f : x)) };
+              });
+              setEditingRecipe(null);
+            }}
+          />
+        )}
         {editing && (
           <FoodEditor
             food={editing}

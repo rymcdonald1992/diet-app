@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { addPlanItem, copyDay, plannedOn, removePlanItem } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
+import { RecipeView } from '../components/RecipeView';
+import { recipeFor } from '../recipes';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
 import { macroTargets, sumMacros, today, WEEK_ORDER, WEEKDAY_LONG, weekdayOf, WEEKDAYS } from '../calc';
 import { useStore } from '../store';
@@ -15,6 +17,7 @@ export function PlanScreen() {
   const todayWd = weekdayOf(today());
   const [day, setDay] = useState(todayWd);
   const [adding, setAdding] = useState<Meal | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const [copyTo, setCopyTo] = useState<number[]>([]);
   const [copied, setCopied] = useState('');
@@ -135,15 +138,17 @@ export function PlanScreen() {
             </Row>
             {items.map((p) => (
               <Row key={p.id} style={{ paddingVertical: 8 }}>
-                <View style={{ flex: 1 }}>
+                <Pressable style={{ flex: 1 }} disabled={!recipeFor(data, p.savedFoodId)} onPress={() => setViewing(p.savedFoodId ?? null)}>
                   <Text style={{ fontSize: 15, color: C.text }}>
+                    {recipeFor(data, p.savedFoodId) ? '🍳 ' : ''}
                     {p.name}
                     {p.servings !== 1 ? ` ×${p.servings}` : ''}
                   </Text>
                   <Sub>
                     {Math.round(p.calories * p.servings)} cal · P {Math.round(p.protein * p.servings)}g
+                    {recipeFor(data, p.savedFoodId) ? ' · tap for recipe' : ''}
                   </Sub>
-                </View>
+                </Pressable>
                 <Pressable onPress={() => update((d) => removePlanItem(d, day, meal, p.id))} hitSlop={10}>
                   <Text style={{ fontSize: 18, color: C.sub, paddingHorizontal: 6 }}>✕</Text>
                 </Pressable>
@@ -205,6 +210,7 @@ export function PlanScreen() {
         You get a reminder at each meal time with what’s planned, and the Shop tab lists everything for the week.
       </Sub>
 
+      <RecipeView food={recipeFor(data, viewing ?? undefined)} onClose={() => setViewing(null)} />
       <AddFoodModal
         visible={adding !== null}
         date={today()}

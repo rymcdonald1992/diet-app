@@ -16,6 +16,9 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 ### Apple Health
 Connect on the Me tab. The app reads **Active Energy** only and never writes anything. With at least 3 days of data, your daily burn becomes resting burn (formula) + your real 7-day average of active calories, replacing the activity-level guess. Today shows "Active today" from Health. HealthKit needs the installed app (TestFlight). In Expo Go and the web preview the button explains that.
 
+### Recipes
+On the Me tab, **🍳 + New recipe**: name it, add ingredients from the food database (by the piece, grams, ounces, or **tbsp / tsp / cup**, using per-ingredient weights such as 13.6 g per tbsp of oil), set how many servings it makes, and type the instructions one step per line. It saves as a food with per-serving nutrition, shows up in Add food search (🍳), and can go in your weekly plan. On the Today and Plan tabs, tap a recipe to see its ingredients and numbered steps (with **✓ Mark eaten** on Today). The shopping list lists a planned recipe's ingredients instead of the recipe, and the grocery nudges say "ingredients for …".
+
 ### Protein
 Your protein target is at least **150 g a day** (change it on the Me tab under "Protein: at least"). Carbs and fat share the rest of your calories. The Plan tab shows each day's planned calories, protein, carbs and fat at the top, plus protein per meal, and tells you how many grams short you are.
 

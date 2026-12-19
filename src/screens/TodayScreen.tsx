@@ -3,6 +3,8 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { DidItCard } from '../components/DidItCard';
+import { RecipeView } from '../components/RecipeView';
+import { recipeFor } from '../recipes';
 import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
 import { addDays, currentWeightKg, fmtHM, fmtWater, macroTargets, prettyDate, sumMacros, today, workoutKcal } from '../calc';
 import { addWater as addWaterTo, waterGoalMl, waterServingMl, workoutsOn } from '../water';
@@ -14,6 +16,8 @@ export function TodayScreen() {
   const { data, update } = useStore();
   const [date, setDate] = useState(today());
   const [adding, setAdding] = useState<Meal | null>(null);
+  // Recipe being viewed, and the planned item it came from (to tick it off from the recipe).
+  const [viewing, setViewing] = useState<{ foodId: string; meal?: Meal; planId?: string } | null>(null);
 
   const entries = data.entries.filter((e) => e.date === date);
   const eaten = sumMacros(entries);
@@ -93,26 +97,44 @@ export function TodayScreen() {
               <H>{MEAL_LABEL[meal]}</H>
               <Sub>{Math.round(mealCals)} cal</Sub>
             </Row>
-            {planned.map((p) => (
+            {planned.map((p) => {
+              const recipe = recipeFor(data, p.savedFoodId);
+              return (
               <Pressable
                 key={p.id}
-                onPress={() => update((d) => togglePlanEaten(d, date, meal, p.id))}
+                // Recipes open their ingredients and steps; the circle still ticks them off.
+                onPress={() =>
+                  recipe ? setViewing({ foodId: recipe.id, meal, planId: p.id }) : update((d) => togglePlanEaten(d, date, meal, p.id))
+                }
                 style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
               >
-                <Check on={isEaten(data, date, p.id)} />
+                <Pressable onPress={() => update((d) => togglePlanEaten(d, date, meal, p.id))} hitSlop={10}>
+                  <Check on={isEaten(data, date, p.id)} />
+                </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, color: isEaten(data, date, p.id) ? C.sub : C.text }}>
                     {p.name}
                     {p.servings !== 1 ? ` ×${p.servings}` : ''}
                   </Text>
-                  <Sub>{isEaten(data, date, p.id) ? 'Eaten · logged' : 'Planned — tap when eaten'}</Sub>
+                  <Sub>
+                    {recipe
+                      ? `🍳 Tap for recipe · ${isEaten(data, date, p.id) ? 'eaten' : 'tap ○ when eaten'}`
+                      : isEaten(data, date, p.id)
+                        ? 'Eaten · logged'
+                        : 'Planned — tap when eaten'}
+                  </Sub>
                 </View>
                 <Text style={{ color: C.sub }}>{Math.round(p.calories * p.servings)}</Text>
               </Pressable>
-            ))}
+              );
+            })}
             {logged.map((e) => (
               <Pressable
                 key={e.id}
+                onPress={() => {
+                  const r = recipeFor(data, e.savedFoodId);
+                  if (r) setViewing({ foodId: r.id });
+                }}
                 onLongPress={() =>
                   Alert.alert('Remove food?', e.name, [
                     { text: 'Cancel', style: 'cancel' },
@@ -179,6 +201,26 @@ export function TodayScreen() {
       )}
 
       <AddFoodModal visible={adding !== null} date={date} meal={adding ?? 'breakfast'} onClose={() => setAdding(null)} />
+      {(() => {
+        const food = viewing ? recipeFor(data, viewing.foodId) : null;
+        const eaten = viewing?.planId ? isEaten(data, date, viewing.planId) : false;
+        return (
+          <RecipeView
+            food={food}
+            onClose={() => setViewing(null)}
+            actionLabel={viewing?.planId ? (eaten ? '↩︎ Mark not eaten' : '✓ Mark eaten') : undefined}
+            onAction={
+              viewing?.planId && viewing.meal
+                ? () => {
+                    const { meal, planId } = viewing;
+                    update((d) => togglePlanEaten(d, date, meal!, planId!));
+                    if (!eaten) setViewing(null);
+                  }
+                : undefined
+            }
+          />
+        );
+      })()}
     </ScrollView>
   );
 }

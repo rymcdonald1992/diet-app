@@ -19,6 +19,16 @@ export type SavedFood = Macros & {
   name: string;
   serving: string; // e.g. "1 cup", "100 g"
   barcode?: string; // scanning this barcode picks this food straight away
+  recipe?: Recipe; // set for recipes: macros above are per serving
+};
+
+/** One ingredient of a recipe, with the nutrition for the amount used in the whole recipe. */
+export type RecipeIngredient = Macros & { id: string; name: string; amount: string };
+
+export type Recipe = {
+  servings: number; // how many servings the whole recipe makes
+  ingredients: RecipeIngredient[];
+  instructions: string; // one step per line
 };
 
 /** A packaged food found by barcode (nutrition per 100 g). */

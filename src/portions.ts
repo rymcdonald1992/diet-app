@@ -126,3 +126,64 @@ export function countLabel(p: Portion, count: number): string {
   const c = Math.round(count * 100) / 100;
   return `${c} ${c === 1 ? p.unit : p.plural}`;
 }
+
+// ---- Spoons and cups ----
+// Grams in one tablespoon, by ingredient (USDA household measures). 1 tsp = ⅓ tbsp, 1 cup = 16 tbsp.
+const TBSP: [RegExp, number][] = [
+  [/peanut butter|almond butter|nut butter|cashew butter|sunflower seed butter|tahini/, 16],
+  [/\boil\b|shortening|lard/, 13.6],
+  [/\bbutter\b(?!milk| beans)(?!.*(peanut|almond|nut|cashew|sunflower))/, 14.2],
+  [/margarine|ghee/, 14],
+  [/honey/, 21],
+  [/syrup|molasses|agave/, 20],
+  [/jam|jelly|preserves|marmalade/, 20],
+  [/sugars?, (powdered|confectioners)|icing sugar/, 7.5],
+  [/sugars?, brown|brown sugar/, 13.8],
+  [/\bsugars?\b/, 12.5],
+  [/\bflour\b/, 7.8],
+  [/cornstarch|corn starch/, 8],
+  [/cocoa/, 5.4],
+  [/baking powder|baking soda|leavening/, 13.8],
+  [/\bsalt\b(?!ed)/, 18],
+  [/pepper, (black|white)|spices?\b|cinnamon|paprika|cumin|chili powder|curry powder|garlic powder|onion powder|oregano|basil, dried|thyme|turmeric|ginger, ground|nutmeg|seasoning/, 6.5],
+  [/mayonnaise|mayo\b/, 13.8],
+  [/ketchup|catsup/, 17],
+  [/mustard/, 15],
+  [/soy sauce|tamari|fish sauce|worcestershire/, 16],
+  [/vinegar/, 15],
+  [/hot sauce|sriracha|salsa|sauce|dressing/, 16],
+  [/sour cream/, 12],
+  [/cream cheese/, 14.5],
+  [/parmesan.*grated|grated.*parmesan/, 5],
+  [/cheese.*shredded|shredded.*cheese/, 7],
+  [/\bcream\b/, 15],
+  [/yogurt|yoghurt|milk|buttermilk|kefir/, 15.3],
+  [/protein powder|whey|casein/, 7],
+  [/oats|oatmeal|rolled/, 5],
+  [/\bbeans?\b|lentils|chickpeas|garbanzo/, 16],
+  [/chia/, 12],
+  [/flax/, 7],
+  [/seeds/, 9],
+  [/nuts|almonds|walnuts|pecans|cashews|peanuts/, 8],
+  [/rice, .*(raw|uncooked|dry)/, 12],
+  [/quinoa, uncooked|quinoa, raw/, 11],
+  [/water|broth|stock|juice|coffee|tea\b/, 15],
+];
+
+/** Grams in one tablespoon of a food. Unknown foods use water (15 g), which is close for most liquids and sauces. */
+export function tbspGrams(name: string): number {
+  const n = name.toLowerCase();
+  for (const [re, g] of TBSP) if (re.test(n)) return g;
+  return 15;
+}
+
+export type AmountUnit = 'g' | 'oz' | 'tbsp' | 'tsp' | 'cup';
+export const OZ_G = 28.3495;
+
+/** Grams in one of `unit` for this food. */
+export function unitGrams(name: string, unit: AmountUnit): number {
+  if (unit === 'g') return 1;
+  if (unit === 'oz') return OZ_G;
+  const tb = tbspGrams(name);
+  return unit === 'tbsp' ? tb : unit === 'tsp' ? tb / 3 : tb * 16;
+}
