@@ -69,7 +69,7 @@ export function BurnCompareCard() {
       {cmp.workoutDays > 0 || t.workouts.length > 0 ? (
         <Sub style={{ marginTop: 8, color: '#B45309' }}>
           ⚠️ Days marked with a workout: the step method doesn’t count non-step exercise (lifting, cycling, swimming), so the step total
-          may be too low there. Workouts done without your watch are still added to your daily target.
+          may be too low there. Workout calories aren’t added to your target, so it stays on the low side.
         </Sub>
       ) : null}
     </Card>

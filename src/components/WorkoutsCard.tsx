@@ -1,21 +1,13 @@
 import React from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
-import { currentWeightKg, fmtHM, shiftTime, uid, WEEKDAYS, workoutKcal } from '../calc';
+import { Pressable, Text, View } from 'react-native';
+import { fmtHM, shiftTime, uid, WEEKDAYS } from '../calc';
 import { useStore } from '../store';
 import { Workout } from '../types';
 import { Button, C, Card, H, Row, Segmented, Stepper, Sub } from './ui';
 
-const INTENSITY = [
-  { value: 4, label: 'Light' },
-  { value: 6, label: 'Medium' },
-  { value: 8, label: 'Hard' },
-  { value: 10, label: 'Max' },
-];
-
-/** Weekly workouts (e.g. soccer). Ones done without the watch get their calories added back. */
+/** Weekly workouts (e.g. soccer): reminders and checklist only; no calories are added. */
 export function WorkoutsCard() {
   const { data, update } = useStore();
-  const kg = currentWeightKg(data);
   const set = (id: string, p: Partial<Workout>) =>
     update((d) => ({ ...d, workouts: d.workouts.map((w) => (w.id === id ? { ...w, ...p } : w)) }));
   const remove = (id: string) => update((d) => ({ ...d, workouts: d.workouts.filter((w) => w.id !== id) }));
@@ -29,7 +21,7 @@ export function WorkoutsCard() {
     <Card>
       <H>🏃 Weekly workouts</H>
       <Sub style={{ marginBottom: 8 }}>
-        Turn off “On my watch” for anything Apple Health can’t see (like soccer), and its calories get added to what you burn.
+        Your schedule, for reminders and the Today checklist. Workout calories aren’t added to what you burn: that’s steps only, so it stays on the low side.
       </Sub>
       {data.workouts.map((w) => (
         <View key={w.id} style={{ borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 10, marginTop: 6 }}>
@@ -54,15 +46,6 @@ export function WorkoutsCard() {
               onPlus={() => set(w.id, { minutes: Math.min(240, w.minutes + 15) })}
             />
           </Row>
-          <Segmented options={INTENSITY} value={w.met} onChange={(v) => set(w.id, { met: v })} />
-          <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
-            <Text style={{ color: C.text, fontSize: 15 }}>On my watch</Text>
-            <Switch value={w.tracked} onValueChange={(v) => set(w.id, { tracked: v })} trackColor={{ true: C.primary }} />
-          </Row>
-          <Sub>
-            About {Math.round(workoutKcal(w, kg))} cal
-            {w.tracked ? ' (already counted by Apple Health)' : data.health.connected ? ' added to what you burn' : ' (counted once Apple Health is connected; until then your activity level covers it)'}.
-          </Sub>
         </View>
       ))}
       <Button kind="ghost" title="+ Add workout" onPress={add} style={{ marginTop: 10 }} />

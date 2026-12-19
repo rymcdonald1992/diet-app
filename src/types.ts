@@ -72,7 +72,7 @@ export type Profile = {
   habits: string[];
 };
 
-/** A weekly workout, e.g. Sunday soccer. Untracked ones (no watch on) are added to calories burned. */
+/** A weekly workout, e.g. Sunday soccer. Used for reminders and the checklist; its calories are NOT added to burn. */
 export type Workout = {
   id: string;
   emoji: string;
@@ -80,8 +80,8 @@ export type Workout = {
   weekday: number; // 0 = Sunday … 6 = Saturday
   time: string; // "HH:MM" start
   minutes: number;
-  met: number; // intensity (METs): 4 light … 10 very hard
-  tracked: boolean; // true if the watch records it (Apple Health already counts it)
+  met: number; // intensity (METs): no longer used
+  tracked: boolean; // no longer used (burn comes from steps only)
 };
 
 export type PlanItem = Macros & {

@@ -4,8 +4,8 @@ import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { DidItCard } from '../components/DidItCard';
 import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
-import { addDays, currentWeightKg, dailyBurn, fmtHM, fmtWater, macroTargets, prettyDate, sumMacros, today, workoutKcal } from '../calc';
-import { addWater as addWaterTo, waterGoalMl, waterServingMl, workoutsOn } from '../water';
+import { addDays, dailyBurn, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
+import { addWater as addWaterTo, waterGoalMl, waterServingMl } from '../water';
 import { useStore } from '../store';
 import { computeStreak } from '../streaks';
 import { Meal, MEAL_LABEL, MEALS } from '../types';
@@ -31,8 +31,6 @@ export function TodayScreen() {
 
   const goal = { ml: waterGoalMl(data) };
   const serving = waterServingMl(data);
-  const workouts = workoutsOn(data, date);
-  const kg = currentWeightKg(data);
   const addWater = (ml: number) => update((d) => addWaterTo(d, date, ml));
 
   const toggleHabit = (h: string) =>
@@ -182,13 +180,6 @@ export function TodayScreen() {
           </Sub>
         </Row>
         <Bar value={water} max={goal.ml} color={C.water} />
-        {workouts
-          .filter((w) => !w.tracked)
-          .map((w) => (
-            <Text key={w.id} style={{ marginTop: 6, color: C.text, fontSize: 13 }}>
-              {w.emoji} {w.name} today at {fmtHM(w.time)}: about {Math.round(workoutKcal(w, kg))} cal burned that your watch won’t see.
-            </Text>
-          ))}
         <Row style={{ gap: 8, marginTop: 12 }}>
           <Button small kind="ghost" title="− Glass" onPress={() => addWater(-glass)} />
           <Button small title={`+ ${fmtWater(serving, data.profile.units)}`} onPress={() => addWater(serving)} style={{ flex: 1 }} />

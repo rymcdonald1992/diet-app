@@ -1,4 +1,4 @@
-import { ACTIVITY, AppData, Macros, Profile, Units, WeighIn, Workout } from './types';
+import { ACTIVITY, AppData, Macros, Profile, Units, WeighIn } from './types';
 
 export const KG_PER_LB = 0.45359237;
 export const ML_PER_OZ = 29.5735;
@@ -100,19 +100,9 @@ export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } 
   const p = data.profile;
   const w = currentWeightKg(data);
   const stepActive = data.health.connected ? avgStepActive7(data) : null;
-  // Workouts done without the watch have no steps recorded either, so add those back (averaged over the week).
-  if (stepActive !== null) return { kcal: bmr(p, w) + stepActive + untrackedWorkoutKcalWeekly(data) / 7, fromHealth: true };
+  // Steps only: workouts (soccer, rowing, lifting…) add nothing, so this stays a conservative floor.
+  if (stepActive !== null) return { kcal: bmr(p, w) + stepActive, fromHealth: true };
   return { kcal: tdee(p, w), fromHealth: false };
-}
-
-/** Calories a workout burns beyond resting: (METs − 1) × kg × hours. */
-export function workoutKcal(w: Workout, kg: number): number {
-  return Math.max(0, w.met - 1) * kg * (w.minutes / 60);
-}
-
-export function untrackedWorkoutKcalWeekly(data: AppData): number {
-  const kg = currentWeightKg(data);
-  return data.workouts.filter((w) => !w.tracked).reduce((s, w) => s + workoutKcal(w, kg), 0);
 }
 
 export function calorieTarget(data: AppData): number {
