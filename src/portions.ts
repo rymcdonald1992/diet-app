@@ -1,3 +1,4 @@
+import type { Macros } from './types';
 // Standard portions for foods you count rather than weigh (1 egg, 1 banana, 1 slice of toast).
 // Weights are USDA FoodData Central household measures. Meat, fish, rice, pasta and the like have
 // no entry on purpose: those are logged by weight.
@@ -305,4 +306,63 @@ export function niceQty(v: number): string {
 export function amountSuffix(x: { servings: number; amount?: string }): string {
   if (x.amount) return ` · ${x.amount}`;
   return x.servings !== 1 ? ` ×${x.servings}` : '';
+}
+
+// ---------- editing a planned food's amount ----------
+
+const GLYPH: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3 };
+const MEASURE_UNIT = /^(g|oz|ml|mL|cups?|tbsp|tsp)$/;
+
+/** "1½" → 1.5, "½" → 0.5, "150" → 150. NaN if it isn't a number. */
+function parseAmountQty(q: string): number {
+  const m = q.match(/^(\d+(?:\.\d+)?)?\s*([¼½¾⅓⅔])?$/);
+  if (!m || (!m[1] && !m[2])) return NaN;
+  return (m[1] ? Number(m[1]) : 0) + (m[2] ? GLYPH[m[2]] : 0);
+}
+
+/** How a planned or logged food is measured, so its amount can be edited in the same unit. */
+export type Measure = {
+  qty: number;
+  unit: string; // "g", "mL", "cup"… or "servings"
+  /** 'amount': the "· 150 mL" label; 'name': "Food · 85 g" baked into the name; 'servings': a plain ×N. */
+  where: 'amount' | 'name' | 'servings';
+  step: number;
+};
+
+const STEP: Record<string, number> = { g: 5, ml: 25, oz: 0.5, cup: 0.25, cups: 0.25, tbsp: 0.5, tsp: 0.5 };
+
+export function measureOf(x: { name: string; servings: number; amount?: string }): Measure {
+  const am = x.amount?.match(/^(\S+)\s+(\S+)$/);
+  if (am && MEASURE_UNIT.test(am[2]) && !isNaN(parseAmountQty(am[1]))) {
+    return { qty: parseAmountQty(am[1]), unit: am[2], where: 'amount', step: STEP[am[2].toLowerCase()] ?? 1 };
+  }
+  const nm = x.name.match(/ · (\S+) (g|oz|ml|mL|cups?|tbsp|tsp)$/);
+  if (nm && !isNaN(parseAmountQty(nm[1]))) return { qty: parseAmountQty(nm[1]), unit: nm[2], where: 'name', step: STEP[nm[2].toLowerCase()] ?? 1 };
+  return { qty: x.servings, unit: 'servings', where: 'servings', step: Number.isInteger(x.servings) && x.servings >= 1 ? 1 : 0.5 };
+}
+
+/** An amount written the way you'd measure it: whole grams and mL, fractions for cups and spoons. */
+export function fmtQty(v: number, unit: string): string {
+  const u = unit.toLowerCase();
+  if (u === 'g' || u === 'ml') return String(Math.round(v));
+  if (u === 'oz') return String(Math.round(v * 10) / 10);
+  return niceQty(v);
+}
+
+/** The food with its amount changed to `qty` (in the unit from measureOf); calories and macros follow. */
+export function withQty<T extends Macros & { name: string; servings: number; amount?: string }>(x: T, qty: number): T {
+  const m = measureOf(x);
+  if (!(qty > 0) || !(m.qty > 0)) return x;
+  const f = qty / m.qty;
+  if (m.where === 'servings') return { ...x, servings: Math.round(qty * 10000) / 10000 };
+  if (m.where === 'amount') return { ...x, servings: Math.round(x.servings * f * 10000) / 10000, amount: `${fmtQty(qty, m.unit)} ${m.unit}` };
+  // Amount baked into the name: the macros are for that amount, so scale them and rename.
+  return {
+    ...x,
+    name: x.name.replace(/ · \S+ (g|oz|ml|mL|cups?|tbsp|tsp)$/, ` · ${fmtQty(qty, m.unit)} ${m.unit}`),
+    calories: x.calories * f,
+    protein: x.protein * f,
+    carbs: x.carbs * f,
+    fat: x.fat * f,
+  };
 }

@@ -26,6 +26,14 @@ export function addPlanItem(d: AppData, weekday: number, meal: Meal, item: Omit<
   return setMeal(d, weekday, meal, [...plannedOn(d, weekday, meal), { ...item, id: uid() }]);
 }
 
+/** Edits a planned food in place (amount, name), optionally moving it to another meal the same day. */
+export function updatePlanItem(d: AppData, weekday: number, meal: Meal, item: PlanItem, toMeal: Meal = meal): AppData {
+  const kept = plannedOn(d, weekday, meal).map((x) => (x.id === item.id ? item : x));
+  if (toMeal === meal) return setMeal(d, weekday, meal, kept);
+  const moved = setMeal(d, weekday, meal, kept.filter((x) => x.id !== item.id));
+  return setMeal(moved, weekday, toMeal, [...plannedOn(moved, weekday, toMeal), item]);
+}
+
 /** Removes a food from the weekly plan. Anything already eaten stays in the diary. */
 export function removePlanItem(d: AppData, weekday: number, meal: Meal, id: string): AppData {
   return setMeal(d, weekday, meal, plannedOn(d, weekday, meal).filter((x) => x.id !== id));

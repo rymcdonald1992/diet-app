@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { addPlanItem, copyDay, plannedOn, quickLogged, quickLogPlanItem, removePlanItem } from '../actions';
+import { addPlanItem, copyDay, plannedOn, quickLogged, quickLogPlanItem, removePlanItem, updatePlanItem } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
+import { PlanItemEditor } from '../components/PlanItemEditor';
 import { RecipeView } from '../components/RecipeView';
 import { recipeFor } from '../recipes';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
 import { macroTargets, sumMacros, today, WEEK_ORDER, WEEKDAY_LONG, weekdayOf, WEEKDAYS } from '../calc';
 import { amountSuffix } from '../portions';
 import { useStore } from '../store';
-import { Meal, MEAL_LABEL, MEALS } from '../types';
+import { Meal, MEAL_LABEL, MEALS, PlanItem } from '../types';
 
 const WEEKDAYS_ONLY = [1, 2, 3, 4, 5];
 
@@ -19,6 +20,7 @@ export function PlanScreen() {
   const [day, setDay] = useState(todayWd);
   const [adding, setAdding] = useState<Meal | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ meal: Meal; item: PlanItem } | null>(null);
   const [copying, setCopying] = useState(false);
   const [copyTo, setCopyTo] = useState<number[]>([]);
   const [copied, setCopied] = useState('');
@@ -139,7 +141,7 @@ export function PlanScreen() {
             </Row>
             {items.map((p) => (
               <Row key={p.id} style={{ paddingVertical: 8 }}>
-                <Pressable style={{ flex: 1 }} disabled={!recipeFor(data, p.savedFoodId)} onPress={() => setViewing(p.savedFoodId ?? null)}>
+                <Pressable style={{ flex: 1 }} onPress={() => setEditing({ meal, item: p })}>
                   <Text style={{ fontSize: 15, color: C.text }}>
                     {recipeFor(data, p.savedFoodId) ? '🍳 ' : ''}
                     {p.name}
@@ -147,7 +149,7 @@ export function PlanScreen() {
                   </Text>
                   <Sub>
                     {Math.round(p.calories * p.servings)} cal · P {Math.round(p.protein * p.servings)}g
-                    {recipeFor(data, p.savedFoodId) ? ' · tap for recipe' : ''}
+                    {' · tap to edit'}
                   </Sub>
                 </Pressable>
                 {(() => {
@@ -232,6 +234,33 @@ export function PlanScreen() {
       </Sub>
 
       <RecipeView food={recipeFor(data, viewing ?? undefined)} onClose={() => setViewing(null)} />
+      {editing ? (
+        <PlanItemEditor
+          key={editing.item.id}
+          item={editing.item}
+          meal={editing.meal}
+          dayLabel={WEEKDAY_LONG[day]}
+          onClose={() => setEditing(null)}
+          onSave={(item, toMeal) => {
+            update((d) => updatePlanItem(d, day, editing.meal, item, toMeal));
+            setEditing(null);
+          }}
+          onDelete={() => {
+            update((d) => removePlanItem(d, day, editing.meal, editing.item.id));
+            setEditing(null);
+          }}
+          onViewRecipe={
+            recipeFor(data, editing.item.savedFoodId)
+              ? () => {
+                  const id = editing.item.savedFoodId ?? null;
+                  setEditing(null);
+                  // Let the edit sheet finish closing before the recipe sheet opens (iOS shows one at a time).
+                  setTimeout(() => setViewing(id), 450);
+                }
+              : undefined
+          }
+        />
+      ) : null}
       <AddFoodModal
         visible={adding !== null}
         date={today()}
