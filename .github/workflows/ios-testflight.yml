@@ -25,6 +25,10 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Compiler cache: native code that hasn't changed since the last build isn't recompiled.
+      USE_CCACHE: 1
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
 
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +59,33 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install ccache
+        run: |
+          brew install ccache
+          echo "CCACHE_DIR=$HOME/.ccache" >> "$GITHUB_ENV"
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ hashFiles('package-lock.json') }}-
+            ccache-
+
+      - name: Restore CocoaPods download cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ hashFiles('package-lock.json') }}
+          restore-keys: pods-
+
+      - name: Runtime fingerprint
+        run: |
+          RUNTIME=$(npx expo-updates runtimeversion:resolve --platform ios | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).runtimeVersion))")
+          echo "Runtime fingerprint: $RUNTIME"
+          echo "Runtime fingerprint (instant updates must match): \`$RUNTIME\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Typecheck and lint
         run: |
@@ -104,6 +135,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO PROVISIONING_PROFILE_SPECIFIER="" \
             2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*deprecated|\*\* ARCHIVE" || true
           test -d "$RUNNER_TEMP/app.xcarchive" || { echo "::error::Archive failed — see archive.log artifact"; tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
+          ccache -s || true
 
       - name: Check entitlements
         run: |

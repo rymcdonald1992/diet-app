@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { useOtaUpdates } from './src/updates';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
@@ -45,6 +46,7 @@ function Root() {
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('today');
   useReminderSync();
   useHealthSync();
+  useOtaUpdates();
   useNotificationTaps((key) => setTab(key));
 
   if (!data.onboarded) {

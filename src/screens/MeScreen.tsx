@@ -8,6 +8,7 @@ import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../
 import { WorkoutsCard } from '../components/WorkoutsCard';
 import { HealthCard } from '../components/HealthCard';
 import { DB_CREDIT } from '../foodDb';
+import { versionLabel } from '../updates';
 import { clearApiKey, getApiKey, setApiKey } from '../ai';
 import { useStore } from '../store';
 import { DEFAULT_DATA, SavedFood } from '../types';
@@ -316,6 +317,7 @@ export function MeScreen() {
           Everything is stored only on this phone. Export a backup now and then (save it to Notes or Files).
         </Sub>
         <Sub style={{ marginBottom: 10 }}>{DB_CREDIT} Barcode data: Open Food Facts (openfoodfacts.org), ODbL.</Sub>
+        <Sub style={{ marginBottom: 10 }}>{versionLabel()}</Sub>
         <Button kind="ghost" title="Export backup" onPress={() => Share.share({ message: JSON.stringify(data) })} />
         <Button
           kind="danger"

@@ -74,3 +74,6 @@ npx tsc --noEmit   # typecheck
 npx eslint .       # lint
 ```
 Code layout: `App.tsx` (tabs, first-run setup, reminder sync) · `src/screens/*` · `src/components/*` · `src/calc.ts` (targets, units, dates) · `src/streaks.ts` · `src/shopping.ts` · `src/reminders.ts` · `src/store.tsx` (on-device storage).
+
+## Instant updates
+Pushing to the app branch publishes the JavaScript to EAS Update (`.github/workflows/ota-update.yml`, needs the `EXPO_TOKEN` secret). The app checks on launch and on return to the foreground, then offers to restart. The runtime version uses the `fingerprint` policy, so updates that need new native code wait for a TestFlight build. Setup: docs/TESTFLIGHT.md, step 7.
