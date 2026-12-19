@@ -20,7 +20,8 @@ export function TodayScreen() {
   const target = macroTargets(data);
   const left = target.calories - eaten.calories;
   // Deficit = what you burn in a day minus what you've eaten. Green while you're within target, red once over.
-  const burn = Math.round(dailyBurn(data).kcal);
+  const burnInfo = dailyBurn(data);
+  const burn = Math.round(burnInfo.kcal);
   const deficit = Math.round(burn - eaten.calories);
   const good = left >= 0;
   const water = data.water[date] ?? 0;
@@ -76,34 +77,32 @@ export function TodayScreen() {
         <View
           style={{
             marginTop: 14,
-            borderRadius: 12,
-            paddingVertical: 12,
-            paddingHorizontal: 14,
+            borderRadius: 14,
+            padding: 14,
             backgroundColor: good ? C.primarySoft : C.dangerSoft,
             borderWidth: 2,
             borderColor: good ? C.primary : C.danger,
           }}
         >
           <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: good ? C.primary : C.danger }}>
-              {good ? '✅ In a deficit' : deficit > 0 ? '⚠️ Over target' : '🚨 Calorie surplus'}
-            </Text>
-            <Text style={{ fontSize: 24, fontWeight: '800', color: good ? C.primary : C.danger }}>
-              {deficit >= 0 ? '−' : '+'}
-              {Math.abs(deficit)} cal
-            </Text>
+            <Stat label="🔥 Burned" value={burn} color={C.text} />
+            <Text style={{ fontSize: 22, color: C.sub, fontWeight: '700' }}>−</Text>
+            <Stat label="🍽️ Eaten" value={Math.round(eaten.calories)} color={C.text} />
+            <Text style={{ fontSize: 22, color: C.sub, fontWeight: '700' }}>=</Text>
+            <Stat label={deficit >= 0 ? 'Deficit' : 'Surplus'} value={Math.abs(deficit)} color={good ? C.primary : C.danger} />
           </Row>
-          <Sub style={{ marginTop: 4, color: good ? C.primary : C.danger }}>
+          <Text style={{ marginTop: 10, fontSize: 15, fontWeight: '700', color: good ? C.primary : C.danger }}>
             {good
-              ? `Burning ~${burn}, eaten ${Math.round(eaten.calories)}. ${Math.round(left)} cal left before you go over target.`
+              ? `✅ In a deficit · ${Math.round(left)} cal left before you go over target`
               : deficit > 0
-                ? `${Math.round(-left)} cal over target. Still under your ~${burn} burn, but the deficit is smaller than planned.`
-                : `Eaten ${Math.round(eaten.calories)}, more than the ~${burn} you burn. This day adds weight.`}
+                ? `⚠️ ${Math.round(-left)} cal over target · deficit smaller than planned`
+                : '🚨 Ate more than you burn · this day adds weight'}
+          </Text>
+          <Sub style={{ marginTop: 4 }}>
+            {burnInfo.fromHealth ? 'Burn = resting + your 7-day average active calories (Apple Health)' : 'Burn estimated from your activity level'}
+            {data.health.connected && data.health.todayActive !== null && date === today() ? ` · ❤️ ${data.health.todayActive} active so far today` : ''}
           </Sub>
         </View>
-        {data.health.connected && data.health.todayActive !== null && date === today() && (
-          <Sub style={{ marginTop: 10 }}>❤️ Active today: {data.health.todayActive} cal (Apple Health)</Sub>
-        )}
         {streak.current > 0 && (
           <View style={{ marginTop: 12, backgroundColor: '#FFF7ED', borderRadius: 10, padding: 10 }}>
             <Text style={{ color: '#C2410C', fontWeight: '600' }}>
@@ -226,6 +225,15 @@ function MacroRow({ label, value, max, color }: { label: string; value: number; 
         </Sub>
       </Row>
       <Bar value={value} max={max} color={color} />
+    </View>
+  );
+}
+
+function Stat({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Text style={{ fontSize: 26, fontWeight: '800', color }}>{value.toLocaleString()}</Text>
+      <Text style={{ fontSize: 12, fontWeight: '600', color: C.sub, marginTop: 2 }}>{label}</Text>
     </View>
   );
 }
