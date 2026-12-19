@@ -1,21 +1,48 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { uid } from '../calc';
+import { FoodEntry, Meal, MEAL_LABEL, MEALS } from '../types';
 import { eatenOut, estimateMeal, MEAL_WHERE, MealChat, MealItem, MealWhere, pickRecipePhoto, refineMeal } from '../ai';
 import { Button, C, Card, Field, H, Row, s, Segmented, Stepper, Sub } from './ui';
 
-export type LoggedMealItem = MealItem & { amount: number };
-
 type Props = {
   visible: boolean;
-  /** e.g. "Dinner", for the log button. */
-  mealLabel: string;
+  date: string;
+  /** Meal to log to; the user can change it. */
+  meal: Meal;
   onClose: () => void;
-  onLog: (items: LoggedMealItem[]) => void;
+  onLog: (entries: FoodEntry[]) => void;
 };
 
+/** Breakfast before 10:30, lunch before 3, dinner 5–9, otherwise snacks. */
+export function mealForNow(d = new Date()): Meal {
+  const h = d.getHours() + d.getMinutes() / 60;
+  if (h < 10.5) return 'breakfast';
+  if (h < 15) return 'lunch';
+  if (h >= 17 && h < 21) return 'dinner';
+  return 'snack';
+}
+
+/** One diary entry per item, marked one-off so they never show up as saved or recent foods. */
+function toEntries(items: (MealItem & { amount: number })[], date: string, meal: Meal): FoodEntry[] {
+  return items.map((i) => ({
+    id: uid(),
+    date,
+    meal,
+    name: `${i.name} (${i.portion})`,
+    servings: i.amount,
+    calories: i.calories,
+    protein: i.protein,
+    carbs: i.carbs,
+    fat: i.fat,
+    oneOff: true,
+  }));
+}
+
 /** 📸 Snap a meal: photo → AI itemized estimate → answer its questions → log. */
-export function MealPhotoModal({ visible, mealLabel, onClose, onLog }: Props) {
+export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLog }: Props) {
+  const [meal, setMeal] = useState<Meal>(initialMeal);
   const [where, setWhere] = useState<MealWhere>('restaurant');
   const [place, setPlace] = useState('');
   const [notes, setNotes] = useState('');
@@ -208,11 +235,16 @@ export function MealPhotoModal({ visible, mealLabel, onClose, onLog }: Props) {
                   {!answered ? <Sub style={{ marginTop: 6 }}>Answer a question or type a correction to update it.</Sub> : null}
                 </Card>
 
+                <Card>
+                  <H>Log to</H>
+                  <Segmented options={MEALS.map((m) => ({ value: m, label: MEAL_LABEL[m] }))} value={meal} onChange={setMeal} />
+                  <Sub style={{ marginTop: 8 }}>Logged as a one-off: it won’t be saved to your foods.</Sub>
+                </Card>
                 <Button
-                  title={`Log to ${mealLabel} · ${Math.round(total.cal)} cal`}
+                  title={`Log to ${MEAL_LABEL[meal]} · ${Math.round(total.cal)} cal`}
                   disabled={!items.some((_, k) => (amounts[k] ?? 1) > 0)}
                   onPress={() => {
-                    onLog(items.map((i, k) => ({ ...i, amount: amounts[k] ?? 1 })).filter((i) => i.amount > 0));
+                    onLog(toEntries(items.map((i, k) => ({ ...i, amount: amounts[k] ?? 1 })).filter((i) => i.amount > 0), date, meal));
                     reset();
                   }}
                 />

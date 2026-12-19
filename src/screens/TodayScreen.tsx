@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { DidItCard } from '../components/DidItCard';
+import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
 import { RecipeView } from '../components/RecipeView';
 import { recipeFor } from '../recipes';
 import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
@@ -16,6 +17,7 @@ export function TodayScreen() {
   const { data, update } = useStore();
   const [date, setDate] = useState(today());
   const [adding, setAdding] = useState<Meal | null>(null);
+  const [snapping, setSnapping] = useState<Meal | null>(null);
   // Recipe being viewed, and the planned item it came from (to tick it off from the recipe).
   const [viewing, setViewing] = useState<{ foodId: string; meal?: Meal; planId?: string } | null>(null);
 
@@ -84,6 +86,21 @@ export function TodayScreen() {
           </View>
         )}
       </Card>
+
+      <Pressable
+        onPress={() => setSnapping(mealForNow())}
+        style={({ pressed }) => ({
+          backgroundColor: C.primary,
+          borderRadius: 14,
+          paddingVertical: 14,
+          alignItems: 'center',
+          marginBottom: 12,
+          opacity: pressed ? 0.8 : 1,
+        })}
+      >
+        <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>📸 Snap a meal</Text>
+        <Text style={{ color: '#E7F8EE', fontSize: 13, marginTop: 2 }}>AI estimates the calories from a photo</Text>
+      </Pressable>
 
       {MEALS.map((meal) => {
         const planned = plannedFor(data, date, meal);
@@ -160,7 +177,10 @@ export function TodayScreen() {
               </Pressable>
             ))}
             {!planned.length && !logged.length && <Sub style={{ marginBottom: 4 }}>Nothing yet</Sub>}
-            <Button small kind="ghost" title="+ Add food" onPress={() => setAdding(meal)} style={{ marginTop: 8, alignSelf: 'flex-start' }} />
+            <Row style={{ gap: 8, marginTop: 8 }}>
+              <Button small kind="ghost" title="+ Add food" onPress={() => setAdding(meal)} />
+              <Button small kind="ghost" title="📸" onPress={() => setSnapping(meal)} />
+            </Row>
           </Card>
         );
       })}
@@ -200,6 +220,19 @@ export function TodayScreen() {
         </Card>
       )}
 
+      {snapping !== null && (
+        // Mounted only while open, so each snap starts fresh with the meal it was opened for.
+        <MealPhotoModal
+          visible
+          date={date}
+          meal={snapping}
+          onClose={() => setSnapping(null)}
+          onLog={(es) => {
+            update((d) => ({ ...d, entries: [...d.entries, ...es] }));
+            setSnapping(null);
+          }}
+        />
+      )}
       <AddFoodModal visible={adding !== null} date={date} meal={adding ?? 'breakfast'} onClose={() => setAdding(null)} />
       {(() => {
         const food = viewing ? recipeFor(data, viewing.foodId) : null;

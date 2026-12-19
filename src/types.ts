@@ -57,6 +57,8 @@ export type FoodEntry = Macros & {
   name: string;
   servings: number; // macros above are per serving
   savedFoodId?: string;
+  /** A one-off (e.g. an AI meal-photo estimate): never offered again as a recent food. */
+  oneOff?: boolean;
 };
 
 export type WeighIn = { date: string; kg: number };
