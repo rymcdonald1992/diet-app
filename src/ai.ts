@@ -1,5 +1,5 @@
 // AI via the Claude API: a recipe photo → ingredients, servings and steps; a nutrition label → macros;
-// a meal photo → itemized calorie estimate, refined by follow-up questions.
+// a meal photo, screenshot or description → itemized calorie estimate, refined by follow-up questions.
 // The user's own API key is kept in the phone's secure storage (Keychain) and sent only to Anthropic.
 import type AnthropicT from '@anthropic-ai/sdk';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -332,29 +332,37 @@ const WHERE_TEXT: Record<MealWhere, string> = {
   takeout: 'takeout or delivery',
 };
 
-function mealPrompt(where: MealWhere, place: string, notes: string): string {
+function mealPrompt(where: MealWhere, place: string, notes: string, hasImage: boolean): string {
   const out = eatenOut(where);
-  return `Estimate the calories and macros of the food in this photo, which I'm eating or about to eat. I'm tracking calories to lose weight, so an estimate that's too low hurts me more than one that's too high.
+  const said = notes.trim();
+  const intro = hasImage
+    ? `Estimate the calories and macros of the food I'm eating or about to eat, from this image${said ? ' and what I say about it' : ''}.
 
-Where it's from: ${WHERE_TEXT[where]}${place.trim() ? ` (${place.trim()})` : ''}.${notes.trim() ? `\nWhat the photo doesn't show: ${notes.trim()}` : ''}
+The image may be a photo of the food itself, or something about the food: a screenshot (for example of a chat, a recipe, an app or a website), a nutrition table or label, a menu, a package, or handwritten notes. Use whatever it shows. If it gives nutrition numbers (a label, a table, a calculation), use those numbers rather than your own guess, scaled to the amount I ate. When a table lists several amounts (for example 100 g, 200 g and 1 lb), use the row that matches what I said or what the image marks as mine (e.g. "200 g (your 4 tacos)"); if nothing says which, use the most likely row and ask how much I had.`
+    : `Estimate the calories and macros of the food I describe below, which I'm eating or about to eat. There is no photo: work from my description. Where I give amounts or nutrition numbers, use them as given.`;
+  return `${intro}
 
-Break the meal into its separate items (e.g. burger, fries, ketchup, drink). For each item:
-- name: short, e.g. "Cheeseburger", "Fries", "Caesar salad".
-- portion: what you see, e.g. "about 1.5 cups", "6 oz patty", "medium order".
+I'm tracking calories to lose weight, so an estimate that's too low hurts me more than one that's too high.
+
+Where it's from: ${WHERE_TEXT[where]}${place.trim() ? ` (${place.trim()})` : ''}.${said ? `\n${hasImage ? 'What I say about it' : 'What I ate'}: ${said}` : ''}
+
+Break the meal into its separate items (e.g. burger, fries, ketchup, drink). If I say I only want part of what the image shows (e.g. "just the turkey"), include only that. For each item:
+- name: short, e.g. "Cheeseburger", "Fries", "96/4 ground turkey".
+- portion: the amount, e.g. "about 1.5 cups", "6 oz patty", "200 g raw".
 - calories, and protein, carbs and fat in grams, for that whole portion.
 
-Count what's easy to miss: cooking oil and butter, dressings, sauces and dips, cheese, bread on the side, and sugary drinks.
+Count what's easy to miss: cooking oil and butter, dressings, sauces and dips, cheese, bread on the side, and sugary drinks. Don't add items I didn't mention or that the image doesn't show, though.
 ${
   out
-    ? `This food is from ${WHERE_TEXT[where]}. Restaurant and takeout food usually has bigger portions and more oil, butter, sugar and salt than the same dish made at home. Estimate on the HIGH side: use the upper end of what's plausible for each item, roughly 20–30% above a typical home-cooked version. If you know the chain's or restaurant's published nutrition for a menu item, start from that and add for anything extra you can see.`
+    ? `This food is from ${WHERE_TEXT[where]}. Restaurant and takeout food usually has bigger portions and more oil, butter, sugar and salt than the same dish made at home. Estimate on the HIGH side: use the upper end of what's plausible for each item, roughly 20–30% above a typical home-cooked version. If you know the chain's or restaurant's published nutrition for a menu item, start from that and add for anything extra you can see. Don't inflate numbers that come from a label or nutrition table.`
     : 'This is home-cooked. Give a realistic estimate, and round up when you are unsure.'
 }
 
-questions: up to 3 short questions whose answers would change your estimate the most, each with 2–4 short answer options. Examples: "Fried or grilled?", "Regular or diet soda?", "How much will you eat?" (with options like "All of it", "About half"). Don't ask about things the photo already shows clearly. If the photo is clear enough, ask none.
+questions: up to 3 short questions whose answers would change your estimate the most, each with 2–4 short answer options. Examples: "Fried or grilled?", "Regular or diet soda?", "How much will you eat?" (with options like "All of it", "About half"). Don't ask about anything ${hasImage ? 'the image shows clearly or ' : ''}I already told you. If it's clear enough, ask none.
 meal_name: a short name for the whole meal.
 note: one short sentence on the biggest uncertainty in your estimate.
 
-If the photo shows no food, set is_food to false and leave the rest empty.`;
+${hasImage ? "Set is_food to false only if neither the image nor what I say is about food or drink; then leave the rest empty." : 'Set is_food to false only if my description is not about food or drink; then leave the rest empty.'}`;
 }
 
 function cleanEstimate(raw: MealEstimate): MealEstimate {
@@ -367,10 +375,17 @@ function cleanEstimate(raw: MealEstimate): MealEstimate {
   };
 }
 
-export async function estimateMeal(base64Jpeg: string, where: MealWhere, place: string, notes: string): Promise<MealChat> {
-  const messages: Msg[] = [photoTurn(base64Jpeg, mealPrompt(where, place, notes))];
+/** Estimate from a photo or screenshot (with optional notes), or from a description alone (photo null). */
+export async function estimateMeal(base64Jpeg: string | null, where: MealWhere, place: string, notes: string): Promise<MealChat> {
+  const prompt = mealPrompt(where, place, notes, !!base64Jpeg);
+  const messages: Msg[] = [base64Jpeg ? photoTurn(base64Jpeg, prompt) : { role: 'user', content: prompt }];
   const raw = await askClaudeMessages<MealEstimate & { is_food: boolean }>(messages, MEAL_SCHEMA, 'high');
-  if (!raw.is_food) throw new ScanError("Couldn't see any food in that photo. Try again with the whole plate in view.");
+  if (!raw.is_food)
+    throw new ScanError(
+      base64Jpeg
+        ? "Couldn't find any food in that image. Try a photo of the plate, a label or a screenshot, or describe what you ate."
+        : "That doesn't sound like food. Describe what you ate, e.g. \"200 g raw ground turkey, 4 corn tortillas\"."
+    );
   return { messages: [...messages, { role: 'assistant', content: JSON.stringify(raw) }], estimate: cleanEstimate(raw) };
 }
 

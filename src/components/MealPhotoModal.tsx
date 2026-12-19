@@ -73,6 +73,15 @@ export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLo
       const p = await pickRecipePhoto(source);
       if (!p) return;
       setPhoto(p);
+      await run(p);
+    } catch (e) {
+      Alert.alert('Estimate failed', e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  /** Estimate from the photo (or screenshot) plus the description, or from the description alone. */
+  const run = async (p: string | null) => {
+    try {
       setBusy('Estimating your meal… (20–60 seconds)');
       const c = await estimateMeal(p, where, place, notes);
       setChat(c);
@@ -143,16 +152,29 @@ export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLo
                     <Field label="Restaurant (optional)" value={place} onChangeText={setPlace} placeholder="e.g. Chipotle, Boston Pizza" style={{ marginTop: 12 }} />
                   ) : null}
                   <Field
-                    label="Anything the photo won’t show? (optional)"
+                    label="Describe it, or what the photo won’t show"
                     value={notes}
                     onChangeText={setNotes}
-                    placeholder="e.g. cooked in butter, extra cheese, large drink"
+                    placeholder="e.g. 200 g raw 96/4 ground turkey, 4 corn tortillas · or: cooked in butter, just the turkey"
+                    multiline
                     style={where === 'home' ? { marginTop: 12 } : undefined}
                   />
                 </Card>
                 <Button title="📷 Take photo" onPress={() => take('camera')} />
-                <Button kind="ghost" title="Choose a photo" onPress={() => take('library')} style={{ marginTop: 8 }} />
-                <Sub style={{ marginTop: 10, textAlign: 'center' }}>Get the whole plate in the shot. About 5–10¢ of Claude credit per estimate.</Sub>
+                <Button kind="ghost" title="Choose a photo or screenshot" onPress={() => take('library')} style={{ marginTop: 8 }} />
+                <Button
+                  kind="ghost"
+                  title="✍️ Estimate from description"
+                  disabled={!notes.trim()}
+                  onPress={() => {
+                    setPhoto(null);
+                    run(null);
+                  }}
+                  style={{ marginTop: 8 }}
+                />
+                <Sub style={{ marginTop: 10, textAlign: 'center' }}>
+                  A photo of the plate, a menu, a nutrition label or a screenshot (e.g. a nutrition table from a chat) all work, or just describe it. About 5–10¢ of Claude credit per estimate.
+                </Sub>
               </>
             ) : (
               <>
