@@ -99,3 +99,15 @@ jobs:
             echo ""
             echo "Runtime fingerprint: \`$RUNTIME\` (only TestFlight builds with the same fingerprint get it)."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check what the phone will be served
+        if: steps.setup.outputs.skip != '1'
+        run: |
+          PROJECT=$(node -p "require('./app.json').expo.extra.eas.projectId")
+          RUNTIME=$(npx expo-updates runtimeversion:resolve --platform ios | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).runtimeVersion))")
+          curl -sS -D headers.txt -o body.txt "https://u.expo.dev/$PROJECT" \
+            -H "expo-platform: ios" -H "expo-runtime-version: $RUNTIME" \
+            -H "expo-channel-name: production" -H "expo-protocol-version: 1" \
+            -H "accept: multipart/mixed,application/expo+json,application/json" || true
+          echo "== asked for runtime $RUNTIME"; echo "== headers"; cat headers.txt
+          echo "== body (start)"; head -c 1500 body.txt | tr -c '[:print:]\n' '.'; echo
