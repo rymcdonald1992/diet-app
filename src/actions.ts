@@ -13,6 +13,24 @@ export function plannedFor(d: AppData, date: string, meal: Meal): PlanItem[] {
   return plannedOn(d, weekdayOf(date), meal);
 }
 
+// ---------- skipping a meal ----------
+
+export function isSkipped(d: AppData, date: string, meal: Meal): boolean {
+  return !!d.mealsSkipped?.[date]?.includes(meal);
+}
+
+/** Skip (or un-skip) a meal for one date: no reminders, done on the checklist, not graded on the report card. */
+export function setMealSkipped(d: AppData, date: string, meal: Meal, on: boolean): AppData {
+  const cur = d.mealsSkipped?.[date] ?? [];
+  if (cur.includes(meal) === on) return d;
+  const mealsSkipped = { ...(d.mealsSkipped ?? {}), [date]: on ? [...cur, meal] : cur.filter((m) => m !== meal) };
+  if (!mealsSkipped[date].length) delete mealsSkipped[date];
+  // Keep the last ~90 days only.
+  const keys = Object.keys(mealsSkipped).sort();
+  for (const old of keys.slice(0, Math.max(0, keys.length - 90))) delete mealsSkipped[old];
+  return { ...d, mealsSkipped };
+}
+
 export function isEaten(d: AppData, date: string, itemId: string): boolean {
   return !!d.planEaten[date]?.[itemId];
 }

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
+import { isEaten, isSkipped, plannedFor, removeEntry, setMealSkipped, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { DidItCard } from '../components/DidItCard';
 import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
@@ -145,12 +145,15 @@ export function TodayScreen() {
         const mealCals = sumMacros(entries.filter((e) => e.meal === meal)).calories;
         // Planned foods + anything else you logged for this meal: what the meal adds up to once it's all eaten.
         const mealPlanned = sumMacros(planned).calories + sumMacros(logged).calories;
+        const skipped = isSkipped(data, date, meal);
         return (
           <Card key={meal}>
             <Row style={{ justifyContent: 'space-between' }}>
               <H>{MEAL_LABEL[meal]}</H>
               <Sub>
-                {planned.length ? (
+                {skipped ? (
+                  '⏭️ Skipped'
+                ) : planned.length ? (
                   <>
                     <Text style={{ fontWeight: '700', color: mealCals > 0 ? C.text : C.sub }}>{Math.round(mealCals)}</Text> / {Math.round(mealPlanned)} cal
                   </>
@@ -159,7 +162,10 @@ export function TodayScreen() {
                 )}
               </Sub>
             </Row>
-            {planned.map((p) => {
+            {skipped ? (
+              <Sub style={{ marginTop: 4, marginBottom: 4 }}>No reminders for this meal today, and it won’t count against your report card.</Sub>
+            ) : null}
+            {!skipped && planned.map((p) => {
               const recipe = recipeFor(data, p.savedFoodId);
               return (
               <Pressable
@@ -221,10 +227,18 @@ export function TodayScreen() {
                 <Text style={{ color: C.text }}>{Math.round(e.calories * e.servings)}</Text>
               </Pressable>
             ))}
-            {!planned.length && !logged.length && <Sub style={{ marginBottom: 4 }}>Nothing yet</Sub>}
+            {!skipped && !planned.length && !logged.length && <Sub style={{ marginBottom: 4 }}>Nothing yet</Sub>}
             <Row style={{ gap: 8, marginTop: 8 }}>
-              <Button small kind="ghost" title="+ Add food" onPress={() => setAdding(meal)} />
-              <Button small kind="ghost" title="📸" onPress={() => setSnapping(meal)} />
+              {skipped ? (
+                <Button small kind="ghost" title="↩︎ Undo skip" onPress={() => update((d) => setMealSkipped(d, date, meal, false))} />
+              ) : (
+                <>
+                  <Button small kind="ghost" title="+ Add food" onPress={() => setAdding(meal)} />
+                  <Button small kind="ghost" title="📸" onPress={() => setSnapping(meal)} />
+                  <View style={{ flex: 1 }} />
+                  <Button small kind="ghost" title="⏭️ Skip" onPress={() => update((d) => setMealSkipped(d, date, meal, true))} />
+                </>
+              )}
             </Row>
           </Card>
         );

@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { isEaten, plannedFor, plannedOn } from './actions';
+import { isEaten, isSkipped, plannedFor, plannedOn } from './actions';
 import { addDays, fmtHM, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
 import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
 import { waterDrunk, waterServingMl } from './water';
@@ -48,12 +48,15 @@ type Req = Notifications.NotificationRequestInput;
 
 /** Notification buttons. "Did it" opens the app for a moment to tick the task off (reliable even if the app was closed). */
 export const CATEGORY = { didIt: 'did-it', ate: 'ate-it', weigh: 'weigh-in', water: 'water', bed: 'bed' } as const;
-export const ACTION = { done: 'done', logWeight: 'log-weight', drank: 'drank', inBed: 'in-bed' } as const;
+export const ACTION = { done: 'done', skip: 'skip', logWeight: 'log-weight', drank: 'drank', inBed: 'in-bed' } as const;
 
 async function registerCategories(): Promise<void> {
   const opts = { opensAppToForeground: true };
   await Notifications.setNotificationCategoryAsync(CATEGORY.didIt, [{ identifier: ACTION.done, buttonTitle: '✅ Did it', options: opts }]);
-  await Notifications.setNotificationCategoryAsync(CATEGORY.ate, [{ identifier: ACTION.done, buttonTitle: '✅ Ate it', options: opts }]);
+  await Notifications.setNotificationCategoryAsync(CATEGORY.ate, [
+    { identifier: ACTION.done, buttonTitle: '✅ Ate it', options: opts },
+    { identifier: ACTION.skip, buttonTitle: '⏭️ Skip', options: opts },
+  ]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.bed, [{ identifier: ACTION.inBed, buttonTitle: '🛏️ I’m in bed', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.water, [{ identifier: ACTION.drank, buttonTitle: '💧 Drank it', options: opts }]);
   await Notifications.setNotificationCategoryAsync(CATEGORY.weigh, [
@@ -243,6 +246,7 @@ export function buildRequests(data: AppData): Req[] {
     for (let i = 0; i < 7; i++) {
       const date = addDays(t, i);
       for (const meal of MEALS) {
+        if (isSkipped(data, date, meal)) continue;
         const items = plannedFor(data, date, meal).filter((x) => !isEaten(data, date, x.id));
         if (!items.length) continue;
         const when = at(date, r.times[meal]);

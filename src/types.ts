@@ -183,6 +183,8 @@ export type AppData = {
   tasksDone: Record<string, string[]>; // date -> "Did you do it?" task keys ticked (see tasks.ts)
   weekPlan: WeekPlan;
   planEaten: PlanEaten;
+  /** Meals you chose to skip: date -> meals. No reminders for them, and they don't count against the report card. */
+  mealsSkipped: Record<string, Meal[]>;
   shopChecked: Record<string, string[]>; // week start (Monday) -> item keys bought
   shopExtras: Record<string, ShopExtra[]>; // week start -> extra manual items
   reminders: Reminders;
@@ -220,6 +222,7 @@ export const DEFAULT_DATA: AppData = {
   tasksDone: {},
   weekPlan: {},
   planEaten: {},
+  mealsSkipped: {},
   shopChecked: {},
   shopExtras: {},
   reminders: {

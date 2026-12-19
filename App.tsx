@@ -18,6 +18,8 @@ import { ShopScreen } from './src/screens/ShopScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
 import { logWeight, setTaskDone } from './src/tasks';
+import { setMealSkipped } from './src/actions';
+import { Meal } from './src/types';
 import { addWater, waterServingMl } from './src/water';
 import { logBed } from './src/bed';
 
@@ -146,6 +148,10 @@ function useNotificationTaps(open: (key: TabKey) => void) {
         const task = data.task;
         update((d) => setTaskDone(d, date, task, true));
         goTo('today');
+      } else if (r.actionIdentifier === ACTION.skip && typeof data.task === 'string' && data.task.startsWith('meal:')) {
+        const meal = data.task.slice(5) as Meal;
+        update((d) => setMealSkipped(d, date, meal, true));
+        goTo('today');
       } else if (r.actionIdentifier === ACTION.inBed) {
         update((d) => logBed(d, new Date()));
         goTo('today');
@@ -188,7 +194,7 @@ function useReminderSync() {
     }, 1500);
   };
 
-  useEffect(sync, [data.weekPlan, data.planEaten, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.tasksDone, data.water, data.workouts, data.profile, data.bedLog, data.onboarded]);
+  useEffect(sync, [data.weekPlan, data.planEaten, data.mealsSkipped, data.reminders, data.customReminders, data.shopChecked, data.shopExtras, data.weighIns, data.tasksDone, data.water, data.workouts, data.profile, data.bedLog, data.onboarded]);
 
   // Re-plan the rolling 7-day window whenever the app comes back to the foreground.
   useEffect(() => {

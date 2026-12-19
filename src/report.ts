@@ -1,9 +1,9 @@
 // Daily report card: a grade for each part of the day, and an overall grade.
-import { isEaten, plannedFor } from './actions';
+import { isEaten, isSkipped, plannedFor } from './actions';
 import { addDays, fmtWater, hmToMin, macroTargets, sumMacros, today } from './calc';
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
 import { weighedOn } from './tasks';
-import { AppData, MEALS } from './types';
+import { AppData, MEAL_LABEL, MEALS } from './types';
 import { waterDrunk, waterGoalMl } from './water';
 
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'F';
@@ -70,7 +70,17 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const entries = data.entries.filter((e) => e.date === date);
   const eaten = sumMacros(entries);
-  const target = macroTargets(data);
+  // Skipped meals aren't held against you: their planned (uneaten) calories and protein come off the day's targets.
+  const skippedMeals = MEALS.filter((m) => isSkipped(data, date, m));
+  const skippedFood = sumMacros(skippedMeals.flatMap((m) => plannedFor(data, date, m).filter((x) => !isEaten(data, date, x.id))));
+  const full = macroTargets(data);
+  const target = {
+    ...full,
+    calories: Math.max(0, Math.round(full.calories - skippedFood.calories)),
+    protein: Math.max(0, Math.round(full.protein - skippedFood.protein)),
+  };
+  const skipNote = skippedMeals.length ? ` (${skippedMeals.map((m) => MEAL_LABEL[m].toLowerCase()).join(', ')} skipped)` : '';
+  const allSkipped = !entries.length && skippedMeals.length > 0 && target.calories === 0;
   const items: ReportItem[] = [];
 
   // Calories
@@ -79,8 +89,8 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     emoji: '🎯',
     label: 'Calories',
     // During the day only going over counts against you; coming in under is judged once the day's done.
-    score: !entries.length ? (live ? null : 0) : live && eaten.calories <= target.calories ? 100 : calorieScore(eaten.calories, target.calories),
-    detail: entries.length ? `${n(eaten.calories)} / ${n(target.calories)} cal` : live ? 'Nothing logged yet' : 'Nothing logged',
+    score: allSkipped ? null : !entries.length ? (live ? null : 0) : live && eaten.calories <= target.calories ? 100 : calorieScore(eaten.calories, target.calories),
+    detail: allSkipped ? `Meals skipped${skipNote}` : entries.length ? `${n(eaten.calories)} / ${n(target.calories)} cal${skipNote}` : live ? 'Nothing logged yet' : 'Nothing logged',
     weight: 25,
   });
 
@@ -89,8 +99,8 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     key: 'protein',
     emoji: '🥩',
     label: 'Protein',
-    score: entries.length ? paced(eaten.protein, target.protein) : live ? null : 0,
-    detail: `${n(eaten.protein)} / ${n(target.protein)} g`,
+    score: allSkipped || target.protein === 0 ? null : entries.length ? paced(eaten.protein, target.protein) : live ? null : 0,
+    detail: `${n(eaten.protein)} / ${n(target.protein)} g${skipNote}`,
     weight: 10,
   });
 
@@ -123,14 +133,15 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
   });
 
   // Meal plan
-  const planned = MEALS.flatMap((m) => plannedFor(data, date, m));
+  // Skipped meals don't count: only meals you meant to eat are graded.
+  const planned = MEALS.filter((m) => !isSkipped(data, date, m)).flatMap((m) => plannedFor(data, date, m));
   const ate = planned.filter((x) => isEaten(data, date, x.id)).length;
   items.push({
     key: 'plan',
     emoji: '📅',
     label: 'Meal plan',
     score: planned.length ? paced(ate, planned.length) : null,
-    detail: planned.length ? `${ate} / ${planned.length} planned foods` : 'Nothing planned',
+    detail: planned.length ? `${ate} / ${planned.length} planned foods${skipNote}` : skippedMeals.length ? `Meals skipped${skipNote}` : 'Nothing planned',
     weight: 10,
   });
 

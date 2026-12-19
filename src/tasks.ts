@@ -1,7 +1,7 @@
 // "Did you do it?" — every task due on a day, from your reminders and plan, with whether it's done.
 // The Today checklist, the "✅ Did it" notification buttons and the reminder scheduler all use this,
 // so ticking something anywhere stops its remaining alerts for that day.
-import { isEaten, plannedFor, togglePlanEaten } from './actions';
+import { isEaten, isSkipped, plannedFor, setMealSkipped, togglePlanEaten } from './actions';
 import { fmtHM, fmtWater, weekdayOf } from './calc';
 import { logBed, nightOf, unlogBed } from './bed';
 import { AppData, Meal, MEAL_LABEL, MEALS } from './types';
@@ -52,14 +52,15 @@ export function tasksFor(data: AppData, date: string): Task[] {
   for (const meal of MEALS) {
     const items = plannedFor(data, date, meal);
     if (!items.length) continue;
+    const skipped = isSkipped(data, date, meal);
     out.push({
       key: `meal:${meal}`,
       kind: 'meal',
       emoji: MEAL_EMOJI[meal],
-      title: `Ate ${MEAL_LABEL[meal].toLowerCase()}`,
-      detail: list(items.map((x) => x.name)),
+      title: skipped ? `Skipped ${MEAL_LABEL[meal].toLowerCase()}` : `Ate ${MEAL_LABEL[meal].toLowerCase()}`,
+      detail: skipped ? 'Skipped · no reminders, not graded' : list(items.map((x) => x.name)),
       time: r.times[meal],
-      done: items.every((x) => isEaten(data, date, x.id)),
+      done: skipped || items.every((x) => isEaten(data, date, x.id)),
     });
   }
 
@@ -158,6 +159,12 @@ export function setTaskDone(d: AppData, date: string, key: string, on: boolean):
   if (key === 'water') return on ? addWater(d, date, waterServingMl(d)) : d; // done once the goal is reached
   if (key.startsWith('meal:')) {
     const meal = key.slice(5) as Meal;
+    // A skipped meal shows as done: unticking it just un-skips; ticking it means you ate it after all.
+    if (isSkipped(d, date, meal)) {
+      const unskipped = setMealSkipped(d, date, meal, false);
+      if (!on) return unskipped;
+      d = unskipped;
+    }
     let next = d;
     for (const x of plannedFor(d, date, meal)) if (isEaten(next, date, x.id) !== on) next = togglePlanEaten(next, date, meal, x.id);
     return next;
