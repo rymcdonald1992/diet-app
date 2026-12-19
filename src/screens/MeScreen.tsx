@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
 import { RecipeEditor } from '../components/RecipeEditor';
@@ -7,6 +7,7 @@ import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../
 import { WorkoutsCard } from '../components/WorkoutsCard';
 import { HealthCard } from '../components/HealthCard';
 import { DB_CREDIT } from '../foodDb';
+import { clearApiKey, getApiKey, setApiKey } from '../ai';
 import { useStore } from '../store';
 import { DEFAULT_DATA, SavedFood } from '../types';
 
@@ -18,6 +19,11 @@ export function MeScreen() {
   const [newHabit, setNewHabit] = useState('');
   const [editing, setEditing] = useState<SavedFood | null>(null);
   const [editingRecipe, setEditingRecipe] = useState<SavedFood | null>(null);
+  const [hasKey, setHasKey] = useState(false);
+  const [keyText, setKeyText] = useState('');
+  useEffect(() => {
+    getApiKey().then((k) => setHasKey(!!k)).catch(() => {});
+  }, []);
   const [override, setOverride] = useState(p.calorieOverride ? String(p.calorieOverride) : '');
   const [stepGoalText, setStepGoalText] = useState(String(p.stepGoal));
   const [proteinText, setProteinText] = useState(String(p.proteinMinG));
@@ -148,6 +154,60 @@ export function MeScreen() {
             }}
           />
         </Row>
+      </Card>
+
+      <Card>
+        <H>🤖 AI recipe scanning</H>
+        {hasKey ? (
+          <>
+            <Sub>API key saved ✓ (kept in your iPhone’s Keychain). Scan from 🍳 + New recipe below.</Sub>
+            <Button
+              small
+              kind="ghost"
+              title="Remove key"
+              style={{ marginTop: 10, alignSelf: 'flex-start' }}
+              onPress={() =>
+                Alert.alert('Remove API key?', 'Recipe scanning stops working until you add a key again.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Remove', style: 'destructive', onPress: () => clearApiKey().then(() => setHasKey(false)) },
+                ])
+              }
+            />
+          </>
+        ) : (
+          <>
+            <Sub style={{ marginBottom: 8 }}>
+              Paste an API key from console.anthropic.com → API Keys. Each recipe photo costs about 3–5¢ of your Console credit.
+            </Sub>
+            <View style={s.inputWrap}>
+              <TextInput
+                style={s.input}
+                value={keyText}
+                onChangeText={setKeyText}
+                placeholder="sk-ant-…"
+                placeholderTextColor="#9CA3AF"
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+            <Button
+              small
+              title="Save key"
+              style={{ marginTop: 10, alignSelf: 'flex-start' }}
+              onPress={async () => {
+                const k = keyText.trim();
+                if (!k.startsWith('sk-ant-')) {
+                  Alert.alert('That doesn’t look like a key', 'Claude API keys start with sk-ant-.');
+                  return;
+                }
+                await setApiKey(k);
+                setKeyText('');
+                setHasKey(true);
+              }}
+            />
+          </>
+        )}
       </Card>
 
       <Card>

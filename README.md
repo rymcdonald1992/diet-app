@@ -42,6 +42,14 @@ Data: USDA FoodData Central SR Legacy (public domain), packaged as the [TempoLif
 
 Reminders are local notifications. Your own repeating reminders keep going on their own. Meal and grocery reminders are scheduled 7 days ahead each time you change the plan or open the app, so open it at least once a week to keep those going. iPhone allows about 64 scheduled alerts per app, and the Reminders tab shows how many you're using.
 
+
+### AI recipe scanning
+- One-time setup: on the **Me** tab, under **🤖 AI recipe scanning**, paste an API key from console.anthropic.com → API Keys. The key is kept in the iPhone Keychain and sent only to Anthropic.
+- Go to **🍳 + New recipe** → **📷 Scan recipe photo**, then take a photo or pick a photo/screenshot of a recipe.
+- Claude (claude-opus-5-5) reads the name, servings, ingredients with amounts, and steps. Each ingredient is matched to the food database for its nutrition. Ingredients marked ⚠️ had no database match, or Claude's estimate disagreed with the database; check those.
+- If Opus declines a photo, the API retries it on a fallback model (server-side fallbacks).
+- About 3–5¢ per photo, billed to your Console credit.
+
 ## Running it on your iPhone
 
 ### Option A: Expo Go (free, fastest)

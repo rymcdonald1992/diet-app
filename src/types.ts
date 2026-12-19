@@ -23,7 +23,13 @@ export type SavedFood = Macros & {
 };
 
 /** One ingredient of a recipe, with the nutrition for the amount used in the whole recipe. */
-export type RecipeIngredient = Macros & { id: string; name: string; amount: string };
+export type RecipeIngredient = Macros & {
+  id: string;
+  name: string;
+  amount: string;
+  match?: string; // food-database entry the nutrition came from (AI-scanned recipes)
+  check?: boolean; // AI-scanned and worth double-checking (no database match, or numbers disagree)
+};
 
 export type Recipe = {
   servings: number; // how many servings the whole recipe makes

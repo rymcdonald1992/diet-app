@@ -44,6 +44,14 @@
           "NSHealthUpdateUsageDescription": "My Diet does not write to Apple Health. Apple requires this text because the Health library the app uses can save data.",
           "background": false
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Pick a photo or screenshot of a recipe so the app can read its ingredients.",
+          "cameraPermission": "Take a photo of a recipe so the app can read its ingredients, or scan barcodes on food packages.",
+          "microphonePermission": false
+        }
       ]
     ]
   }

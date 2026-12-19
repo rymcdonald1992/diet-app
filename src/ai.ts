@@ -1,0 +1,242 @@
+// AI recipe scanning: a photo of a recipe → ingredients, servings and steps, via the Claude API.
+// The user's own API key is kept in the phone's secure storage (Keychain) and sent only to Anthropic.
+import type AnthropicT from '@anthropic-ai/sdk';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
+import { uid } from './calc';
+import { DbFood, forGrams, searchFoods } from './foodDb';
+import { OZ_G, portionFor, tbspGrams, unitGrams } from './portions';
+import { RecipeIngredient } from './types';
+
+const KEY_NAME = 'anthropic-api-key';
+const MODEL = 'claude-opus-5-5';
+
+// ---------- API key ----------
+// SecureStore has no web implementation (web is only used for the preview), so fall back there.
+export async function getApiKey(): Promise<string | null> {
+  return Platform.OS === 'web' ? AsyncStorage.getItem(KEY_NAME) : SecureStore.getItemAsync(KEY_NAME);
+}
+export async function setApiKey(key: string): Promise<void> {
+  if (Platform.OS === 'web') await AsyncStorage.setItem(KEY_NAME, key);
+  else await SecureStore.setItemAsync(KEY_NAME, key);
+}
+export async function clearApiKey(): Promise<void> {
+  if (Platform.OS === 'web') await AsyncStorage.removeItem(KEY_NAME);
+  else await SecureStore.deleteItemAsync(KEY_NAME);
+}
+
+// ---------- Photo ----------
+/** Take or pick a photo and return it as a resized JPEG in base64 (null if cancelled). */
+export async function pickRecipePhoto(source: 'camera' | 'library'): Promise<string | null> {
+  if (source === 'camera') {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) throw new Error('Camera access is off. Turn it on in Settings → My Diet RM → Camera.');
+  }
+  const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
+  const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+  if (res.canceled || !res.assets?.length) return null;
+  const a = res.assets[0];
+  // Claude reads images best up to ~1568 px on the long side; smaller also means a faster upload.
+  const long = Math.max(a.width || 0, a.height || 0);
+  const ctx = ImageManipulator.manipulate(a.uri);
+  if (long > 1568) ctx.resize(a.width >= a.height ? { width: 1568 } : { height: 1568 });
+  const img = await ctx.renderAsync();
+  const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.75, base64: true });
+  if (!out.base64) throw new Error("Couldn't read that photo.");
+  return out.base64;
+}
+
+// ---------- Claude ----------
+const UNITS = ['g', 'kg', 'oz', 'lb', 'ml', 'l', 'tbsp', 'tsp', 'cup', 'piece', 'pinch', 'to_taste'] as const;
+type Unit = (typeof UNITS)[number];
+
+type ScannedIngredient = {
+  text: string;
+  name: string;
+  quantity: number;
+  unit: Unit;
+  search: string;
+  grams: number;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+};
+type Scanned = { is_recipe: boolean; name: string; servings: number; ingredients: ScannedIngredient[]; instructions: string[] };
+
+const num = { type: 'number' } as const;
+const SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['is_recipe', 'name', 'servings', 'ingredients', 'instructions'],
+  properties: {
+    is_recipe: { type: 'boolean' },
+    name: { type: 'string' },
+    servings: { type: 'integer' },
+    ingredients: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['text', 'name', 'quantity', 'unit', 'search', 'grams', 'calories', 'protein', 'carbs', 'fat'],
+        properties: {
+          text: { type: 'string' },
+          name: { type: 'string' },
+          quantity: num,
+          unit: { type: 'string', enum: [...UNITS] },
+          search: { type: 'string' },
+          grams: num,
+          calories: num,
+          protein: num,
+          carbs: num,
+          fat: num,
+        },
+      },
+    },
+    instructions: { type: 'array', items: { type: 'string' } },
+  },
+};
+
+const PROMPT = `This photo shows a recipe: a cookbook page, a screenshot, or a handwritten card. Read it and fill in the schema.
+
+For each ingredient:
+- text: the line exactly as written.
+- name: a short plain grocery name, e.g. "olive oil", "ground beef", "red onion".
+- quantity and unit: the amount for the whole recipe. Write fractions as decimals (1½ → 1.5). Use "piece" for things counted (2 eggs, 1 onion, 3 cloves garlic). "A pinch" is unit pinch; "salt to taste" is unit to_taste with quantity 0. Convert units the recipe uses that are not in the list to the closest one.
+- search: a search term for a USDA-style food database, naming the food in the form it goes into the recipe, e.g. "oil olive", "beef ground 85% raw", "beans kidney canned", "egg whole raw", "onions raw", "garlic raw", "rice white long-grain raw". Plain words only.
+- grams: your best estimate of what that amount weighs.
+- calories, protein, carbs, fat: your best estimate for that amount (grams of each macro).
+
+servings: how many servings the recipe makes; if it doesn't say, estimate from the amounts.
+instructions: one step per item, in order, without step numbers. Keep the recipe's own wording, lightly shortened.
+
+If the photo is not a recipe, set is_recipe to false and leave the other fields empty or 0.`;
+
+export class ScanError extends Error {}
+
+export async function scanRecipe(base64Jpeg: string): Promise<Scanned> {
+  const apiKey = await getApiKey();
+  if (!apiKey) throw new ScanError('Add your Claude API key on the Me tab first (🤖 AI recipe scanning).');
+  // Loaded only when scanning, so nothing in the SDK can affect app start-up.
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  // dangerouslyAllowBrowser: only matters for the web preview; on the phone the key never leaves the app except to Anthropic.
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 120_000, maxRetries: 1 });
+  let res: AnthropicT.Beta.Messages.BetaMessage;
+  try {
+    res = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default', // if Opus declines (e.g. a false-positive safety flag), the API retries on a fallback model
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64Jpeg } },
+            { type: 'text', text: PROMPT },
+          ],
+        },
+      ],
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new ScanError('Your API key was not accepted. Check it on the Me tab.');
+    if (e instanceof Anthropic.PermissionDeniedError) throw new ScanError('This API key is not allowed to use Claude. Check it in the Claude Console.');
+    if (e instanceof Anthropic.RateLimitError) throw new ScanError('Too many requests right now. Try again in a minute.');
+    if (e instanceof Anthropic.BadRequestError)
+      throw new ScanError(/credit/i.test(e.message) ? 'Your Claude Console credit has run out. Add credit at console.anthropic.com.' : `Claude couldn't read that: ${e.message}`);
+    if (e instanceof Anthropic.APIConnectionError) throw new ScanError('No connection to Claude. Check your internet and try again.');
+    if (e instanceof Anthropic.APIError) throw new ScanError(`Claude had a problem (${e.status}). Try again.`);
+    throw e;
+  }
+  if (res.stop_reason === 'refusal') throw new ScanError("Claude wouldn't read that photo. Try another one.");
+  if (res.stop_reason === 'max_tokens') throw new ScanError('That recipe was too long to read in one go.');
+  const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+  let out: Scanned;
+  try {
+    out = JSON.parse(text) as Scanned;
+  } catch {
+    throw new ScanError("Couldn't understand Claude's answer. Try again.");
+  }
+  if (!out.is_recipe) throw new ScanError("That doesn't look like a recipe. Try a clearer photo of the ingredients and steps.");
+  return out;
+}
+
+// ---------- Matching to the food database ----------
+/** Best database food for a search term: all words first, then fewer words, then the plain name. */
+function matchFood(search: string, name: string): DbFood | null {
+  const words = search.split(/\s+/).filter(Boolean);
+  for (let n = words.length; n >= 1; n--) {
+    const hit = searchFoods(words.slice(0, n).join(' '), 1)[0];
+    if (hit) return hit;
+  }
+  return searchFoods(name, 1)[0] ?? null;
+}
+
+function gramsFor(i: ScannedIngredient, food: DbFood | null): number {
+  const q = i.quantity || 0;
+  switch (i.unit) {
+    case 'g':
+      return q;
+    case 'kg':
+      return q * 1000;
+    case 'oz':
+      return q * OZ_G;
+    case 'lb':
+      return q * 453.6;
+    case 'ml':
+      return food ? (q * tbspGrams(food.name)) / 14.787 : q;
+    case 'l':
+      return food ? (q * 1000 * tbspGrams(food.name)) / 14.787 : q * 1000;
+    case 'tbsp':
+    case 'tsp':
+    case 'cup':
+      return food ? q * unitGrams(food.name, i.unit) : i.grams;
+    case 'piece': {
+      const p = food ? portionFor(food.name) : null;
+      return p ? q * p.grams : i.grams;
+    }
+    case 'pinch':
+      return 0.36 * Math.max(1, q);
+    default:
+      return 0; // to taste
+  }
+}
+
+function amountLabel(i: ScannedIngredient, food: DbFood | null): string {
+  const q = Math.round((i.quantity || 0) * 100) / 100;
+  if (i.unit === 'to_taste') return 'to taste';
+  if (i.unit === 'pinch') return q > 1 ? `${q} pinches` : 'a pinch';
+  if (i.unit === 'piece') {
+    const p = food ? portionFor(food.name) : null;
+    return p ? `${q} × ${p.unit}` : `${q} (≈${Math.round(i.grams || 0)} g)`;
+  }
+  return `${q} ${i.unit}`;
+}
+
+/** Turn Claude's ingredients into recipe ingredients, with nutrition from the food database where it matches. */
+export function toIngredients(scanned: Scanned): RecipeIngredient[] {
+  return scanned.ingredients.map((i) => {
+    const food = i.unit === 'to_taste' ? null : matchFood(i.search || i.name, i.name);
+    const grams = gramsFor(i, food);
+    const est = { calories: Math.round(i.calories || 0), protein: i.protein || 0, carbs: i.carbs || 0, fat: i.fat || 0 };
+    const db = food && grams > 0 ? forGrams(food, grams) : null;
+    // Flag it when there's no match, or the database and Claude disagree a lot (e.g. dried vs canned beans).
+    const disagree = !!db && Math.max(db.calories, est.calories) > 40 && (db.calories > est.calories * 2 || db.calories < est.calories / 2);
+    const m = db ?? est;
+    return {
+      id: uid(),
+      name: i.name || i.text,
+      amount: amountLabel(i, food) + (i.text && i.text.toLowerCase() !== (i.name || '').toLowerCase() ? ` · "${i.text}"` : ''),
+      calories: m.calories,
+      protein: Math.round(m.protein * 10) / 10,
+      carbs: Math.round(m.carbs * 10) / 10,
+      fat: Math.round(m.fat * 10) / 10,
+      match: db ? food!.name : i.unit === 'to_taste' ? undefined : 'Claude’s estimate (not in the food database)',
+      check: i.unit !== 'to_taste' && (!db || disagree),
+    };
+  });
+}
