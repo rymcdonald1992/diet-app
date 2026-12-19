@@ -143,11 +143,21 @@ export function TodayScreen() {
         const fromPlan = new Set(Object.values(data.planEaten[date] ?? {}));
         const logged = entries.filter((e) => e.meal === meal && !fromPlan.has(e.id));
         const mealCals = sumMacros(entries.filter((e) => e.meal === meal)).calories;
+        // Planned foods + anything else you logged for this meal: what the meal adds up to once it's all eaten.
+        const mealPlanned = sumMacros(planned).calories + sumMacros(logged).calories;
         return (
           <Card key={meal}>
             <Row style={{ justifyContent: 'space-between' }}>
               <H>{MEAL_LABEL[meal]}</H>
-              <Sub>{Math.round(mealCals)} cal</Sub>
+              <Sub>
+                {planned.length ? (
+                  <>
+                    <Text style={{ fontWeight: '700', color: mealCals > 0 ? C.text : C.sub }}>{Math.round(mealCals)}</Text> / {Math.round(mealPlanned)} cal
+                  </>
+                ) : (
+                  `${Math.round(mealCals)} cal`
+                )}
+              </Sub>
             </Row>
             {planned.map((p) => {
               const recipe = recipeFor(data, p.savedFoodId);
