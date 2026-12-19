@@ -1,5 +1,5 @@
 // Daily calorie deficit: what you burned (formula resting burn + step-based active calories) minus what you logged.
-import { addDays, dayBurn, sumMacros, tdee, today } from './calc';
+import { dayBurn, sumMacros, tdee, today } from './calc';
 import { AppData } from './types';
 
 export type DayBalance = {
@@ -45,9 +45,4 @@ export function dayBalance(data: AppData, date: string): DayBalance {
   const resting = Math.round(day.bmr);
   const burned = resting + active;
   return { date, eaten, logged: entries.length > 0, resting, kg: day.kg, steps: day.steps, active, burned, deficit: burned - eaten, source, partial };
-}
-
-/** The last `n` days up to and including `end`, oldest first. */
-export function recentBalances(data: AppData, n = 7, end = today()): DayBalance[] {
-  return Array.from({ length: n }, (_, i) => dayBalance(data, addDays(end, i - n + 1)));
 }
