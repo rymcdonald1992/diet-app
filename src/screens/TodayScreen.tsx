@@ -4,7 +4,7 @@ import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { DidItCard } from '../components/DidItCard';
 import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
-import { addDays, currentWeightKg, fmtHM, fmtWater, macroTargets, prettyDate, sumMacros, today, workoutKcal } from '../calc';
+import { addDays, currentWeightKg, dailyBurn, fmtHM, fmtWater, macroTargets, prettyDate, sumMacros, today, workoutKcal } from '../calc';
 import { addWater as addWaterTo, waterGoalMl, waterServingMl, workoutsOn } from '../water';
 import { useStore } from '../store';
 import { computeStreak } from '../streaks';
@@ -19,6 +19,10 @@ export function TodayScreen() {
   const eaten = sumMacros(entries);
   const target = macroTargets(data);
   const left = target.calories - eaten.calories;
+  // Deficit = what you burn in a day minus what you've eaten. Green while you're within target, red once over.
+  const burn = Math.round(dailyBurn(data).kcal);
+  const deficit = Math.round(burn - eaten.calories);
+  const good = left >= 0;
   const water = data.water[date] ?? 0;
   const done = data.habitsDone[date] ?? [];
   const streak = computeStreak(data, 'target');
@@ -55,7 +59,7 @@ export function TodayScreen() {
       <Card>
         <Row style={{ gap: 16 }}>
           <Ring value={eaten.calories} max={target.calories}>
-            <Text style={{ fontSize: 28, fontWeight: '800', color: left < 0 ? C.danger : C.text }}>
+            <Text style={{ fontSize: 28, fontWeight: '800', color: good ? C.primary : C.danger }}>
               {Math.abs(Math.round(left))}
             </Text>
             <Sub>{left < 0 ? 'over' : 'left'}</Sub>
@@ -69,6 +73,34 @@ export function TodayScreen() {
             <MacroRow label="Fat" value={eaten.fat} max={target.fat} color={C.fat} />
           </View>
         </Row>
+        <View
+          style={{
+            marginTop: 14,
+            borderRadius: 12,
+            paddingVertical: 12,
+            paddingHorizontal: 14,
+            backgroundColor: good ? C.primarySoft : C.dangerSoft,
+            borderWidth: 2,
+            borderColor: good ? C.primary : C.danger,
+          }}
+        >
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: good ? C.primary : C.danger }}>
+              {good ? '✅ In a deficit' : deficit > 0 ? '⚠️ Over target' : '🚨 Calorie surplus'}
+            </Text>
+            <Text style={{ fontSize: 24, fontWeight: '800', color: good ? C.primary : C.danger }}>
+              {deficit >= 0 ? '−' : '+'}
+              {Math.abs(deficit)} cal
+            </Text>
+          </Row>
+          <Sub style={{ marginTop: 4, color: good ? C.primary : C.danger }}>
+            {good
+              ? `Burning ~${burn}, eaten ${Math.round(eaten.calories)}. ${Math.round(left)} cal left before you go over target.`
+              : deficit > 0
+                ? `${Math.round(-left)} cal over target. Still under your ~${burn} burn, but the deficit is smaller than planned.`
+                : `Eaten ${Math.round(eaten.calories)}, more than the ~${burn} you burn. This day adds weight.`}
+          </Sub>
+        </View>
         {data.health.connected && data.health.todayActive !== null && date === today() && (
           <Sub style={{ marginTop: 10 }}>❤️ Active today: {data.health.todayActive} cal (Apple Health)</Sub>
         )}

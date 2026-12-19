@@ -20,6 +20,7 @@ export const C = {
   primary: '#16A34A',
   primarySoft: '#DCFCE7',
   danger: '#DC2626',
+  dangerSoft: '#FEE2E2',
   protein: '#2563EB',
   carbs: '#F59E0B',
   fat: '#DB2777',
