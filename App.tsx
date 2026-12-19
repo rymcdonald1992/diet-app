@@ -9,6 +9,7 @@ import { C, Card, Sub } from './src/components/ui';
 import { readActiveEnergy } from './src/health';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
+import { FoodsScreen } from './src/screens/FoodsScreen';
 import { MeScreen } from './src/screens/MeScreen';
 import { PlanScreen } from './src/screens/PlanScreen';
 import { ProgressScreen } from './src/screens/ProgressScreen';
@@ -23,6 +24,7 @@ import { logBed } from './src/bed';
 const TABS = [
   { key: 'today', label: 'Today', icon: '🍽️', Screen: TodayScreen },
   { key: 'plan', label: 'Plan', icon: '📅', Screen: PlanScreen },
+  { key: 'foods', label: 'Foods', icon: '⭐', Screen: FoodsScreen },
   { key: 'shop', label: 'Shop', icon: '🛒', Screen: ShopScreen },
   { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
@@ -88,7 +90,7 @@ function Root() {
           return (
             <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ flex: 1, alignItems: 'center' }}>
               <Text style={{ fontSize: 20, opacity: on ? 1 : 0.45 }}>{t.icon}</Text>
-              <Text style={{ fontSize: 10, marginTop: 2, color: on ? C.primary : C.sub, fontWeight: on ? '700' : '500' }}>{t.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 10, marginTop: 2, color: on ? C.primary : C.sub, fontWeight: on ? '700' : '500' }}>{t.label}</Text>
             </Pressable>
           );
         })}

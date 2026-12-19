@@ -1,17 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
-import { RecipeEditor } from '../components/RecipeEditor';
-import { ScanLabelButton } from '../components/ScanLabelButton';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
-import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../calc';
+import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num } from '../calc';
 import { WorkoutsCard } from '../components/WorkoutsCard';
 import { HealthCard } from '../components/HealthCard';
 import { DB_CREDIT } from '../foodDb';
 import { checkForUpdateNow, restartIntoUpdate, updateDetails, versionLabel } from '../updates';
 import { clearApiKey, getApiKey, setApiKey } from '../ai';
 import { useStore } from '../store';
-import { DEFAULT_DATA, SavedFood } from '../types';
+import { DEFAULT_DATA } from '../types';
 
 export function MeScreen() {
   const { data, update, replaceAll } = useStore();
@@ -19,8 +17,6 @@ export function MeScreen() {
   const target = macroTargets(data);
   const [editProfile, setEditProfile] = useState(false);
   const [newHabit, setNewHabit] = useState('');
-  const [editing, setEditing] = useState<SavedFood | null>(null);
-  const [editingRecipe, setEditingRecipe] = useState<SavedFood | null>(null);
   const [hasKey, setHasKey] = useState(false);
   const [checking, setChecking] = useState(false);
   const [updateStatus, setUpdateStatus] = useState('');
@@ -215,105 +211,6 @@ export function MeScreen() {
       </Card>
 
       <Card>
-        <H>★ My foods & recipes ({data.savedFoods.length})</H>
-        {!data.savedFoods.length && <Sub>Foods you save while logging or planning show up here.</Sub>}
-        {[...data.savedFoods]
-          .sort((a, b) => a.name.localeCompare(b.name))
-          .map((f) => (
-            <Pressable key={f.id} onPress={() => (f.recipe ? setEditingRecipe(f) : setEditing(f))}>
-              <Row style={{ justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: C.text, fontSize: 15 }}>
-                    {f.recipe ? '🍳 ' : ''}
-                    {f.name}
-                  </Text>
-                  <Sub>
-                    {f.recipe ? `per serving (makes ${f.recipe.servings})` : f.serving} · P {f.protein}g · C {f.carbs}g · F {f.fat}g
-                  </Sub>
-                </View>
-                <Text style={{ color: C.text, fontWeight: '600' }}>{Math.round(f.calories)}</Text>
-              </Row>
-            </Pressable>
-          ))}
-        <Row style={{ gap: 8, marginTop: 10 }}>
-          <Button
-            small
-            kind="ghost"
-            title="+ New food"
-            onPress={() => setEditing({ id: '', name: '', serving: '1 serving', calories: 0, protein: 0, carbs: 0, fat: 0 })}
-          />
-          <Button
-            small
-            kind="ghost"
-            title="🍳 + New recipe"
-            onPress={() =>
-              setEditingRecipe({
-                id: '',
-                name: '',
-                serving: '1 serving',
-                calories: 0,
-                protein: 0,
-                carbs: 0,
-                fat: 0,
-                recipe: { servings: 4, ingredients: [], instructions: '' },
-              })
-            }
-          />
-        </Row>
-        {editingRecipe && (
-          <RecipeEditor
-            food={editingRecipe}
-            onClose={() => setEditingRecipe(null)}
-            onDelete={() => {
-              update((d) => ({ ...d, savedFoods: d.savedFoods.filter((x) => x.id !== editingRecipe.id) }));
-              setEditingRecipe(null);
-            }}
-            onSave={(f) => {
-              update((d) => {
-                if (!f.id) return { ...d, savedFoods: [...d.savedFoods, { ...f, id: uid() }] };
-                // Keep planned meals that use this recipe in step with its new numbers.
-                const weekPlan = Object.fromEntries(
-                  Object.entries(d.weekPlan).map(([wd, day]) => [
-                    wd,
-                    Object.fromEntries(
-                      Object.entries(day).map(([meal, items]) => [
-                        meal,
-                        (items ?? []).map((x) =>
-                          x.savedFoodId === f.id
-                            ? { ...x, name: f.name, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat }
-                            : x
-                        ),
-                      ])
-                    ),
-                  ])
-                );
-                return { ...d, weekPlan, savedFoods: d.savedFoods.map((x) => (x.id === f.id ? f : x)) };
-              });
-              setEditingRecipe(null);
-            }}
-          />
-        )}
-        {editing && (
-          <FoodEditor
-            food={editing}
-            onCancel={() => setEditing(null)}
-            onDelete={() => {
-              update((d) => ({ ...d, savedFoods: d.savedFoods.filter((x) => x.id !== editing.id) }));
-              setEditing(null);
-            }}
-            onSave={(f) => {
-              update((d) =>
-                f.id
-                  ? { ...d, savedFoods: d.savedFoods.map((x) => (x.id === f.id ? f : x)) }
-                  : { ...d, savedFoods: [...d.savedFoods, { ...f, id: uid() }] }
-              );
-              setEditing(null);
-            }}
-          />
-        )}
-      </Card>
-
-      <Card>
         <H>💾 Your data</H>
         <Sub style={{ marginBottom: 10 }}>
           Everything is stored only on this phone. Export a backup now and then (save it to Notes or Files).
@@ -355,56 +252,5 @@ export function MeScreen() {
         />
       </Card>
     </ScrollView>
-  );
-}
-
-function FoodEditor({
-  food,
-  onSave,
-  onCancel,
-  onDelete,
-}: {
-  food: SavedFood;
-  onSave: (f: SavedFood) => void;
-  onCancel: () => void;
-  onDelete: () => void;
-}) {
-  const [name, setName] = useState(food.name);
-  const [serving, setServing] = useState(food.serving);
-  const [cal, setCal] = useState(String(food.calories || ''));
-  const [p, setP] = useState(String(food.protein || ''));
-  const [c, setC] = useState(String(food.carbs || ''));
-  const [f, setF] = useState(String(food.fat || ''));
-  return (
-    <View style={{ marginTop: 12, padding: 12, backgroundColor: C.bg, borderRadius: 12 }}>
-      <ScanLabelButton
-        onResult={(l) => {
-          if (l.name) setName(l.name);
-          setServing(l.serving);
-          setCal(String(l.calories));
-          setP(String(l.protein));
-          setC(String(l.carbs));
-          setF(String(l.fat));
-        }}
-      />
-      <Field label="Name" value={name} onChangeText={setName} />
-      <Field label="Serving" value={serving} onChangeText={setServing} />
-      <Field label="Calories" value={cal} onChangeText={setCal} keyboardType="decimal-pad" />
-      <Row style={{ gap: 8 }}>
-        <Field style={{ flex: 1 }} label="Protein g" value={p} onChangeText={setP} keyboardType="decimal-pad" />
-        <Field style={{ flex: 1 }} label="Carbs g" value={c} onChangeText={setC} keyboardType="decimal-pad" />
-        <Field style={{ flex: 1 }} label="Fat g" value={f} onChangeText={setF} keyboardType="decimal-pad" />
-      </Row>
-      <Row style={{ gap: 8 }}>
-        <Button
-          small
-          title="Save"
-          disabled={!name.trim()}
-          onPress={() => onSave({ ...food, name: name.trim(), serving: serving.trim() || '1 serving', calories: num(cal), protein: num(p), carbs: num(c), fat: num(f) })}
-        />
-        <Button small kind="ghost" title="Cancel" onPress={onCancel} />
-        {food.id ? <Button small kind="danger" title="Delete" onPress={onDelete} style={{ marginLeft: 'auto' }} /> : null}
-      </Row>
-    </View>
   );
 }

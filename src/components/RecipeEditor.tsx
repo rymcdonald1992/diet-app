@@ -8,6 +8,94 @@ import { RecipeIngredient, SavedFood } from '../types';
 import { AddFoodModal, Pick } from './AddFoodModal';
 import { Button, C, Card, Field, H, Row, s, Stepper, Sub } from './ui';
 
+const FRACTIONS: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
+
+/** The number an amount starts with and how many characters it takes: "1 1/2 cup" → 1.5, "½ cup" → 0.5, "500 g" → 500. */
+function lead(amount: string): { n: number; len: number } | null {
+  const t = amount.trim();
+  let m = t.match(/^(\d+)\s+(\d+)\/(\d+)/); // 1 1/2
+  if (m && +m[3]) return { n: +m[1] + +m[2] / +m[3], len: m[0].length };
+  m = t.match(/^(\d+)\/(\d+)/); // 1/2
+  if (m && +m[2]) return { n: +m[1] / +m[2], len: m[0].length };
+  m = t.match(/^(\d*)\s*([¼½¾⅓⅔⅛])/); // 1½, ½
+  if (m) return { n: (m[1] ? +m[1] : 0) + FRACTIONS[m[2]], len: m[0].length };
+  m = t.match(/^\d+(?:[.,]\d+)?/); // 500, 1.5
+  if (m) return { n: parseFloat(m[0].replace(',', '.')), len: m[0].length };
+  return null;
+}
+
+export function leadingNumber(amount: string): number | null {
+  const l = lead(amount);
+  return l && l.n > 0 ? l.n : null;
+}
+
+/** Replace the number an amount starts with: ("500 g", 400) → "400 g". */
+function withNumber(amount: string, n: number): string {
+  const t = amount.trim();
+  const l = lead(t);
+  const r = String(Math.round(n * 100) / 100);
+  return l ? r + t.slice(l.len) : `${r} × ${t}`;
+}
+
+const scaleIng = (i: RecipeIngredient, k: number): RecipeIngredient => ({
+  ...i,
+  calories: Math.round(i.calories * k),
+  protein: Math.round(i.protein * k * 10) / 10,
+  carbs: Math.round(i.carbs * k * 10) / 10,
+  fat: Math.round(i.fat * k * 10) / 10,
+});
+
+/** Inline editor for one ingredient: change the amount (numbers follow) or type the numbers in. */
+function IngredientEdit({ ing, onDone, onRemove }: { ing: RecipeIngredient; onDone: (i: RecipeIngredient) => void; onRemove: () => void }) {
+  const [name, setName] = useState(ing.name);
+  const [amount, setAmount] = useState(ing.amount.replace(/ · ".*"$/, ''));
+  const [cal, setCal] = useState(String(ing.calories));
+  const [p, setP] = useState(String(ing.protein));
+  const [c, setC] = useState(String(ing.carbs));
+  const [f, setF] = useState(String(ing.fat));
+  const set = (i: RecipeIngredient) => {
+    setCal(String(i.calories));
+    setP(String(i.protein));
+    setC(String(i.carbs));
+    setF(String(i.fat));
+  };
+  const current = (): RecipeIngredient => ({ ...ing, name: name.trim() || ing.name, amount: amount.trim(), calories: num(cal), protein: num(p), carbs: num(c), fat: num(f) });
+  /** Typing a new amount ("500 g" → "400 g") scales the numbers with it. */
+  const changeAmount = (next: string) => {
+    const a = leadingNumber(amount);
+    const b = leadingNumber(next);
+    if (a && b && a !== b) set(scaleIng(current(), b / a));
+    setAmount(next);
+  };
+  const scaleBy = (k: number) => {
+    set(scaleIng(current(), k));
+    const a = leadingNumber(amount);
+    if (a) setAmount(withNumber(amount, a * k));
+  };
+  return (
+    <View style={{ borderWidth: 1.5, borderColor: C.primary, borderRadius: 10, padding: 10, marginVertical: 6 }}>
+      <Field label="Ingredient" value={name} onChangeText={setName} />
+      <Field label="Amount (whole recipe)" value={amount} onChangeText={changeAmount} placeholder="e.g. 500 g, 2 cups, 3 × large egg" />
+      <Sub style={{ marginTop: -6, marginBottom: 8 }}>Change the number and the calories follow, or scale it:</Sub>
+      <Row style={{ gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
+        {[0.5, 0.75, 1.25, 1.5, 2].map((k) => (
+          <Button key={k} small kind="ghost" title={`${k}×`} onPress={() => scaleBy(k)} />
+        ))}
+      </Row>
+      <Field label="Calories" value={cal} onChangeText={setCal} keyboardType="decimal-pad" suffix="cal" />
+      <Row style={{ gap: 8 }}>
+        <Field style={{ flex: 1 }} label="Protein" value={p} onChangeText={setP} keyboardType="decimal-pad" suffix="g" />
+        <Field style={{ flex: 1 }} label="Carbs" value={c} onChangeText={setC} keyboardType="decimal-pad" suffix="g" />
+        <Field style={{ flex: 1 }} label="Fat" value={f} onChangeText={setF} keyboardType="decimal-pad" suffix="g" />
+      </Row>
+      <Row style={{ gap: 8 }}>
+        <Button small title="Done" onPress={() => onDone({ ...current(), check: false })} />
+        <Button small kind="danger" title="Remove" onPress={onRemove} style={{ marginLeft: 'auto' }} />
+      </Row>
+    </View>
+  );
+}
+
 type Props = {
   /** The recipe to edit, or a blank one (id '') for a new recipe. */
   food: SavedFood;
@@ -31,6 +119,7 @@ export function RecipeEditor({ food, onSave, onDelete, onClose }: Props) {
   const [ingredients, setIngredients] = useState<RecipeIngredient[]>(food.recipe?.ingredients ?? []);
   const [instructions, setInstructions] = useState(food.recipe?.instructions ?? '');
   const [adding, setAdding] = useState(false);
+  const [editingIng, setEditingIng] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
 
   const scan = async (source: 'camera' | 'library') => {
@@ -127,21 +216,37 @@ export function RecipeEditor({ food, onSave, onDelete, onClose }: Props) {
             <Card>
               <H>Ingredients</H>
               {!ingredients.length && <Sub style={{ marginBottom: 6 }}>Add everything that goes in, for the whole recipe.</Sub>}
-              {ingredients.map((i) => (
+              {ingredients.map((i) =>
+                editingIng === i.id ? (
+                  <IngredientEdit
+                    key={i.id}
+                    ing={i}
+                    onDone={(x) => {
+                      setIngredients(ingredients.map((y) => (y.id === i.id ? x : y)));
+                      setEditingIng(null);
+                    }}
+                    onRemove={() => {
+                      setIngredients(ingredients.filter((y) => y.id !== i.id));
+                      setEditingIng(null);
+                    }}
+                  />
+                ) : (
                 <Row key={i.id} style={{ paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: C.line, gap: 8 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 15, color: C.text }}>{i.name}</Text>
+                  <Pressable style={{ flex: 1 }} onPress={() => setEditingIng(i.id)}>
+                    <Text style={{ fontSize: 15, color: C.text }}>{i.name} <Text style={{ color: C.primary, fontSize: 13 }}>✎</Text></Text>
                     <Sub>
                       {i.amount} · {Math.round(i.calories)} cal · P {Math.round(i.protein)}g
                     </Sub>
                     {i.match ? <Sub style={{ fontSize: 12 }}>→ {i.match}</Sub> : null}
-                    {i.check ? <Text style={{ fontSize: 12, color: '#B45309', fontWeight: '600' }}>⚠️ Check this one</Text> : null}
-                  </View>
+                    {i.check ? <Text style={{ fontSize: 12, color: '#B45309', fontWeight: '600' }}>⚠️ Check this one: tap to fix</Text> : null}
+                  </Pressable>
                   <Pressable onPress={() => setIngredients(ingredients.filter((x) => x.id !== i.id))} hitSlop={10}>
                     <Text style={{ color: C.sub, fontSize: 18 }}>✕</Text>
                   </Pressable>
                 </Row>
-              ))}
+                ),
+              )}
+              {ingredients.length ? <Sub style={{ marginTop: 6 }}>Tap an ingredient to change its amount or numbers.</Sub> : null}
               <Button small kind="ghost" title="+ Add ingredient" onPress={() => setAdding(true)} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
             </Card>
 

@@ -8,16 +8,17 @@ A personal iPhone app for calorie counting, meal planning and staying on track. 
 |---|---|
 | **Today** | Calories left (ring), protein/carbs/fat bars, breakfast/lunch/dinner/snacks. Planned foods show up with a checkbox: tap it when you eat the food and it's logged. Also water glasses and daily habits. Starts with a **“Did you do it?”** checklist of everything due today (weigh-in, each planned meal, grocery checks, your own reminders); ticking an item stops its remaining alerts for the day. |
 | **Plan** | One fixed Monday–Sunday week that repeats every week: set breakfast, lunch, dinner and snacks for each weekday once. Copy a day to other days (e.g. Monday → all weekdays). Ticking foods off happens on Today, per date. |
+| **Foods** | All your saved foods and recipes in one place: search, filter to foods or recipes, and tap one to **edit** or delete it. Editing a food or recipe updates it everywhere it's in your weekly plan; food you already logged keeps the numbers it had. In a recipe, tap an ingredient to change its amount (the calories follow: 800 g → 600 g scales them) or type its numbers in. |
 | **Shop** | Grocery list built from the week's plan (foods merged, with servings counted). Check items off and add your own extras. |
 | **Reminders** | Make your own notifications for anything: your text, any number of times a day, chosen days (or a one-time date), "every few hours" helper, on/off switches and a "send me a test" button. Meal and grocery reminder settings live here too. |
 | **Report card** | **Daily report card** (A–F for calories, protein, water, steps, weigh-in, meal plan, last night's bedtime and habits, plus an overall grade, what you nailed and what to work on, and the last 7 days), plus a **history** of every past report card: a **month calendar** with each day's grade (and the month's average), or a list grouped by week with weekly averages. Tap any day to open its report card. Today is graded on pace and locks in at 10 PM. Also streaks, the weight chart and weigh-ins. |
-| **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), Apple Health connection, water goal, habits, saved foods, backup export. |
+| **Me** | Calorie target (Mifflin-St Jeor + activity − weekly loss pace, or your own number), Apple Health connection, water goal, habits, AI key, backup export. |
 
 ### Apple Health
 Connect on the Me tab. The app reads **Active Energy** only and never writes anything. With at least 3 days of data, your daily burn becomes resting burn (formula) + your real 7-day average of active calories, replacing the activity-level guess. Today shows "Active today" from Health. HealthKit needs the installed app (TestFlight). In Expo Go and the web preview the button explains that.
 
 ### Recipes
-On the Me tab, **🍳 + New recipe**: name it, add ingredients from the food database (by the piece, grams, ounces, or **tbsp / tsp / cup**, using per-ingredient weights such as 13.6 g per tbsp of oil), set how many servings it makes, and type the instructions one step per line. It saves as a food with per-serving nutrition, shows up in Add food search (🍳), and can go in your weekly plan. On the Today and Plan tabs, tap a recipe to see its ingredients and numbered steps (with **✓ Mark eaten** on Today). The shopping list lists a planned recipe's ingredients instead of the recipe, and the grocery nudges say "ingredients for …".
+On the Foods tab, **🍳 + New recipe**: name it, add ingredients from the food database (by the piece, grams, ounces, or **tbsp / tsp / cup**, using per-ingredient weights such as 13.6 g per tbsp of oil), set how many servings it makes, and type the instructions one step per line. It saves as a food with per-serving nutrition, shows up in Add food search (🍳), and can go in your weekly plan. On the Today and Plan tabs, tap a recipe to see its ingredients and numbered steps (with **✓ Mark eaten** on Today). The shopping list lists a planned recipe's ingredients instead of the recipe, and the grocery nudges say "ingredients for …".
 
 ### Protein
 Your protein target is at least **150 g a day** (change it on the Me tab under "Protein: at least"). Carbs and fat share the rest of your calories. The Plan tab shows each day's planned calories, protein, carbs and fat at the top, plus protein per meal, and tells you how many grams short you are.
@@ -45,7 +46,7 @@ Reminders are local notifications. Your own repeating reminders keep going on th
 
 ### AI recipe scanning
 - One-time setup: on the **Me** tab, under **🤖 AI scanning**, paste an API key from console.anthropic.com → API Keys. The key is kept in the iPhone Keychain and sent only to Anthropic.
-- Go to **🍳 + New recipe** → **📷 Scan recipe photo**, then take a photo or pick a photo/screenshot of a recipe.
+- On the **Foods** tab, go to **🍳 + New recipe** → **📷 Scan recipe photo**, then take a photo or pick a photo/screenshot of a recipe.
 - Claude (claude-opus-5-5) reads the name, servings, ingredients with amounts, and steps. Each ingredient is matched to the food database for its nutrition. Ingredients marked ⚠️ had no database match, or Claude's estimate disagreed with the database; check those.
 - If Opus declines a photo, the API retries it on a fallback model (server-side fallbacks).
 - About 3–5¢ per photo, billed to your Console credit.
