@@ -55,16 +55,32 @@ async function stepsBetween(hk: HK, start: Date, end: Date): Promise<number> {
   return Math.round(res.sumQuantity?.quantity ?? 0);
 }
 
-/** Sleep for the night starting on `night` (6 PM that evening to 2 PM next day): when you fell asleep and how long. */
+const NAP_MAX_MIN = 120; // a stretch of sleep under 2 hours is a nap, not the night's sleep
+const WAKE_GAP_MIN = 30; // waking up for less than this mid-night still counts as the same sleep
+
+/** Sleep for the night starting on `night` (6 PM that evening to 2 PM next day): when you fell asleep and how long.
+ *  Naps (stretches under 2 hours, e.g. dozing on the couch at 7 PM) are ignored. */
 async function sleepFor(hk: HK, night: string): Promise<{ asleep: string; minutes: number } | null> {
   const start = new Date(dayStart(night).getTime() + 18 * 3600e3);
   const end = new Date(dayStart(night).getTime() + 38 * 3600e3);
   const samples = await hk.queryCategorySamples(SLEEP, { filter: { date: { startDate: start, endDate: end } }, limit: 0, ascending: true });
-  const asleep = samples.filter((s) => ASLEEP.has(Number(s.value)));
-  if (!asleep.length) return null;
-  const first = asleep.reduce((a, b) => (new Date(a.startDate) < new Date(b.startDate) ? a : b));
-  const minutes = asleep.reduce((m, s) => m + (new Date(s.endDate).getTime() - new Date(s.startDate).getTime()) / 60000, 0);
-  return { asleep: new Date(first.startDate).toISOString(), minutes: Math.round(minutes) };
+  const spans = samples
+    .filter((s) => ASLEEP.has(Number(s.value)))
+    .map((s) => ({ from: new Date(s.startDate).getTime(), to: new Date(s.endDate).getTime() }))
+    .sort((a, b) => a.from - b.from);
+  // Join samples into sleeps: overlapping (watch + phone) or separated by a short wake-up.
+  const sleeps: { from: number; to: number; ms: number }[] = [];
+  for (const sp of spans) {
+    const cur = sleeps[sleeps.length - 1];
+    if (cur && sp.from - cur.to <= WAKE_GAP_MIN * 60e3) {
+      cur.ms += Math.max(0, sp.to - Math.max(sp.from, cur.to));
+      cur.to = Math.max(cur.to, sp.to);
+    } else sleeps.push({ from: sp.from, to: sp.to, ms: sp.to - sp.from });
+  }
+  const real = sleeps.filter((s) => s.ms / 60e3 >= NAP_MAX_MIN);
+  if (!real.length) return null;
+  const minutes = real.reduce((m, s) => m + s.ms / 60e3, 0);
+  return { asleep: new Date(real[0].from).toISOString(), minutes: Math.round(minutes) };
 }
 
 export type HealthReading = {
