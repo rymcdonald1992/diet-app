@@ -6,7 +6,7 @@ import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
-import { readActiveEnergy } from './src/health';
+import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy } from './src/health';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
 import { FoodsScreen } from './src/screens/FoodsScreen';
@@ -99,7 +99,7 @@ function Root() {
   );
 }
 
-/** Refreshes Apple Health numbers on launch and whenever the app comes back to the foreground. */
+/** Refreshes Apple Health numbers on launch, whenever the app comes back to the foreground, and every 30 minutes while it's open. */
 function useHealthSync() {
   const { data, update } = useStore();
   const connected = data.onboarded && data.health.connected;
@@ -107,11 +107,15 @@ function useHealthSync() {
     if (!connected) return;
     const run = () =>
       readActiveEnergy()
-        .then((r) => r && update((d) => ({ ...d, health: { ...d.health, ...r, steps: { ...d.health.steps, ...r.steps }, active: { ...(d.health.active ?? {}), ...r.active }, resting: { ...(d.health.resting ?? {}), ...r.resting }, sleep: { ...d.health.sleep, ...r.sleep }, updatedAt: new Date().toISOString() } })))
+        .then((r) => r && update((d) => applyHealthReading(d, r)))
         .catch(() => {});
     run();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
-    return () => sub.remove();
+    const timer = setInterval(() => AppState.currentState === 'active' && run(), HEALTH_REFRESH_MS);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, [connected, update]);
 }
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { avgStepActive7 } from '../calc';
-import { connectHealth, readActiveEnergy } from '../health';
+import { applyHealthReading, connectHealth, readActiveEnergy } from '../health';
 import { useStore } from '../store';
 import { Button, C, Card, H, Row, Sub } from './ui';
 
@@ -13,26 +13,7 @@ export function HealthCard() {
 
   const refresh = async () => {
     const r = await readActiveEnergy();
-    if (r) {
-      const { sleepChecked, ...reading } = r;
-      update((d) => {
-        // Nights just re-read replace what was saved, so an old nap-as-bedtime entry gets dropped.
-        const sleep = { ...d.health.sleep };
-        for (const n of sleepChecked) delete sleep[n];
-        return {
-          ...d,
-          health: {
-            ...d.health,
-            ...reading,
-            steps: { ...d.health.steps, ...r.steps },
-            active: { ...(d.health.active ?? {}), ...r.active },
-            resting: { ...(d.health.resting ?? {}), ...r.resting },
-            sleep: { ...sleep, ...r.sleep },
-            updatedAt: new Date().toISOString(),
-          },
-        };
-      });
-    }
+    if (r) update((d) => applyHealthReading(d, r));
     return r;
   };
 

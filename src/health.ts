@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { addDays, today } from './calc';
+import type { AppData } from './types';
 
 // Apple Health (HealthKit) — read-only. Reads Active Energy (calories burned by moving), Resting Energy
 // (what Apple estimates your body burns at rest, from your Health profile and the Watch), Steps and Sleep.
@@ -151,4 +152,26 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
   }
   const avgActive7 = days.length >= 3 ? days.reduce((a, b) => a + b, 0) / days.length : null;
   return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), active, resting, steps, sleep, sleepChecked };
+}
+
+/** How often Apple Health (steps, energy, sleep) is re-read while the app is open. */
+export const HEALTH_REFRESH_MS = 30 * 60 * 1000;
+
+/** Saves a fresh reading. Nights just re-read replace what was saved, so an old nap-as-bedtime entry gets dropped. */
+export function applyHealthReading(d: AppData, r: HealthReading): AppData {
+  const { sleepChecked, ...reading } = r;
+  const sleep = { ...d.health.sleep };
+  for (const n of sleepChecked) delete sleep[n];
+  return {
+    ...d,
+    health: {
+      ...d.health,
+      ...reading,
+      steps: { ...d.health.steps, ...r.steps },
+      active: { ...(d.health.active ?? {}), ...r.active },
+      resting: { ...(d.health.resting ?? {}), ...r.resting },
+      sleep: { ...sleep, ...r.sleep },
+      updatedAt: new Date().toISOString(),
+    },
+  };
 }

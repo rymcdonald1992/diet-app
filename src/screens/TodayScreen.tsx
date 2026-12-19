@@ -31,7 +31,8 @@ export function TodayScreen() {
   const bal = dayBalance(data, date);
   const burn = bal.burned;
   const deficit = Math.round(burn - eaten.calories);
-  const good = left >= 0;
+  // Green only when you're both in a deficit (so far) and within your target.
+  const good = left >= 0 && deficit >= 0;
   const water = data.water[date] ?? 0;
   const done = data.habitsDone[date] ?? [];
   const streak = computeStreak(data, 'target');
@@ -100,12 +101,16 @@ export function TodayScreen() {
           <Text style={{ marginTop: 10, fontSize: 15, fontWeight: '700', color: good ? C.primary : C.danger }}>
             {good
               ? `✅ In a deficit · ${Math.round(left)} cal left before you go over target`
-              : deficit > 0
+              : left < 0 && deficit >= 0
                 ? `⚠️ ${Math.round(-left)} cal over target · deficit smaller than planned`
-                : '🚨 Ate more than you burn · this day adds weight'}
+                : left >= 0 && bal.partial
+                  ? `🚨 Ate more than you’ve burned so far · burn keeps adding up through the day`
+                  : '🚨 Ate more than you burned · this day adds weight'}
           </Text>
           <Sub style={{ marginTop: 4 }}>
-            {bal.source === 'steps' ? `Burn = resting ${bal.resting.toLocaleString()} + ${(bal.steps ?? 0).toLocaleString()} steps${bal.partial ? ' so far' : ''} (${bal.active.toLocaleString()} cal)` : 'Burn = resting + activity-level estimate (no step data)'}
+            {bal.source === 'steps'
+              ? `Burn${bal.partial ? ' so far' : ''} = resting ${bal.resting.toLocaleString()} + ${(bal.steps ?? 0).toLocaleString()} steps (${bal.active.toLocaleString()} cal)`
+              : `Burn${bal.partial ? ' so far' : ''} = resting + activity-level estimate (connect Apple Health to use steps)`}
           </Sub>
         </View>
         {streak.current > 0 && (
