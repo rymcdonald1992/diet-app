@@ -12,7 +12,15 @@ export function HealthCard() {
 
   const refresh = async () => {
     const r = await readActiveEnergy();
-    if (r) update((d) => ({ ...d, health: { ...d.health, ...r, steps: { ...d.health.steps, ...r.steps }, sleep: { ...d.health.sleep, ...r.sleep }, updatedAt: new Date().toISOString() } }));
+    if (r) {
+      const { sleepChecked, ...reading } = r;
+      update((d) => {
+        // Nights just re-read replace what was saved, so an old nap-as-bedtime entry gets dropped.
+        const sleep = { ...d.health.sleep };
+        for (const n of sleepChecked) delete sleep[n];
+        return { ...d, health: { ...d.health, ...reading, steps: { ...d.health.steps, ...r.steps }, sleep: { ...sleep, ...r.sleep }, updatedAt: new Date().toISOString() } };
+      });
+    }
     return r;
   };
 

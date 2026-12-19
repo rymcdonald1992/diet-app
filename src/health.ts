@@ -88,6 +88,7 @@ export type HealthReading = {
   todayActive: number;
   steps: Record<string, number>;
   sleep: Record<string, { asleep: string; minutes: number }>;
+  sleepChecked: string[]; // nights read from Health; any not in `sleep` had no real sleep (naps only, or none)
 };
 
 /**
@@ -115,11 +116,15 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
   }
   // Sleep for the last 7 nights (if the watch is worn to bed).
   const sleep: Record<string, { asleep: string; minutes: number }> = {};
+  const sleepChecked: string[] = [];
   for (let i = 1; i <= 7; i++) {
     const night = addDays(t, -i);
-    const s = await sleepFor(hk, night).catch(() => null);
+    const s = await sleepFor(hk, night).then(
+      (v) => (sleepChecked.push(night), v),
+      () => null,
+    );
     if (s) sleep[night] = s;
   }
   const avgActive7 = days.length >= 3 ? days.reduce((a, b) => a + b, 0) / days.length : null;
-  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), steps, sleep };
+  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), steps, sleep, sleepChecked };
 }
