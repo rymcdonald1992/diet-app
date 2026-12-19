@@ -186,20 +186,21 @@ const LABEL_SCHEMA = {
   properties: { is_label: { type: 'boolean' }, name: { type: 'string' }, serving: { type: 'string' }, calories: num, protein: num, carbs: num, fat: num },
 };
 
-const LABEL_PROMPT = `This photo shows a food package's Nutrition Facts label (it may be Canadian, US, or another country's format, in English or French).
+const LABEL_PROMPT = `This image shows nutrition information for a food. It may be a package's Nutrition Facts label (Canadian, US or another country's format, in English or French), or a screenshot or photo of nutrition numbers from anywhere else: a table in a chat or app, a website, a recipe's nutrition section, a menu, or handwritten notes. Any of these count.
 
-Fill in the schema for ONE serving as the label defines it:
-- serving: the serving size as printed, e.g. "2/3 cup (55 g)" or "1 bar (40 g)".
+Fill in the schema for ONE serving:
+- On a package label, use the serving the label defines.
+- In a table that lists several amounts (e.g. 100 g, 200 g, 1 lb), use the row marked as mine or as the portion (e.g. "200 g (your 4 tacos)"); if none is marked, use the 100 g row, else the first row.
+- serving: the amount, as written, with its weight when known, e.g. "2/3 cup (55 g)", "1 bar (40 g)", "200 g".
 - calories: Calories / Energy in kcal (if only kJ is shown, divide by 4.184).
-- protein, carbs, fat: grams per serving. carbs means total carbohydrate; fat means total fat.
-- If the label only gives values per 100 g, use serving "100 g" and those values.
-- name: the product name and brand if they're visible in the photo (e.g. "Oikos Pro Greek yogurt, vanilla"), otherwise "".
+- protein, carbs, fat: grams for that serving. carbs means total carbohydrate; fat means total fat. If a value isn't shown and the food clearly has none (e.g. carbs in plain meat), use 0.
+- name: the food's name, with brand if visible (e.g. "Oikos Pro Greek yogurt, vanilla", "96/4 lean ground turkey, raw"), otherwise "".
 
-If there is no nutrition label in the photo, set is_label to false and the rest to "" or 0.`;
+Set is_label to false only if the image shows no calorie or macro numbers for any food; then set the rest to "" or 0.`;
 
 export async function scanLabel(base64Jpeg: string): Promise<ScannedLabel> {
   const out = await askClaude<ScannedLabel & { is_label: boolean }>(base64Jpeg, LABEL_PROMPT, LABEL_SCHEMA);
-  if (!out.is_label) throw new ScanError("Couldn't find a nutrition label in that photo. Try again, close up and well lit.");
+  if (!out.is_label) throw new ScanError("Couldn't find any nutrition numbers in that image. Try a close-up of the label, or a screenshot that shows the calories and macros.");
   const r1 = (x: number) => Math.round((x || 0) * 10) / 10;
   return { name: out.name.trim(), serving: out.serving.trim(), calories: Math.round(out.calories || 0), protein: r1(out.protein), carbs: r1(out.carbs), fat: r1(out.fat) };
 }
