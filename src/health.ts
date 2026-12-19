@@ -154,8 +154,8 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
   return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), active, resting, steps, sleep, sleepChecked };
 }
 
-/** How often Apple Health (steps, energy, sleep) is re-read while the app is open. */
-export const HEALTH_REFRESH_MS = 30 * 60 * 1000;
+/** How often Apple Health (steps, energy, sleep) is re-read while the app is open on screen (it never runs in the background). */
+export const HEALTH_REFRESH_MS = 5 * 60 * 1000;
 
 /** Saves a fresh reading. Nights just re-read replace what was saved, so an old nap-as-bedtime entry gets dropped. */
 export function applyHealthReading(d: AppData, r: HealthReading): AppData {

@@ -40,7 +40,7 @@ export function dayBalance(data: AppData, date: string, now = new Date()): DayBa
   // Workouts add nothing, so burn stays a conservative floor.
   const day = dayBurn(data, date);
   // Today, resting burn builds up through the day (at 1 AM, about an hour's worth) and step calories add on as you walk.
-  // The app re-reads Health every 30 minutes, so Burned climbs as the day goes.
+  // The app re-reads Health every 5 minutes while open, so Burned climbs as the day goes.
   // With Apple Health connected, no steps means 0 steps (never a guess, so burn stays a floor).
   // Only without Health is the activity level you picked used, building up through the day the same way.
   const frac = partial ? (now.getHours() * 60 + now.getMinutes()) / 1440 : 1;

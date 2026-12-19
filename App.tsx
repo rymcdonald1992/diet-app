@@ -99,7 +99,7 @@ function Root() {
   );
 }
 
-/** Refreshes Apple Health numbers on launch, whenever the app comes back to the foreground, and every 30 minutes while it's open. */
+/** Refreshes Apple Health numbers on launch, whenever the app comes back to the foreground, and every 5 minutes while it’s open. */
 function useHealthSync() {
   const { data, update } = useStore();
   const connected = data.onboarded && data.health.connected;
