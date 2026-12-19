@@ -1,8 +1,9 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { BurnDay, burnComparison } from '../burn';
-import { bmr, currentWeightKg, dayShort, fmtWeight } from '../calc';
+import { dayShort, fmtWeight } from '../calc';
 import { useStore } from '../store';
+import { Units } from '../types';
 import { C, Card, H, Row, Sub } from './ui';
 
 const r = (n: number | null) => (n === null ? '—' : Math.round(n).toLocaleString());
@@ -14,15 +15,14 @@ export function BurnCompareCard() {
   const { data } = useStore();
   if (!data.health.connected) return null;
   const cmp = burnComparison(data);
-  const kg = currentWeightKg(data);
   const t = cmp.today;
 
   return (
     <Card>
       <H>🔥 Burn: steps vs Apple</H>
       <Sub style={{ marginBottom: 10 }}>
-        Active calories from steps = steps × {Math.round(kg * 10) / 10} kg × 0.0004 ({fmtWeight(kg, data.profile.units)}, flat ground, so a
-        floor). Your daily target now uses this, not Apple’s Active Energy.
+        Each day: resting burn from the formula (your weight that day, height and age) + steps × your weight that day (kg) × 0.0004.
+        Flat ground, so a floor. Uses that day’s weigh-in, or your last one before it. Your daily target uses the step version.
       </Sub>
 
       <Row style={{ gap: 10 }}>
@@ -48,21 +48,21 @@ export function BurnCompareCard() {
         />
       </Row>
       <Sub style={{ marginTop: 8 }}>
-        Total = resting burn ({r(bmr(data.profile, kg))} cal/day, from your weight, height
-        and age) + active calories. Difference = Apple total − step total.
+        Total = resting burn ({r(cmp.avg?.bmr ?? null)} cal/day on average) + active calories. Difference = Apple total − step total.
       </Sub>
 
       {/* Day by day */}
       <View style={{ marginTop: 14 }}>
         <Row style={{ paddingBottom: 6, borderBottomWidth: 1, borderColor: C.line }}>
           <Cell w={44} bold>Day</Cell>
+          <Cell bold>Weight</Cell>
           <Cell bold>Steps</Cell>
           <Cell bold>Step total</Cell>
           <Cell bold>Apple total</Cell>
           <Cell bold>Diff</Cell>
         </Row>
         {[t, ...cmp.days].map((d) => (
-          <DayRow key={d.date} d={d} />
+          <DayRow key={d.date} d={d} units={data.profile.units} />
         ))}
       </View>
 
@@ -118,11 +118,12 @@ function Line({ label, total, active, strong }: { label: string; total: number |
   );
 }
 
-function DayRow({ d }: { d: BurnDay }) {
+function DayRow({ d, units }: { d: BurnDay; units: Units }) {
   return (
     <View style={{ paddingVertical: 6, borderBottomWidth: 1, borderColor: C.line }}>
       <Row>
         <Cell w={44}>{d.partial ? 'Today' : dayShort(d.date)}</Cell>
+        <Cell>{fmtWeight(d.kg, units)}</Cell>
         <Cell>{r(d.steps)}</Cell>
         <Cell>{r(d.stepTotal)}</Cell>
         <Cell>{r(d.appleTotal)}</Cell>

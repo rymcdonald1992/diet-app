@@ -54,6 +54,13 @@ export function currentWeightKg(data: AppData): number {
   return latest ? latest.kg : data.profile.startWeightKg;
 }
 
+/** Your weight on a date: that day's weigh-in, else the most recent one before it, else your starting weight. */
+export function weightOn(data: AppData, date: string): number {
+  let best: WeighIn | undefined;
+  for (const w of data.weighIns) if (w.date <= date && (!best || w.date > best.date)) best = w;
+  return best ? best.kg : data.profile.startWeightKg;
+}
+
 export function latestWeighIn(w: WeighIn[]): WeighIn | undefined {
   return [...w].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
 }
@@ -79,30 +86,37 @@ export function stepActiveKcal(steps: number, kg: number): number {
   return steps * kg * STEP_KCAL_PER_KG;
 }
 
+/** One day's burn: resting (formula, that day's weight) + step-based active (that day's steps × that day's weight). */
+export function dayBurn(data: AppData, date: string): { kg: number; bmr: number; steps: number | null; active: number | null } {
+  const kg = weightOn(data, date);
+  const steps = data.health.steps[date] ?? null;
+  return { kg, bmr: bmr(data.profile, kg), steps, active: steps ? stepActiveKcal(steps, kg) : null };
+}
+
+/** The last 7 full days that have step data, each worked out with its own weigh-in. */
+function stepDays7(data: AppData) {
+  const t = today();
+  return Array.from({ length: 7 }, (_, i) => dayBurn(data, addDays(t, -(i + 1)))).filter((d) => d.active !== null);
+}
+
 /** Average step-based active kcal over the last 7 full days with step data (needs at least 3), else null. */
 export function avgStepActive7(data: AppData): number | null {
-  const kg = currentWeightKg(data);
-  const t = today();
-  const days: number[] = [];
-  for (let i = 1; i <= 7; i++) {
-    const n = data.health.steps[addDays(t, -i)];
-    if (n && n > 0) days.push(stepActiveKcal(n, kg));
-  }
-  return days.length >= 3 ? days.reduce((a, b) => a + b, 0) / days.length : null;
+  const days = stepDays7(data);
+  return days.length >= 3 ? days.reduce((a, d) => a + d.active!, 0) / days.length : null;
 }
 
 /**
- * Daily calories burned. With Apple Health steps (at least 3 days) this is resting burn (BMR) +
- * your 7-day average of step-based active calories; otherwise the activity-level estimate.
+ * Daily calories burned. With Apple Health steps (at least 3 days) this is the 7-day average of
+ * resting burn (BMR) + step-based active calories, each day using that day's weigh-in; otherwise the activity-level estimate.
  * Apple's own Active Energy isn't used: it's much less accurate than its step count.
  */
 export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } {
   const p = data.profile;
-  const w = currentWeightKg(data);
-  const stepActive = data.health.connected ? avgStepActive7(data) : null;
+  // Average of each day's (resting + steps), each day using that day's weigh-in.
   // Steps only: workouts (soccer, rowing, lifting…) add nothing, so this stays a conservative floor.
-  if (stepActive !== null) return { kcal: bmr(p, w) + stepActive, fromHealth: true };
-  return { kcal: tdee(p, w), fromHealth: false };
+  const days = data.health.connected ? stepDays7(data) : [];
+  if (days.length >= 3) return { kcal: days.reduce((a, d) => a + d.bmr + d.active!, 0) / days.length, fromHealth: true };
+  return { kcal: tdee(p, currentWeightKg(data)), fromHealth: false };
 }
 
 export function calorieTarget(data: AppData): number {

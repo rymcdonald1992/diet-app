@@ -1,5 +1,5 @@
 // Total burn two ways: resting (BMR) + step-based active calories vs resting + Apple's Active Energy.
-import { addDays, bmr, currentWeightKg, stepActiveKcal, today } from './calc';
+import { addDays, dayBurn, today } from './calc';
 import { isTaskDone } from './tasks';
 import { AppData } from './types';
 import { workoutsOn } from './water';
@@ -7,6 +7,7 @@ import { workoutsOn } from './water';
 export type BurnDay = {
   date: string;
   partial: boolean; // today: resting burn counted only up to now
+  kg: number; // that day's weigh-in (or the latest one before it)
   bmr: number;
   steps: number | null;
   stepActive: number | null;
@@ -27,17 +28,17 @@ function compare(bmrKcal: number, stepActive: number | null, appleActive: number
 }
 
 export function burnDay(data: AppData, date: string, now = new Date()): BurnDay {
-  const kg = currentWeightKg(data);
-  const fullBmr = bmr(data.profile, kg);
+  const day = dayBurn(data, date);
   const partial = date === today();
   const frac = partial ? (now.getHours() * 60 + now.getMinutes()) / 1440 : 1;
-  const b = fullBmr * frac;
-  const steps = data.health.steps[date] ?? null;
-  const stepActive = steps ? stepActiveKcal(steps, kg) : null;
+  const b = day.bmr * frac;
+  const steps = day.steps;
+  const stepActive = day.active;
   const appleActive = data.health.active?.[date] ?? null;
   return {
     date,
     partial,
+    kg: day.kg,
     bmr: b,
     steps,
     stepActive,
@@ -56,7 +57,7 @@ export function burnComparison(data: AppData, now = new Date()) {
   const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
   const avg = both.length
     ? (() => {
-        const b = bmr(data.profile, currentWeightKg(data));
+        const b = mean(both.map((d) => d.bmr));
         const stepActive = mean(both.map((d) => d.stepActive!));
         const appleActive = mean(both.map((d) => d.appleActive!));
         return { days: both.length, steps: mean(both.map((d) => d.steps!)), bmr: b, stepActive, appleActive, ...compare(b, stepActive, appleActive) };
