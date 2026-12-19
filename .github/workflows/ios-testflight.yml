@@ -85,6 +85,9 @@ jobs:
         run: |
           RUNTIME=$(npx expo-updates runtimeversion:resolve --platform ios | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).runtimeVersion))")
           echo "Runtime fingerprint: $RUNTIME"
+          # Build exactly this fingerprint into the app, so it always matches the instant updates,
+          # which are published for the fingerprint computed this same way on Linux.
+          echo "EXPO_UPDATES_FINGERPRINT_OVERRIDE=$RUNTIME" >> "$GITHUB_ENV"
           echo "Runtime fingerprint (instant updates must match): \`$RUNTIME\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Typecheck and lint
@@ -144,6 +147,20 @@ jobs:
           plutil -p "$RUNNER_TEMP/entitlements.plist" || true
           grep -q "com.apple.developer.healthkit" "$RUNNER_TEMP/entitlements.plist" \
             || { echo "::error::HealthKit entitlement missing from the archived app — Apple Health would not work. Send this log to Claude."; exit 1; }
+
+      - name: Check update fingerprint
+        run: |
+          APP=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app | head -1)
+          FP_FILE=$(find "$APP" -path "*EXUpdates.bundle*" -name fingerprint | head -1)
+          BUILT=$(cat "$FP_FILE" 2>/dev/null || true)
+          echo "Fingerprint in app: ${BUILT:-none} (expected $EXPO_UPDATES_FINGERPRINT_OVERRIDE)"
+          if [ -z "$BUILT" ]; then
+            echo "::warning::Couldn't find the fingerprint file in the app; bundles found:"
+            find "$APP" -name "*.bundle" -maxdepth 4
+          elif [ "$BUILT" != "$EXPO_UPDATES_FINGERPRINT_OVERRIDE" ]; then
+            echo "::error::The app's update fingerprint (${BUILT:-none}) doesn't match $EXPO_UPDATES_FINGERPRINT_OVERRIDE, so it couldn't receive instant updates."
+            exit 1
+          fi
 
       - name: Check bundled frameworks
         run: |

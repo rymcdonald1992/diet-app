@@ -8,7 +8,7 @@ import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../
 import { WorkoutsCard } from '../components/WorkoutsCard';
 import { HealthCard } from '../components/HealthCard';
 import { DB_CREDIT } from '../foodDb';
-import { versionLabel } from '../updates';
+import { checkForUpdateNow, restartIntoUpdate, updateDetails, versionLabel } from '../updates';
 import { clearApiKey, getApiKey, setApiKey } from '../ai';
 import { useStore } from '../store';
 import { DEFAULT_DATA, SavedFood } from '../types';
@@ -22,6 +22,8 @@ export function MeScreen() {
   const [editing, setEditing] = useState<SavedFood | null>(null);
   const [editingRecipe, setEditingRecipe] = useState<SavedFood | null>(null);
   const [hasKey, setHasKey] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState('');
   const [keyText, setKeyText] = useState('');
   useEffect(() => {
     getApiKey().then((k) => setHasKey(!!k)).catch(() => {});
@@ -317,7 +319,28 @@ export function MeScreen() {
           Everything is stored only on this phone. Export a backup now and then (save it to Notes or Files).
         </Sub>
         <Sub style={{ marginBottom: 10 }}>{DB_CREDIT} Barcode data: Open Food Facts (openfoodfacts.org), ODbL.</Sub>
-        <Sub style={{ marginBottom: 10 }}>{versionLabel()}</Sub>
+        <Sub>{versionLabel()}</Sub>
+        {updateDetails() ? <Sub style={{ fontSize: 12 }}>{updateDetails()}</Sub> : null}
+        <Row style={{ gap: 8, marginTop: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+          <Button
+            small
+            kind="ghost"
+            title={checking ? 'Checking…' : 'Check for updates'}
+            disabled={checking}
+            onPress={async () => {
+              setChecking(true);
+              const r = await checkForUpdateNow();
+              setChecking(false);
+              setUpdateStatus(r.status);
+              if (r.ready)
+                Alert.alert('Update ready', 'Restart into the new version now?', [
+                  { text: 'Later', style: 'cancel' },
+                  { text: 'Restart now', onPress: () => restartIntoUpdate().catch(() => {}) },
+                ]);
+            }}
+          />
+        </Row>
+        {updateStatus ? <Sub style={{ marginBottom: 10, fontSize: 12 }}>{updateStatus}</Sub> : null}
         <Button kind="ghost" title="Export backup" onPress={() => Share.share({ message: JSON.stringify(data) })} />
         <Button
           kind="danger"

@@ -40,6 +40,27 @@ export function useOtaUpdates() {
   }, []);
 }
 
+/** Manual check from the Me tab: returns a short status line, including any error. */
+export async function checkForUpdateNow(): Promise<{ status: string; ready: boolean }> {
+  if (!Updates.isEnabled) return { status: 'Instant updates are off in this build.', ready: false };
+  try {
+    const res = await Updates.checkForUpdateAsync();
+    if (!res.isAvailable) return { status: `Up to date (${res.reason ?? 'no newer update'}).`, ready: false };
+    const got = await Updates.fetchUpdateAsync();
+    return got.isNew ? { status: 'Update downloaded.', ready: true } : { status: 'Already have the latest update.', ready: false };
+  } catch (e) {
+    return { status: `Check failed: ${e instanceof Error ? e.message : String(e)}`, ready: false };
+  }
+}
+
+export const restartIntoUpdate = () => Updates.reloadAsync();
+
+/** Runtime fingerprint and channel this build asks for, for troubleshooting. */
+export function updateDetails(): string {
+  if (!Updates.isEnabled) return '';
+  return `runtime ${(Updates.runtimeVersion ?? '?').slice(0, 8)} · channel ${Updates.channel ?? '?'}`;
+}
+
 /** "App code: update 3f2a1c (Dec 19, 4:05 PM)" or "App code: built in" for the Me tab. */
 export function versionLabel(): string {
   const b = 'App code:';
