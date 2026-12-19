@@ -1,4 +1,4 @@
-import { ACTIVITY, AppData, Macros, Profile, Units, WeighIn, Workout } from './types';
+import { ACTIVITY, AppData, Macros, Profile, Units, WeighIn } from './types';
 
 export const KG_PER_LB = 0.45359237;
 export const ML_PER_OZ = 29.5735;
@@ -54,6 +54,13 @@ export function currentWeightKg(data: AppData): number {
   return latest ? latest.kg : data.profile.startWeightKg;
 }
 
+/** Your weight on a date: that day's weigh-in, else the most recent one before it, else your starting weight. */
+export function weightOn(data: AppData, date: string): number {
+  let best: WeighIn | undefined;
+  for (const w of data.weighIns) if (w.date <= date && (!best || w.date > best.date)) best = w;
+  return best ? best.kg : data.profile.startWeightKg;
+}
+
 export function latestWeighIn(w: WeighIn[]): WeighIn | undefined {
   return [...w].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
 }
@@ -69,28 +76,47 @@ export function tdee(p: Profile, weightKg: number): number {
   return bmr(p, weightKg) * f;
 }
 
+// ---------- active calories from steps ----------
+// Walking burns ~0.5 kcal per kg per km above resting, and 1 km is ~1,300 steps:
+// 0.5 / 1300 ≈ 0.000385, rounded to 0.0004 kcal per kg per step (0.4 per kg per 1,000 steps).
+// Assumes flat ground, so it's a floor: hills burn more. Misses non-step exercise (lifting, cycling).
+export const STEP_KCAL_PER_KG = 0.0004;
+
+export function stepActiveKcal(steps: number, kg: number): number {
+  return steps * kg * STEP_KCAL_PER_KG;
+}
+
+/** One day's burn: resting (formula, that day's weight) + step-based active (that day's steps × that day's weight). */
+export function dayBurn(data: AppData, date: string): { kg: number; bmr: number; steps: number | null; active: number | null } {
+  const kg = weightOn(data, date);
+  const steps = data.health.steps[date] ?? null;
+  return { kg, bmr: bmr(data.profile, kg), steps, active: steps ? stepActiveKcal(steps, kg) : null };
+}
+
+/** The last 7 full days that have step data, each worked out with its own weigh-in. */
+function stepDays7(data: AppData) {
+  const t = today();
+  return Array.from({ length: 7 }, (_, i) => dayBurn(data, addDays(t, -(i + 1)))).filter((d) => d.active !== null);
+}
+
+/** Average step-based active kcal over the last 7 full days with step data (needs at least 3), else null. */
+export function avgStepActive7(data: AppData): number | null {
+  const days = stepDays7(data);
+  return days.length >= 3 ? days.reduce((a, d) => a + d.active!, 0) / days.length : null;
+}
+
 /**
- * Daily calories burned. With Apple Health connected (and at least 3 days of data) this is
- * resting burn + your real 7-day average of active calories; otherwise the activity-level estimate.
+ * Daily calories burned. With Apple Health steps (at least 3 days) this is the 7-day average of
+ * resting burn (BMR) + step-based active calories, each day using that day's weigh-in; otherwise the activity-level estimate.
+ * Apple's own Active Energy isn't used: it's much less accurate than its step count.
  */
 export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } {
   const p = data.profile;
-  const w = currentWeightKg(data);
-  const h = data.health;
-  // Apple Health misses workouts done without the watch, so add those back (averaged over the week).
-  if (h.connected && h.avgActive7 !== null)
-    return { kcal: bmr(p, w) + h.avgActive7 + untrackedWorkoutKcalWeekly(data) / 7, fromHealth: true };
-  return { kcal: tdee(p, w), fromHealth: false };
-}
-
-/** Calories a workout burns beyond resting: (METs − 1) × kg × hours. */
-export function workoutKcal(w: Workout, kg: number): number {
-  return Math.max(0, w.met - 1) * kg * (w.minutes / 60);
-}
-
-export function untrackedWorkoutKcalWeekly(data: AppData): number {
-  const kg = currentWeightKg(data);
-  return data.workouts.filter((w) => !w.tracked).reduce((s, w) => s + workoutKcal(w, kg), 0);
+  // Average of each day's (resting + steps), each day using that day's weigh-in.
+  // Steps only: workouts (soccer, rowing, lifting…) add nothing, so this stays a conservative floor.
+  const days = data.health.connected ? stepDays7(data) : [];
+  if (days.length >= 3) return { kcal: days.reduce((a, d) => a + d.bmr + d.active!, 0) / days.length, fromHealth: true };
+  return { kcal: tdee(p, currentWeightKg(data)), fromHealth: false };
 }
 
 export function calorieTarget(data: AppData): number {

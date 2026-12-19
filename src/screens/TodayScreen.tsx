@@ -4,8 +4,8 @@ import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { DidItCard } from '../components/DidItCard';
 import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
-import { addDays, currentWeightKg, fmtHM, fmtWater, macroTargets, prettyDate, sumMacros, today, workoutKcal } from '../calc';
-import { addWater as addWaterTo, waterGoalMl, waterServingMl, workoutsOn } from '../water';
+import { addDays, dailyBurn, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
+import { addWater as addWaterTo, waterGoalMl, waterServingMl } from '../water';
 import { useStore } from '../store';
 import { computeStreak } from '../streaks';
 import { Meal, MEAL_LABEL, MEALS } from '../types';
@@ -19,6 +19,11 @@ export function TodayScreen() {
   const eaten = sumMacros(entries);
   const target = macroTargets(data);
   const left = target.calories - eaten.calories;
+  // Deficit = what you burn in a day minus what you've eaten. Green while you're within target, red once over.
+  const burnInfo = dailyBurn(data);
+  const burn = Math.round(burnInfo.kcal);
+  const deficit = Math.round(burn - eaten.calories);
+  const good = left >= 0;
   const water = data.water[date] ?? 0;
   const done = data.habitsDone[date] ?? [];
   const streak = computeStreak(data, 'target');
@@ -26,8 +31,6 @@ export function TodayScreen() {
 
   const goal = { ml: waterGoalMl(data) };
   const serving = waterServingMl(data);
-  const workouts = workoutsOn(data, date);
-  const kg = currentWeightKg(data);
   const addWater = (ml: number) => update((d) => addWaterTo(d, date, ml));
 
   const toggleHabit = (h: string) =>
@@ -55,7 +58,7 @@ export function TodayScreen() {
       <Card>
         <Row style={{ gap: 16 }}>
           <Ring value={eaten.calories} max={target.calories}>
-            <Text style={{ fontSize: 28, fontWeight: '800', color: left < 0 ? C.danger : C.text }}>
+            <Text style={{ fontSize: 28, fontWeight: '800', color: good ? C.primary : C.danger }}>
               {Math.abs(Math.round(left))}
             </Text>
             <Sub>{left < 0 ? 'over' : 'left'}</Sub>
@@ -69,9 +72,34 @@ export function TodayScreen() {
             <MacroRow label="Fat" value={eaten.fat} max={target.fat} color={C.fat} />
           </View>
         </Row>
-        {data.health.connected && data.health.todayActive !== null && date === today() && (
-          <Sub style={{ marginTop: 10 }}>❤️ Active today: {data.health.todayActive} cal (Apple Health)</Sub>
-        )}
+        <View
+          style={{
+            marginTop: 14,
+            borderRadius: 14,
+            padding: 14,
+            backgroundColor: good ? C.primarySoft : C.dangerSoft,
+            borderWidth: 2,
+            borderColor: good ? C.primary : C.danger,
+          }}
+        >
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Stat label="🔥 Burned" value={burn} color={C.text} />
+            <Text style={{ fontSize: 22, color: C.sub, fontWeight: '700' }}>−</Text>
+            <Stat label="🍽️ Eaten" value={Math.round(eaten.calories)} color={C.text} />
+            <Text style={{ fontSize: 22, color: C.sub, fontWeight: '700' }}>=</Text>
+            <Stat label={deficit >= 0 ? 'Deficit' : 'Surplus'} value={Math.abs(deficit)} color={good ? C.primary : C.danger} />
+          </Row>
+          <Text style={{ marginTop: 10, fontSize: 15, fontWeight: '700', color: good ? C.primary : C.danger }}>
+            {good
+              ? `✅ In a deficit · ${Math.round(left)} cal left before you go over target`
+              : deficit > 0
+                ? `⚠️ ${Math.round(-left)} cal over target · deficit smaller than planned`
+                : '🚨 Ate more than you burn · this day adds weight'}
+          </Text>
+          <Sub style={{ marginTop: 4 }}>
+            {burnInfo.fromHealth ? 'Burn = resting + active calories from your 7-day average steps' : 'Burn estimated from your activity level'}
+          </Sub>
+        </View>
         {streak.current > 0 && (
           <View style={{ marginTop: 12, backgroundColor: '#FFF7ED', borderRadius: 10, padding: 10 }}>
             <Text style={{ color: '#C2410C', fontWeight: '600' }}>
@@ -152,13 +180,6 @@ export function TodayScreen() {
           </Sub>
         </Row>
         <Bar value={water} max={goal.ml} color={C.water} />
-        {workouts
-          .filter((w) => !w.tracked)
-          .map((w) => (
-            <Text key={w.id} style={{ marginTop: 6, color: C.text, fontSize: 13 }}>
-              {w.emoji} {w.name} today at {fmtHM(w.time)}: about {Math.round(workoutKcal(w, kg))} cal burned that your watch won’t see.
-            </Text>
-          ))}
         <Row style={{ gap: 8, marginTop: 12 }}>
           <Button small kind="ghost" title="− Glass" onPress={() => addWater(-glass)} />
           <Button small title={`+ ${fmtWater(serving, data.profile.units)}`} onPress={() => addWater(serving)} style={{ flex: 1 }} />
@@ -194,6 +215,15 @@ function MacroRow({ label, value, max, color }: { label: string; value: number; 
         </Sub>
       </Row>
       <Bar value={value} max={max} color={color} />
+    </View>
+  );
+}
+
+function Stat({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Text style={{ fontSize: 26, fontWeight: '800', color }}>{value.toLocaleString()}</Text>
+      <Text style={{ fontSize: 12, fontWeight: '600', color: C.sub, marginTop: 2 }}>{label}</Text>
     </View>
   );
 }

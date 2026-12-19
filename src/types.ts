@@ -72,7 +72,7 @@ export type Profile = {
   habits: string[];
 };
 
-/** A weekly workout, e.g. Sunday soccer. Untracked ones (no watch on) are added to calories burned. */
+/** A weekly workout, e.g. Sunday soccer. Used for reminders and the checklist; its calories are NOT added to burn. */
 export type Workout = {
   id: string;
   emoji: string;
@@ -80,8 +80,8 @@ export type Workout = {
   weekday: number; // 0 = Sunday … 6 = Saturday
   time: string; // "HH:MM" start
   minutes: number;
-  met: number; // intensity (METs): 4 light … 10 very hard
-  tracked: boolean; // true if the watch records it (Apple Health already counts it)
+  met: number; // intensity (METs): no longer used
+  tracked: boolean; // no longer used (burn comes from steps only)
 };
 
 export type PlanItem = Macros & {
@@ -142,6 +142,7 @@ export type HealthSync = {
   avgActive7: number | null; // average active kcal over the last 7 full days
   todayActive: number | null; // active kcal so far today
   steps: Record<string, number>; // date -> step count (from Apple Health)
+  active: Record<string, number>; // date -> Apple's active kcal that day (today: so far)
   sleep: Record<string, { asleep: string; minutes: number }>; // night (evening date) -> fell asleep at (ISO), minutes asleep
   updatedAt: string | null; // ISO timestamp of last successful read
 };
@@ -223,6 +224,6 @@ export const DEFAULT_DATA: AppData = {
     { id: 'soccer-thu', emoji: '⚽', name: 'Soccer', weekday: 4, time: '20:00', minutes: 60, met: 8, tracked: false },
   ],
   barcodeCache: {},
-  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, sleep: {} },
+  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, sleep: {} },
   bedLog: {},
 };

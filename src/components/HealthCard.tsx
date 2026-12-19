@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
+import { avgStepActive7 } from '../calc';
 import { connectHealth, readActiveEnergy } from '../health';
 import { useStore } from '../store';
 import { Button, C, Card, H, Row, Sub } from './ui';
@@ -12,7 +13,15 @@ export function HealthCard() {
 
   const refresh = async () => {
     const r = await readActiveEnergy();
-    if (r) update((d) => ({ ...d, health: { ...d.health, ...r, steps: { ...d.health.steps, ...r.steps }, sleep: { ...d.health.sleep, ...r.sleep }, updatedAt: new Date().toISOString() } }));
+    if (r) {
+      const { sleepChecked, ...reading } = r;
+      update((d) => {
+        // Nights just re-read replace what was saved, so an old nap-as-bedtime entry gets dropped.
+        const sleep = { ...d.health.sleep };
+        for (const n of sleepChecked) delete sleep[n];
+        return { ...d, health: { ...d.health, ...reading, steps: { ...d.health.steps, ...r.steps }, active: { ...d.health.active, ...r.active }, sleep: { ...sleep, ...r.sleep }, updatedAt: new Date().toISOString() } };
+      });
+    }
     return r;
   };
 
@@ -53,13 +62,13 @@ export function HealthCard() {
       ) : (
         <>
           <Row style={{ gap: 12, marginBottom: 8 }}>
-            <Stat label="Active today" value={h.todayActive !== null ? `${h.todayActive}` : '—'} />
-            <Stat label="7-day average" value={h.avgActive7 !== null ? `${h.avgActive7}` : '—'} />
+            <Stat label="Apple active today" value={h.todayActive !== null ? `${h.todayActive}` : '—'} />
+            <Stat label="Apple 7-day avg" value={h.avgActive7 !== null ? `${h.avgActive7}` : '—'} />
           </Row>
           <Sub style={{ marginBottom: 10 }}>
-            {h.avgActive7 !== null
-              ? 'Your daily target uses your resting burn + this 7-day average of active calories.'
-              : 'Needs at least 3 days of activity data. Until then your activity level setting is used.'}
+            {avgStepActive7(data) !== null
+              ? 'These are Apple’s Active Energy figures, shown for comparison. Your daily target uses resting burn + active calories worked out from your steps (see below).'
+              : 'Your daily target needs at least 3 days of step data. Until then your activity level setting is used.'}
             {h.updatedAt ? `  Updated ${new Date(h.updatedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.` : ''}
           </Sub>
           <Row style={{ gap: 8 }}>
@@ -68,7 +77,7 @@ export function HealthCard() {
               small
               kind="ghost"
               title="Disconnect"
-              onPress={() => update((d) => ({ ...d, health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, sleep: {} } }))}
+              onPress={() => update((d) => ({ ...d, health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, sleep: {} } }))}
             />
           </Row>
         </>
