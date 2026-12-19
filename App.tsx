@@ -107,7 +107,7 @@ function useHealthSync() {
     if (!connected) return;
     const run = () =>
       readActiveEnergy()
-        .then((r) => r && update((d) => ({ ...d, health: { ...d.health, ...r, steps: { ...d.health.steps, ...r.steps }, active: { ...(d.health.active ?? {}), ...r.active }, sleep: { ...d.health.sleep, ...r.sleep }, updatedAt: new Date().toISOString() } })))
+        .then((r) => r && update((d) => ({ ...d, health: { ...d.health, ...r, steps: { ...d.health.steps, ...r.steps }, active: { ...(d.health.active ?? {}), ...r.active }, resting: { ...(d.health.resting ?? {}), ...r.resting }, sleep: { ...d.health.sleep, ...r.sleep }, updatedAt: new Date().toISOString() } })))
         .catch(() => {});
     run();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && run());

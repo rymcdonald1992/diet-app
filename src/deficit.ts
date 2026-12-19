@@ -9,6 +9,8 @@ export type DayBalance = {
   /** Calories logged that day (false: nothing logged, so the deficit means little). */
   logged: boolean;
   resting: number;
+  /** 'apple': Apple Health's Resting Energy ('apple-avg': its recent average, for today); 'formula': from your stats. */
+  restingSource: 'apple' | 'apple-avg' | 'formula';
   /** Active calories: Apple Health for that day, or the activity-level estimate. */
   active: number;
   /** Workouts the watch can't see that you ticked off in "Did you do it?" that day. */
@@ -39,12 +41,31 @@ export function dayBalance(data: AppData, date: string): DayBalance {
   const kg = currentWeightKg(data);
   const entries = data.entries.filter((e) => e.date === date);
   const eaten = Math.round(sumMacros(entries).calories);
-  const resting = Math.round(bmr(data.profile, kg));
   const h = data.health;
+  const formula = bmr(data.profile, kg);
+  // Apple's Resting Energy, when the Watch recorded most of the day (a day it was off for hours would count low).
+  const appleOn = (d: string) => {
+    const v = h.connected ? h.resting?.[d] : undefined;
+    return v && v >= formula * 0.75 ? v : undefined;
+  };
+  let restingSource: DayBalance['restingSource'] = 'formula';
+  let restingKcal = formula;
+  if (!partial && appleOn(date)) {
+    restingKcal = appleOn(date)!;
+    restingSource = 'apple';
+  } else if (partial) {
+    // Today's resting total isn't in yet, so use the average of your recent full days.
+    const recent = Array.from({ length: 7 }, (_, i) => appleOn(addDays(date, -1 - i))).filter((v): v is number => !!v);
+    if (recent.length) {
+      restingKcal = recent.reduce((a, b) => a + b, 0) / recent.length;
+      restingSource = 'apple-avg';
+    }
+  }
+  const resting = Math.round(restingKcal);
   const healthActive = !h.connected ? undefined : partial ? (h.todayActive ?? undefined) : h.active?.[date];
   const source: DayBalance['source'] = healthActive !== undefined && healthActive > 0 ? 'health' : 'estimate';
   // Without Health data, use the activity level you picked (what the calorie target is built on).
-  const active = Math.round(source === 'health' ? healthActive! : tdee(data.profile, kg) - resting);
+  const active = Math.round(source === 'health' ? healthActive! : tdee(data.profile, kg) - formula);
   // Workouts the watch can't see count once you tick them off (the activity-level estimate already covers them).
   const done = new Set(data.tasksDone[date] ?? []);
   const extra = source === 'health' ? workoutsOn(data, date).filter((w) => !w.tracked) : [];
@@ -52,7 +73,7 @@ export function dayBalance(data: AppData, date: string): DayBalance {
   const workouts = extra.filter((w) => done.has(`workout:${w.id}`)).map(asItem);
   const unticked = extra.filter((w) => !done.has(`workout:${w.id}`)).map(asItem);
   const burned = resting + active + workouts.reduce((s, w) => s + w.kcal, 0);
-  return { date, eaten, logged: entries.length > 0, resting, active, workouts, unticked, burned, deficit: burned - eaten, source, partial };
+  return { date, eaten, logged: entries.length > 0, resting, restingSource, active, workouts, unticked, burned, deficit: burned - eaten, source, partial };
 }
 
 /** The last `n` days up to and including `end`, oldest first. */

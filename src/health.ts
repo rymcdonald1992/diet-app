@@ -1,11 +1,13 @@
 import { Platform } from 'react-native';
 import { addDays, today } from './calc';
 
-// Apple Health (HealthKit) — read-only. Reads Active Energy (calories burned by moving), Steps and Sleep.
+// Apple Health (HealthKit) — read-only. Reads Active Energy (calories burned by moving), Resting Energy
+// (what Apple estimates your body burns at rest, from your Health profile and the Watch), Steps and Sleep.
 // The library is loaded lazily and only on iOS, so the web preview and Expo Go (which lack the
 // native module) keep working without it.
 
 const ACTIVE = 'HKQuantityTypeIdentifierActiveEnergyBurned' as const;
+const RESTING = 'HKQuantityTypeIdentifierBasalEnergyBurned' as const;
 const STEPS = 'HKQuantityTypeIdentifierStepCount' as const;
 const SLEEP = 'HKCategoryTypeIdentifierSleepAnalysis' as const;
 const ASLEEP = new Set([1, 3, 4, 5]); // unspecified, core, deep, REM (not "in bed" or "awake")
@@ -30,8 +32,18 @@ export async function healthAvailable(): Promise<boolean> {
 export async function connectHealth(): Promise<boolean> {
   const hk = await load();
   if (!hk) return false;
-  await hk.requestAuthorization({ toRead: [ACTIVE, STEPS, SLEEP] });
+  await hk.requestAuthorization({ toRead: READ });
+  asked = true;
   return true;
+}
+
+const READ = [ACTIVE, RESTING, STEPS, SLEEP];
+let asked = false;
+/** People who connected before Resting Energy was added get asked for it once (no sheet if already answered). */
+async function askOnce(hk: HK) {
+  if (asked) return;
+  asked = true;
+  await hk.requestAuthorization({ toRead: READ }).catch(() => {});
 }
 
 function dayStart(iso: string): Date {
@@ -39,8 +51,8 @@ function dayStart(iso: string): Date {
   return new Date(y, m - 1, d);
 }
 
-async function activeBetween(hk: HK, start: Date, end: Date): Promise<number> {
-  const res = await hk.queryStatisticsForQuantity(ACTIVE, ['cumulativeSum'], {
+async function energyBetween(hk: HK, type: typeof ACTIVE | typeof RESTING, start: Date, end: Date): Promise<number> {
+  const res = await hk.queryStatisticsForQuantity(type, ['cumulativeSum'], {
     filter: { date: { startDate: start, endDate: end } },
     unit: 'kcal',
   });
@@ -72,6 +84,8 @@ export type HealthReading = {
   todayActive: number;
   /** Active kcal for each of the last 14 full days (days with none are left out). */
   active: Record<string, number>;
+  /** Apple's Resting Energy for each of the last 14 full days (days with none, e.g. no Watch, are left out). */
+  resting: Record<string, number>;
   steps: Record<string, number>;
   sleep: Record<string, { asleep: string; minutes: number }>;
 };
@@ -84,14 +98,19 @@ export type HealthReading = {
 export async function readActiveEnergy(): Promise<HealthReading | null> {
   const hk = await load();
   if (!hk) return null;
+  await askOnce(hk);
   const t = today();
-  const todayActive = await activeBetween(hk, dayStart(t), new Date());
+  const todayActive = await energyBetween(hk, ACTIVE, dayStart(t), new Date());
   const days: number[] = [];
   const active: Record<string, number> = {};
+  const resting: Record<string, number> = {};
   for (let i = 1; i <= 14; i++) {
     const d = addDays(t, -i);
-    const kcal = await activeBetween(hk, dayStart(d), dayStart(addDays(d, 1))).catch(() => 0);
+    const kcal = await energyBetween(hk, ACTIVE, dayStart(d), dayStart(addDays(d, 1))).catch(() => 0);
     if (kcal > 0) active[d] = Math.round(kcal);
+    const rest = await energyBetween(hk, RESTING, dayStart(d), dayStart(addDays(d, 1))).catch(() => 0);
+    // A day the Watch was off for hours under-counts, so keep only fairly complete days.
+    if (rest > 800) resting[d] = Math.round(rest);
     if (kcal > 0 && i <= 7) days.push(kcal);
   }
   // Steps for today and the last 7 days (for the daily report card). Days with none are left out.
@@ -109,5 +128,5 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
     if (s) sleep[night] = s;
   }
   const avgActive7 = days.length >= 3 ? days.reduce((a, b) => a + b, 0) / days.length : null;
-  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), active, steps, sleep };
+  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), active, resting, steps, sleep };
 }

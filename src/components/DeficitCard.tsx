@@ -10,8 +10,8 @@ const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 function Breakdown({ b }: { b: DayBalance }) {
   const parts = [
-    `resting ${n(b.resting)}`,
-    b.source === 'health' ? `active ${n(b.active)}${b.partial ? ' so far' : ''} (Apple Health)` : `active ≈ ${n(b.active)} (your activity level)`,
+    `resting ${n(b.resting)}${b.restingSource === 'apple' ? ' (Apple Health)' : b.restingSource === 'apple-avg' ? ' (Apple Health, recent average)' : ' (from your stats)'}`,
+    b.source === 'health' ? `active ${n(b.active)}${b.partial ? ' so far' : ''}${b.restingSource === 'formula' ? ' (Apple Health)' : ''}` : `active ≈ ${n(b.active)} (your activity level)`,
     ...b.workouts.map((w) => `${w.emoji} ${w.name} ${n(w.kcal)}`),
   ];
   return (
