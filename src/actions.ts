@@ -74,6 +74,33 @@ export function togglePlanEaten(d: AppData, date: string, meal: Meal, id: string
   return { ...d, planEaten: { ...d.planEaten, [date]: day }, entries: [...d.entries, entry] };
 }
 
+/** The diary entry on `date` that a planned food (from any weekday) was quick-logged to, if any. */
+export function quickLogged(d: AppData, date: string, meal: Meal, item: PlanItem): FoodEntry | undefined {
+  const ticked = d.planEaten[date]?.[item.id];
+  if (ticked) return d.entries.find((e) => e.id === ticked);
+  return d.entries.find((e) => e.date === date && e.meal === meal && e.name === item.name && e.servings === item.servings);
+}
+
+/** Plan tab "Log today": logs any day's planned food to `date`'s diary (ticks it if it's on that day's plan). Tapping again undoes it. */
+export function quickLogPlanItem(d: AppData, date: string, meal: Meal, item: PlanItem): AppData {
+  if (plannedFor(d, date, meal).some((x) => x.id === item.id)) return togglePlanEaten(d, date, meal, item.id);
+  const existing = quickLogged(d, date, meal, item);
+  if (existing) return removeEntry(d, existing.id);
+  const entry: FoodEntry = {
+    id: uid(),
+    date,
+    meal,
+    name: item.name,
+    servings: item.servings,
+    calories: item.calories,
+    protein: item.protein,
+    carbs: item.carbs,
+    fat: item.fat,
+    savedFoodId: item.savedFoodId,
+  };
+  return { ...d, entries: [...d.entries, entry] };
+}
+
 /** Deleting a diary entry that came from the plan also un-ticks it. */
 export function removeEntry(d: AppData, entryId: string): AppData {
   const e = d.entries.find((x) => x.id === entryId);

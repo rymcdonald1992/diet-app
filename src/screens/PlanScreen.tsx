@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { addPlanItem, copyDay, plannedOn, removePlanItem } from '../actions';
+import { addPlanItem, copyDay, plannedOn, quickLogged, quickLogPlanItem, removePlanItem } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
 import { calorieTarget, today, WEEK_ORDER, WEEKDAY_LONG, weekdayOf, WEEKDAYS } from '../calc';
@@ -42,7 +42,7 @@ export function PlanScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       <Text style={{ fontSize: 26, fontWeight: '800', color: C.text }}>My week</Text>
-      <Sub style={{ marginBottom: 12 }}>The same plan every week. Tick foods off on the Today tab as you eat them.</Sub>
+      <Sub style={{ marginBottom: 12 }}>The same plan every week. Tick foods off on the Today tab as you eat them, or tap + Today on any food to log it to today.</Sub>
 
       {/* Monday → Sunday */}
       <Row style={{ gap: 4, marginBottom: 12 }}>
@@ -108,6 +108,26 @@ export function PlanScreen() {
                     {Math.round(p.calories * p.servings)} cal · P {Math.round(p.protein * p.servings)}g
                   </Sub>
                 </View>
+                {(() => {
+                  const logged = !!quickLogged(data, today(), meal, p);
+                  return (
+                    <Pressable
+                      onPress={() => update((d) => quickLogPlanItem(d, today(), meal, p))}
+                      hitSlop={8}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                        marginRight: 4,
+                        backgroundColor: logged ? C.primary : C.bg,
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: logged ? '#fff' : C.primary }}>
+                        {logged ? '✓ Today' : '+ Today'}
+                      </Text>
+                    </Pressable>
+                  );
+                })()}
                 <Pressable onPress={() => update((d) => removePlanItem(d, day, meal, p.id))} hitSlop={10}>
                   <Text style={{ fontSize: 18, color: C.sub, paddingHorizontal: 6 }}>✕</Text>
                 </Pressable>
