@@ -19,7 +19,18 @@ export function HealthCard() {
         // Nights just re-read replace what was saved, so an old nap-as-bedtime entry gets dropped.
         const sleep = { ...d.health.sleep };
         for (const n of sleepChecked) delete sleep[n];
-        return { ...d, health: { ...d.health, ...reading, steps: { ...d.health.steps, ...r.steps }, active: { ...d.health.active, ...r.active }, sleep: { ...sleep, ...r.sleep }, updatedAt: new Date().toISOString() } };
+        return {
+          ...d,
+          health: {
+            ...d.health,
+            ...reading,
+            steps: { ...d.health.steps, ...r.steps },
+            active: { ...(d.health.active ?? {}), ...r.active },
+            resting: { ...(d.health.resting ?? {}), ...r.resting },
+            sleep: { ...sleep, ...r.sleep },
+            updatedAt: new Date().toISOString(),
+          },
+        };
       });
     }
     return r;
@@ -77,7 +88,7 @@ export function HealthCard() {
               small
               kind="ghost"
               title="Disconnect"
-              onPress={() => update((d) => ({ ...d, health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, sleep: {} } }))}
+              onPress={() => update((d) => ({ ...d, health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} } }))}
             />
           </Row>
         </>

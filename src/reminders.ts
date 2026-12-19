@@ -3,6 +3,8 @@ import { isEaten, plannedFor, plannedOn } from './actions';
 import { addDays, fmtHM, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
 import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
 import { waterDrunk, waterServingMl } from './water';
+import { recipeFor } from './recipes';
+import { amountSuffix } from './portions';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
 /** iOS keeps at most 64 pending notifications per app; keep one free for "send a test". */
@@ -111,7 +113,8 @@ export function slotsUsed(r: CustomReminder): number {
 /** Unique names of the foods planned for a weekday (0 = Sunday). */
 function foodsOnWeekday(data: AppData, weekday: number): string[] {
   const names = new Set<string>();
-  for (const meal of MEALS) for (const x of plannedOn(data, weekday, meal)) names.add(x.name);
+  for (const meal of MEALS)
+    for (const x of plannedOn(data, weekday, meal)) names.add(recipeFor(data, x.savedFoodId) ? `ingredients for ${x.name}` : x.name);
   return [...names];
 }
 
@@ -247,7 +250,7 @@ export function buildRequests(data: AppData): Req[] {
         dated.push({
           content: {
             title: `${MEAL_EMOJI[meal]} ${MEAL_LABEL[meal]} time`,
-            body: 'On your plan: ' + items.map((x) => (x.servings !== 1 ? `${x.name} ×${x.servings}` : x.name)).join(', '),
+            body: 'On your plan: ' + items.map((x) => x.name + amountSuffix(x).replace(' · ', ' ')).join(', '),
             sound: true,
             categoryIdentifier: CATEGORY.ate,
             data: { task: `meal:${meal}`, open: 'today' },

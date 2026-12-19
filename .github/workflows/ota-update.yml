@@ -1,0 +1,113 @@
+# Instant updates: publishes the app's JavaScript to EAS Update, so the phone gets new code
+# the next time the app opens, with no TestFlight build. Runs on every push to the app branch.
+#
+# Changes to native code (new native libraries, permissions, app.json plugins) change the app's
+# "fingerprint". Those updates only reach a build with the same fingerprint, so they wait for the
+# next TestFlight build instead of breaking the installed app.
+#
+# One-time setup: repository secret EXPO_TOKEN (expo.dev → Account settings → Access tokens).
+name: Instant update
+
+on:
+  push:
+    branches: [claude/vigilant-bohr-u5g8nl]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ota-update
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: 1
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice::Instant updates are off: add the EXPO_TOKEN repository secret to turn them on."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.skip != '1'
+
+      - uses: actions/setup-node@v4
+        if: steps.setup.outputs.skip != '1'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.setup.outputs.skip != '1'
+        run: npm ci
+
+      - name: Typecheck and lint
+        if: steps.setup.outputs.skip != '1'
+        run: |
+          npx tsc --noEmit
+          npx eslint .
+
+      - name: Link the Expo project (first run only)
+        if: steps.setup.outputs.skip != '1'
+        run: |
+          if node -e "process.exit(require('./app.json').expo.extra?.eas?.projectId ? 0 : 1)"; then
+            echo "Expo project already linked."
+            exit 0
+          fi
+          # eas init can't write to a dynamic app.config.js, so link with the static app.json only.
+          mv app.config.js "$RUNNER_TEMP/app.config.js"
+          npx eas-cli@latest init --non-interactive --force
+          mv "$RUNNER_TEMP/app.config.js" app.config.js
+          node -e "
+            const fs = require('fs'); const j = require('./app.json');
+            const id = j.expo.extra.eas.projectId;
+            j.expo.updates = { url: 'https://u.expo.dev/' + id, ...j.expo.updates };
+            fs.writeFileSync('app.json', JSON.stringify(j, null, 2) + '\n');
+            console.log('Linked Expo project', id);
+          "
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.json
+          git commit -m "Link the Expo project for instant updates"
+          git push
+          echo "### 🔗 Linked the Expo project. Run a TestFlight build next so the app can receive instant updates." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Make sure the update channel exists
+        if: steps.setup.outputs.skip != '1'
+        run: npx eas-cli@latest channel:create production --non-interactive || true
+
+      - name: Publish update
+        if: steps.setup.outputs.skip != '1'
+        run: |
+          RUNTIME=$(npx expo-updates runtimeversion:resolve --platform ios | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).runtimeVersion))")
+          MSG=$(git log -1 --pretty=%s)
+          npx eas-cli@latest update --channel production --platform ios --environment production \
+            --message "$MSG" --non-interactive
+          {
+            echo "### ⚡ Published instant update"
+            echo "\"$MSG\" — the app picks it up the next time it's opened."
+            echo ""
+            echo "Runtime fingerprint: \`$RUNTIME\` (only TestFlight builds with the same fingerprint get it)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check what the phone will be served
+        if: steps.setup.outputs.skip != '1'
+        run: |
+          PROJECT=$(node -p "require('./app.json').expo.extra.eas.projectId")
+          RUNTIME=$(npx expo-updates runtimeversion:resolve --platform ios | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).runtimeVersion))")
+          curl -sS -D headers.txt -o body.txt "https://u.expo.dev/$PROJECT" \
+            -H "expo-platform: ios" -H "expo-runtime-version: $RUNTIME" \
+            -H "expo-channel-name: production" -H "expo-protocol-version: 1" \
+            -H "accept: multipart/mixed,application/expo+json,application/json" || true
+          echo "== asked for runtime $RUNTIME"; echo "== headers"; cat headers.txt
+          echo "== body (start)"; head -c 1500 body.txt | tr -c '[:print:]\n' '.'; echo

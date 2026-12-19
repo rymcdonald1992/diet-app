@@ -19,6 +19,22 @@ export type SavedFood = Macros & {
   name: string;
   serving: string; // e.g. "1 cup", "100 g"
   barcode?: string; // scanning this barcode picks this food straight away
+  recipe?: Recipe; // set for recipes: macros above are per serving
+};
+
+/** One ingredient of a recipe, with the nutrition for the amount used in the whole recipe. */
+export type RecipeIngredient = Macros & {
+  id: string;
+  name: string;
+  amount: string;
+  match?: string; // food-database entry the nutrition came from (AI-scanned recipes)
+  check?: boolean; // AI-scanned and worth double-checking (no database match, or numbers disagree)
+};
+
+export type Recipe = {
+  servings: number; // how many servings the whole recipe makes
+  ingredients: RecipeIngredient[];
+  instructions: string; // one step per line
 };
 
 /** A packaged food found by barcode (nutrition per 100 g). */
@@ -40,7 +56,11 @@ export type FoodEntry = Macros & {
   meal: Meal;
   name: string;
   servings: number; // macros above are per serving
+  /** How it was measured, e.g. "½ cup" (servings still drive the math). */
+  amount?: string;
   savedFoodId?: string;
+  /** A one-off (e.g. an AI meal-photo estimate): never offered again as a recent food. */
+  oneOff?: boolean;
 };
 
 export type WeighIn = { date: string; kg: number };
@@ -69,6 +89,7 @@ export type Profile = {
   macroPct: { protein: number; carbs: number; fat: number }; // sums to 100
   waterGoalMl: number; // daily water goal
   stepGoal: number; // daily steps goal
+  proteinMinG: number; // protein target is at least this many grams a day
   habits: string[];
 };
 
@@ -88,6 +109,8 @@ export type PlanItem = Macros & {
   id: string;
   name: string;
   servings: number;
+  /** How it was measured, e.g. "½ cup". */
+  amount?: string;
   savedFoodId?: string;
 };
 
@@ -143,6 +166,7 @@ export type HealthSync = {
   todayActive: number | null; // active kcal so far today
   steps: Record<string, number>; // date -> step count (from Apple Health)
   active: Record<string, number>; // date -> Apple's active kcal that day (today: so far)
+  resting: Record<string, number>; // date -> Apple's Resting Energy for that whole day (shown for comparison only)
   sleep: Record<string, { asleep: string; minutes: number }>; // night (evening date) -> fell asleep at (ISO), minutes asleep
   updatedAt: string | null; // ISO timestamp of last successful read
 };
@@ -185,7 +209,8 @@ export const DEFAULT_DATA: AppData = {
     macroPct: { protein: 30, carbs: 40, fat: 30 },
     waterGoalMl: 3785, // 1 US gallon
     stepGoal: 12000,
-    habits: ['No snacking after 8pm', 'Walk 30 min', 'Ate vegetables'],
+    proteinMinG: 150,
+    habits: ['No snacking after 8pm', 'Walk 30 min'],
   },
   entries: [],
   savedFoods: [],
@@ -224,6 +249,6 @@ export const DEFAULT_DATA: AppData = {
     { id: 'soccer-thu', emoji: '⚽', name: 'Soccer', weekday: 4, time: '20:00', minutes: 60, met: 8, tracked: false },
   ],
   barcodeCache: {},
-  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, sleep: {} },
+  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
 };

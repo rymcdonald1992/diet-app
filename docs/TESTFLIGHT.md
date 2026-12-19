@@ -62,3 +62,15 @@ Then delete the key file from Files. GitHub keeps it encrypted and nobody can re
 - **New version:** run the workflow again. TestFlight offers the update and your data is kept.
 - **Every 90 days** TestFlight builds expire. Run the workflow again before then.
 - **Free build minutes:** a private repo gets 2,000 GitHub minutes a month, and Mac minutes count 10×, so you get roughly 6–8 builds a month for free.
+
+## 7. Instant updates (optional, recommended)
+Most app changes (screens, logic, reminders) can reach your phone in about 2–3 minutes, with no TestFlight build.
+
+1. Make a free account at **expo.dev/signup**.
+2. Go to **expo.dev → Account settings → Access tokens → Create token**. Name it `GitHub`, and copy the token.
+3. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**. **Name:** `EXPO_TOKEN`. **Secret:** paste the token.
+4. The first **Instant update** run links the app to a new Expo project and commits that link. Then run one more TestFlight build, so the installed app knows where to look for updates.
+
+After that, every change pushed to the app branch publishes an instant update. The app checks when you open it, downloads the update, and asks to **Restart now**. The **Me** tab footer shows which app code you're running.
+
+Changes to native code (a new native library, permission or Apple capability) can't be sent instantly. Those need a TestFlight build. An instant update made for new native code only goes to builds that have that native code, so it can't break the installed app.

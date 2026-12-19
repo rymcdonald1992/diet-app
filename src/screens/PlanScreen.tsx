@@ -2,8 +2,11 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { addPlanItem, copyDay, plannedOn, quickLogged, quickLogPlanItem, removePlanItem } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
+import { RecipeView } from '../components/RecipeView';
+import { recipeFor } from '../recipes';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
-import { calorieTarget, today, WEEK_ORDER, WEEKDAY_LONG, weekdayOf, WEEKDAYS } from '../calc';
+import { macroTargets, sumMacros, today, WEEK_ORDER, WEEKDAY_LONG, weekdayOf, WEEKDAYS } from '../calc';
+import { amountSuffix } from '../portions';
 import { useStore } from '../store';
 import { Meal, MEAL_LABEL, MEALS } from '../types';
 
@@ -15,15 +18,18 @@ export function PlanScreen() {
   const todayWd = weekdayOf(today());
   const [day, setDay] = useState(todayWd);
   const [adding, setAdding] = useState<Meal | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const [copyTo, setCopyTo] = useState<number[]>([]);
   const [copied, setCopied] = useState('');
 
-  const target = calorieTarget(data);
+  const goal = macroTargets(data);
+  const target = goal.calories;
   const dayCals = (wd: number) =>
     MEALS.flatMap((m) => plannedOn(data, wd, m)).reduce((a, x) => a + x.calories * x.servings, 0);
   const dayCount = (wd: number) => MEALS.reduce((a, m) => a + plannedOn(data, wd, m).length, 0);
   const selCals = dayCals(day);
+  const sel = sumMacros(MEALS.flatMap((m) => plannedOn(data, day, m)));
 
   const pickDay = (wd: number) => {
     setDay(wd);
@@ -83,9 +89,40 @@ export function PlanScreen() {
           Every {WEEKDAY_LONG[day]}
           {day === todayWd ? ' (today)' : ''}
         </Text>
-        <Sub style={{ marginTop: 4, color: selCals > target ? C.danger : C.sub }}>
-          Planned {Math.round(selCals)} of {target} cal
-          {selCals > target ? ' — over target' : selCals > 0 ? ` — ${Math.round(target - selCals)} to spare` : ''}
+        <Row style={{ gap: 8, marginTop: 12 }}>
+          {[
+            { label: 'Calories', have: sel.calories, want: goal.calories, unit: '', min: false },
+            { label: 'Protein', have: sel.protein, want: goal.protein, unit: 'g', min: true },
+            { label: 'Carbs', have: sel.carbs, want: goal.carbs, unit: 'g', min: false },
+            { label: 'Fat', have: sel.fat, want: goal.fat, unit: 'g', min: false },
+          ].map((m) => {
+            // Protein is a minimum (green once you reach it); calories go red when over.
+            const hit = m.min ? m.have >= m.want : false;
+            const over = !m.min && m.label === 'Calories' && m.have > m.want;
+            const color = hit ? C.primary : over ? C.danger : C.text;
+            return (
+              <View key={m.label} style={{ flex: m.label === 'Calories' ? 1.3 : 1, backgroundColor: C.bg, borderRadius: 10, padding: 8 }}>
+                <Text style={{ fontSize: 12, color: C.sub }}>{m.label}</Text>
+                <Text style={{ fontSize: 17, fontWeight: '700', color }}>
+                  {Math.round(m.have)}
+                  {m.unit}
+                </Text>
+                <Text style={{ fontSize: 11, color: C.sub }}>
+                  {m.min ? 'min ' : 'of '}
+                  {m.want}
+                  {m.unit}
+                </Text>
+              </View>
+            );
+          })}
+        </Row>
+        <Sub style={{ marginTop: 8, color: selCals > target || (selCals > 0 && sel.protein < goal.protein) ? C.danger : C.sub }}>
+          {selCals > target
+            ? `${Math.round(selCals - target)} cal over target`
+            : selCals > 0
+              ? `${Math.round(target - selCals)} cal to spare`
+              : 'Nothing planned yet'}
+          {selCals > 0 ? (sel.protein >= goal.protein ? ' · protein ✅' : ` · ${Math.round(goal.protein - sel.protein)} g protein short`) : ''}
         </Sub>
       </Card>
 
@@ -95,19 +132,24 @@ export function PlanScreen() {
           <Card key={meal}>
             <Row style={{ justifyContent: 'space-between' }}>
               <H>{MEAL_LABEL[meal]}</H>
-              <Sub>{Math.round(items.reduce((a, x) => a + x.calories * x.servings, 0))} cal</Sub>
+              <Sub>
+                {Math.round(items.reduce((a, x) => a + x.calories * x.servings, 0))} cal · P{' '}
+                {Math.round(items.reduce((a, x) => a + x.protein * x.servings, 0))}g
+              </Sub>
             </Row>
             {items.map((p) => (
               <Row key={p.id} style={{ paddingVertical: 8 }}>
-                <View style={{ flex: 1 }}>
+                <Pressable style={{ flex: 1 }} disabled={!recipeFor(data, p.savedFoodId)} onPress={() => setViewing(p.savedFoodId ?? null)}>
                   <Text style={{ fontSize: 15, color: C.text }}>
+                    {recipeFor(data, p.savedFoodId) ? '🍳 ' : ''}
                     {p.name}
-                    {p.servings !== 1 ? ` ×${p.servings}` : ''}
+                    {amountSuffix(p)}
                   </Text>
                   <Sub>
                     {Math.round(p.calories * p.servings)} cal · P {Math.round(p.protein * p.servings)}g
+                    {recipeFor(data, p.savedFoodId) ? ' · tap for recipe' : ''}
                   </Sub>
-                </View>
+                </Pressable>
                 {(() => {
                   const logged = !!quickLogged(data, today(), meal, p);
                   return (
@@ -189,6 +231,7 @@ export function PlanScreen() {
         You get a reminder at each meal time with what’s planned, and the Shop tab lists everything for the week.
       </Sub>
 
+      <RecipeView food={recipeFor(data, viewing ?? undefined)} onClose={() => setViewing(null)} />
       <AddFoodModal
         visible={adding !== null}
         date={today()}
@@ -200,6 +243,7 @@ export function PlanScreen() {
             addPlanItem(d, day, meal, {
               name: item.name,
               servings,
+              amount: item.amount,
               calories: item.calories,
               protein: item.protein,
               carbs: item.carbs,

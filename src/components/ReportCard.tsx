@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { addDays, dayShort, prettyDate, today, weekLabel, weekStart } from '../calc';
+import { dayBalance, fatEquivalent } from '../deficit';
 import { firstDataDate, Grade, GRADE_COLOR, gradeFor, reportFor } from '../report';
 import { useStore } from '../store';
 import { Button, C, Card, H, Row, Segmented, Sub } from './ui';
@@ -66,6 +67,20 @@ export function ReportCard({ date, setDate }: { date: string; setDate: (d: strin
           <Text style={{ flex: 1, fontSize: 13, color: C.sub, textAlign: 'right' }}>{x.detail}</Text>
         </Row>
       ))}
+      {(() => {
+        const b = dayBalance(data, date);
+        if (!b.logged) return null;
+        const ok = b.deficit >= 0;
+        return (
+          <Row style={{ paddingVertical: 6, gap: 10, borderTopWidth: 1, borderTopColor: C.line, marginTop: 4 }}>
+            <Text style={{ fontSize: 15, color: C.text, flexShrink: 0 }}>🔥 {ok ? 'Deficit' : 'Surplus'}</Text>
+            <Text style={{ flex: 1, fontSize: 13, color: C.sub, textAlign: 'right' }}>
+              <Text style={{ fontWeight: '700', color: ok ? C.primary : C.danger }}>{Math.abs(b.deficit).toLocaleString()} cal</Text>
+              {b.partial ? ' so far' : ''} · burned {b.burned.toLocaleString()} − ate {b.eaten.toLocaleString()} · {fatEquivalent(b.deficit, data.profile.units)}
+            </Text>
+          </Row>
+        );
+      })()}
 
       <Text style={{ fontSize: 13, color: C.sub, marginTop: 12, marginBottom: 6 }}>Last 7 days</Text>
       <Row style={{ justifyContent: 'space-between' }}>

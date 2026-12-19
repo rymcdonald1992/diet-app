@@ -2,9 +2,15 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
+import { DeficitCard } from '../components/DeficitCard';
 import { DidItCard } from '../components/DidItCard';
+import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
+import { RecipeView } from '../components/RecipeView';
+import { recipeFor } from '../recipes';
 import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
-import { addDays, dailyBurn, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
+import { addDays, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
+import { dayBalance } from '../deficit';
+import { amountSuffix } from '../portions';
 import { addWater as addWaterTo, waterGoalMl, waterServingMl } from '../water';
 import { useStore } from '../store';
 import { computeStreak } from '../streaks';
@@ -14,14 +20,17 @@ export function TodayScreen() {
   const { data, update } = useStore();
   const [date, setDate] = useState(today());
   const [adding, setAdding] = useState<Meal | null>(null);
+  const [snapping, setSnapping] = useState<Meal | null>(null);
+  // Recipe being viewed, and the planned item it came from (to tick it off from the recipe).
+  const [viewing, setViewing] = useState<{ foodId: string; meal?: Meal; planId?: string } | null>(null);
 
   const entries = data.entries.filter((e) => e.date === date);
   const eaten = sumMacros(entries);
   const target = macroTargets(data);
   const left = target.calories - eaten.calories;
-  // Deficit = what you burn in a day minus what you've eaten. Green while you're within target, red once over.
-  const burnInfo = dailyBurn(data);
-  const burn = Math.round(burnInfo.kcal);
+  // Deficit = that day's burn (formula resting + steps) minus what you've eaten. Green while within target, red once over.
+  const bal = dayBalance(data, date);
+  const burn = bal.burned;
   const deficit = Math.round(burn - eaten.calories);
   const good = left >= 0;
   const water = data.water[date] ?? 0;
@@ -97,7 +106,7 @@ export function TodayScreen() {
                 : '🚨 Ate more than you burn · this day adds weight'}
           </Text>
           <Sub style={{ marginTop: 4 }}>
-            {burnInfo.fromHealth ? 'Burn = resting + active calories from your 7-day average steps' : 'Burn estimated from your activity level'}
+            {bal.source === 'steps' ? `Burn = resting ${bal.resting.toLocaleString()} + ${(bal.steps ?? 0).toLocaleString()} steps${bal.partial ? ' so far' : ''} (${bal.active.toLocaleString()} cal)` : 'Burn = resting + activity-level estimate (no step data)'}
           </Sub>
         </View>
         {streak.current > 0 && (
@@ -108,6 +117,23 @@ export function TodayScreen() {
           </View>
         )}
       </Card>
+
+      <DeficitCard date={date} onPick={setDate} />
+
+      <Pressable
+        onPress={() => setSnapping(mealForNow())}
+        style={({ pressed }) => ({
+          backgroundColor: C.primary,
+          borderRadius: 14,
+          paddingVertical: 14,
+          alignItems: 'center',
+          marginBottom: 12,
+          opacity: pressed ? 0.8 : 1,
+        })}
+      >
+        <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>📸 Snap a meal</Text>
+        <Text style={{ color: '#E7F8EE', fontSize: 13, marginTop: 2 }}>AI estimates the calories from a photo</Text>
+      </Pressable>
 
       {MEALS.map((meal) => {
         const planned = plannedFor(data, date, meal);
@@ -121,26 +147,44 @@ export function TodayScreen() {
               <H>{MEAL_LABEL[meal]}</H>
               <Sub>{Math.round(mealCals)} cal</Sub>
             </Row>
-            {planned.map((p) => (
+            {planned.map((p) => {
+              const recipe = recipeFor(data, p.savedFoodId);
+              return (
               <Pressable
                 key={p.id}
-                onPress={() => update((d) => togglePlanEaten(d, date, meal, p.id))}
+                // Recipes open their ingredients and steps; the circle still ticks them off.
+                onPress={() =>
+                  recipe ? setViewing({ foodId: recipe.id, meal, planId: p.id }) : update((d) => togglePlanEaten(d, date, meal, p.id))
+                }
                 style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}
               >
-                <Check on={isEaten(data, date, p.id)} />
+                <Pressable onPress={() => update((d) => togglePlanEaten(d, date, meal, p.id))} hitSlop={10}>
+                  <Check on={isEaten(data, date, p.id)} />
+                </Pressable>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, color: isEaten(data, date, p.id) ? C.sub : C.text }}>
                     {p.name}
-                    {p.servings !== 1 ? ` ×${p.servings}` : ''}
+                    {amountSuffix(p)}
                   </Text>
-                  <Sub>{isEaten(data, date, p.id) ? 'Eaten · logged' : 'Planned — tap when eaten'}</Sub>
+                  <Sub>
+                    {recipe
+                      ? `🍳 Tap for recipe · ${isEaten(data, date, p.id) ? 'eaten' : 'tap ○ when eaten'}`
+                      : isEaten(data, date, p.id)
+                        ? 'Eaten · logged'
+                        : 'Planned — tap when eaten'}
+                  </Sub>
                 </View>
                 <Text style={{ color: C.sub }}>{Math.round(p.calories * p.servings)}</Text>
               </Pressable>
-            ))}
+              );
+            })}
             {logged.map((e) => (
               <Pressable
                 key={e.id}
+                onPress={() => {
+                  const r = recipeFor(data, e.savedFoodId);
+                  if (r) setViewing({ foodId: r.id });
+                }}
                 onLongPress={() =>
                   Alert.alert('Remove food?', e.name, [
                     { text: 'Cancel', style: 'cancel' },
@@ -155,7 +199,7 @@ export function TodayScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, color: C.text }}>
                     {e.name}
-                    {e.servings !== 1 ? ` ×${e.servings}` : ''}
+                    {amountSuffix(e)}
                   </Text>
                   <Sub>
                     P {Math.round(e.protein * e.servings)}g · C {Math.round(e.carbs * e.servings)}g · F{' '}
@@ -166,7 +210,10 @@ export function TodayScreen() {
               </Pressable>
             ))}
             {!planned.length && !logged.length && <Sub style={{ marginBottom: 4 }}>Nothing yet</Sub>}
-            <Button small kind="ghost" title="+ Add food" onPress={() => setAdding(meal)} style={{ marginTop: 8, alignSelf: 'flex-start' }} />
+            <Row style={{ gap: 8, marginTop: 8 }}>
+              <Button small kind="ghost" title="+ Add food" onPress={() => setAdding(meal)} />
+              <Button small kind="ghost" title="📸" onPress={() => setSnapping(meal)} />
+            </Row>
           </Card>
         );
       })}
@@ -199,7 +246,40 @@ export function TodayScreen() {
         </Card>
       )}
 
+      {snapping !== null && (
+        // Mounted only while open, so each snap starts fresh with the meal it was opened for.
+        <MealPhotoModal
+          visible
+          date={date}
+          meal={snapping}
+          onClose={() => setSnapping(null)}
+          onLog={(es) => {
+            update((d) => ({ ...d, entries: [...d.entries, ...es] }));
+            setSnapping(null);
+          }}
+        />
+      )}
       <AddFoodModal visible={adding !== null} date={date} meal={adding ?? 'breakfast'} onClose={() => setAdding(null)} />
+      {(() => {
+        const food = viewing ? recipeFor(data, viewing.foodId) : null;
+        const eaten = viewing?.planId ? isEaten(data, date, viewing.planId) : false;
+        return (
+          <RecipeView
+            food={food}
+            onClose={() => setViewing(null)}
+            actionLabel={viewing?.planId ? (eaten ? '↩︎ Mark not eaten' : '✓ Mark eaten') : undefined}
+            onAction={
+              viewing?.planId && viewing.meal
+                ? () => {
+                    const { meal, planId } = viewing;
+                    update((d) => togglePlanEaten(d, date, meal!, planId!));
+                    if (!eaten) setViewing(null);
+                  }
+                : undefined
+            }
+          />
+        );
+      })()}
     </ScrollView>
   );
 }

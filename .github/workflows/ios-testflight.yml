@@ -25,6 +25,10 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Compiler cache: native code that hasn't changed since the last build isn't recompiled.
+      USE_CCACHE: 1
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 3G
 
     steps:
       - uses: actions/checkout@v4
@@ -56,13 +60,58 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install ccache
+        run: |
+          brew install ccache
+          echo "CCACHE_DIR=$HOME/.ccache" >> "$GITHUB_ENV"
+
+      - name: Restore compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ hashFiles('package-lock.json') }}-
+            ccache-
+
+      - name: Restore CocoaPods download cache
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ hashFiles('package-lock.json') }}
+          restore-keys: pods-
+
+      - name: Runtime fingerprint
+        run: |
+          RUNTIME=$(npx expo-updates runtimeversion:resolve --platform ios | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).runtimeVersion))")
+          echo "Runtime fingerprint: $RUNTIME"
+          # Build exactly this fingerprint into the app, so it always matches the instant updates,
+          # which are published for the fingerprint computed this same way on Linux.
+          echo "EXPO_UPDATES_FINGERPRINT_OVERRIDE=$RUNTIME" >> "$GITHUB_ENV"
+          echo "Runtime fingerprint (instant updates must match): \`$RUNTIME\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Typecheck and lint
         run: |
           npx tsc --noEmit
           npx eslint .
 
       - name: Generate Xcode project
-        run: npx expo prebuild --platform ios --clean
+        run: |
+          set -o pipefail
+          npx expo prebuild --platform ios --clean 2>&1 | tee "$RUNNER_TEMP/prebuild.log"
+          # React Native downloads prebuilt frameworks while installing pods. If that download fails it
+          # silently "builds from source" and the app ships without ReactNativeDependencies.framework,
+          # which crashes at launch. Retry the pod install until the prebuilt download works.
+          for i in 1 2 3; do
+            grep -q "reverting to building from source" "$RUNNER_TEMP/prebuild.log" || break
+            echo "::warning::React Native prebuilt download failed (attempt $i); retrying pod install"
+            sleep $((i * 20))
+            (cd ios && pod install 2>&1) | tee "$RUNNER_TEMP/prebuild.log"
+          done
+          if grep -q "reverting to building from source" "$RUNNER_TEMP/prebuild.log"; then
+            echo "::error::Couldn't download React Native's prebuilt frameworks (repo.reactnative.dev). Run the workflow again in a few minutes."
+            exit 1
+          fi
 
       - name: Write App Store Connect API key
         run: |
@@ -89,6 +138,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO PROVISIONING_PROFILE_SPECIFIER="" \
             2>&1 | tee "$RUNNER_TEMP/archive.log" | grep -E "error:|warning: .*deprecated|\*\* ARCHIVE" || true
           test -d "$RUNNER_TEMP/app.xcarchive" || { echo "::error::Archive failed — see archive.log artifact"; tail -80 "$RUNNER_TEMP/archive.log"; exit 1; }
+          ccache -s || true
 
       - name: Check entitlements
         run: |
@@ -97,6 +147,40 @@ jobs:
           plutil -p "$RUNNER_TEMP/entitlements.plist" || true
           grep -q "com.apple.developer.healthkit" "$RUNNER_TEMP/entitlements.plist" \
             || { echo "::error::HealthKit entitlement missing from the archived app — Apple Health would not work. Send this log to Claude."; exit 1; }
+
+      - name: Check update fingerprint
+        run: |
+          APP=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app | head -1)
+          FP_FILE=$(find "$APP" -path "*EXUpdates.bundle*" -name fingerprint | head -1)
+          BUILT=$(cat "$FP_FILE" 2>/dev/null || true)
+          echo "Fingerprint in app: ${BUILT:-none} (expected $EXPO_UPDATES_FINGERPRINT_OVERRIDE)"
+          if [ -z "$BUILT" ]; then
+            echo "::warning::Couldn't find the fingerprint file in the app; bundles found:"
+            find "$APP" -name "*.bundle" -maxdepth 4
+          elif [ "$BUILT" != "$EXPO_UPDATES_FINGERPRINT_OVERRIDE" ]; then
+            echo "::error::The app's update fingerprint (${BUILT:-none}) doesn't match $EXPO_UPDATES_FINGERPRINT_OVERRIDE, so it couldn't receive instant updates."
+            exit 1
+          fi
+
+      - name: Check bundled frameworks
+        run: |
+          # Every @rpath framework the app or its frameworks link against must be inside the app,
+          # otherwise it crashes at launch ("Library not loaded").
+          APP=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app | head -1)
+          missing=""
+          for bin in "$APP/$(basename "$APP" .app)" "$APP"/Frameworks/*.framework/*; do
+            [ -f "$bin" ] && file "$bin" | grep -q "Mach-O" || continue
+            for dep in $(otool -L "$bin" | awk '/@rpath\/.*\.framework/ {print $1}'); do
+              fw=$(echo "$dep" | sed -E 's#@rpath/([^/]+\.framework)/.*#\1#')
+              [ -d "$APP/Frameworks/$fw" ] || missing="$missing $fw(needed by $(basename "$bin"))"
+            done
+          done
+          ls "$APP/Frameworks"
+          if [ -n "$missing" ]; then
+            echo "::error::Frameworks missing from the app, it would crash at launch:$missing"
+            exit 1
+          fi
+          echo "All linked frameworks are bundled."
 
       - name: Sign and upload to TestFlight
         run: |
@@ -110,7 +194,7 @@ jobs:
             <key>destination</key><string>upload</string>
             <key>teamID</key><string>${APPLE_TEAM_ID}</string>
             <key>signingStyle</key><string>automatic</string>
-            <key>uploadSymbols</key><true/>
+            <key>uploadSymbols</key><false/>
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict>
           </plist>

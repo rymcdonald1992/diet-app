@@ -64,6 +64,7 @@ export function togglePlanEaten(d: AppData, date: string, meal: Meal, id: string
     meal,
     name: item.name,
     servings: item.servings,
+    amount: item.amount,
     calories: item.calories,
     protein: item.protein,
     carbs: item.carbs,
