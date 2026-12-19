@@ -69,17 +69,39 @@ export function tdee(p: Profile, weightKg: number): number {
   return bmr(p, weightKg) * f;
 }
 
+// ---------- active calories from steps ----------
+// Walking burns ~0.5 kcal per kg per km above resting, and 1 km is ~1,300 steps:
+// 0.5 / 1300 ≈ 0.000385, rounded to 0.0004 kcal per kg per step (0.4 per kg per 1,000 steps).
+// Assumes flat ground, so it's a floor: hills burn more. Misses non-step exercise (lifting, cycling).
+export const STEP_KCAL_PER_KG = 0.0004;
+
+export function stepActiveKcal(steps: number, kg: number): number {
+  return steps * kg * STEP_KCAL_PER_KG;
+}
+
+/** Average step-based active kcal over the last 7 full days with step data (needs at least 3), else null. */
+export function avgStepActive7(data: AppData): number | null {
+  const kg = currentWeightKg(data);
+  const t = today();
+  const days: number[] = [];
+  for (let i = 1; i <= 7; i++) {
+    const n = data.health.steps[addDays(t, -i)];
+    if (n && n > 0) days.push(stepActiveKcal(n, kg));
+  }
+  return days.length >= 3 ? days.reduce((a, b) => a + b, 0) / days.length : null;
+}
+
 /**
- * Daily calories burned. With Apple Health connected (and at least 3 days of data) this is
- * resting burn + your real 7-day average of active calories; otherwise the activity-level estimate.
+ * Daily calories burned. With Apple Health steps (at least 3 days) this is resting burn (BMR) +
+ * your 7-day average of step-based active calories; otherwise the activity-level estimate.
+ * Apple's own Active Energy isn't used: it's much less accurate than its step count.
  */
 export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } {
   const p = data.profile;
   const w = currentWeightKg(data);
-  const h = data.health;
-  // Apple Health misses workouts done without the watch, so add those back (averaged over the week).
-  if (h.connected && h.avgActive7 !== null)
-    return { kcal: bmr(p, w) + h.avgActive7 + untrackedWorkoutKcalWeekly(data) / 7, fromHealth: true };
+  const stepActive = data.health.connected ? avgStepActive7(data) : null;
+  // Workouts done without the watch have no steps recorded either, so add those back (averaged over the week).
+  if (stepActive !== null) return { kcal: bmr(p, w) + stepActive + untrackedWorkoutKcalWeekly(data) / 7, fromHealth: true };
   return { kcal: tdee(p, w), fromHealth: false };
 }
 

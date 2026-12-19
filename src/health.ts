@@ -87,6 +87,7 @@ export type HealthReading = {
   avgActive7: number | null;
   todayActive: number;
   steps: Record<string, number>;
+  active: Record<string, number>;
   sleep: Record<string, { asleep: string; minutes: number }>;
   sleepChecked: string[]; // nights read from Health; any not in `sleep` had no real sleep (naps only, or none)
 };
@@ -102,10 +103,15 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
   const t = today();
   const todayActive = await activeBetween(hk, dayStart(t), new Date());
   const days: number[] = [];
+  const active: Record<string, number> = {};
+  if (todayActive > 0) active[t] = Math.round(todayActive);
   for (let i = 1; i <= 7; i++) {
     const d = addDays(t, -i);
     const kcal = await activeBetween(hk, dayStart(d), dayStart(addDays(d, 1)));
-    if (kcal > 0) days.push(kcal);
+    if (kcal > 0) {
+      days.push(kcal);
+      active[d] = Math.round(kcal);
+    }
   }
   // Steps for today and the last 7 days (for the daily report card). Days with none are left out.
   const steps: Record<string, number> = {};
@@ -126,5 +132,5 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
     if (s) sleep[night] = s;
   }
   const avgActive7 = days.length >= 3 ? days.reduce((a, b) => a + b, 0) / days.length : null;
-  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), steps, sleep, sleepChecked };
+  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), steps, active, sleep, sleepChecked };
 }

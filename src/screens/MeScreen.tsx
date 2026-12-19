@@ -5,6 +5,7 @@ import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
 import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../calc';
 import { WorkoutsCard } from '../components/WorkoutsCard';
 import { HealthCard } from '../components/HealthCard';
+import { BurnCompareCard } from '../components/BurnCompareCard';
 import { DB_CREDIT } from '../foodDb';
 import { useStore } from '../store';
 import { DEFAULT_DATA, SavedFood } from '../types';
@@ -31,7 +32,7 @@ export function MeScreen() {
           Protein {target.protein}g · Carbs {target.carbs}g · Fat {target.fat}g
         </Sub>
         <Sub style={{ marginTop: 6 }}>
-          You burn about {Math.round(dailyBurn(data).kcal)} cal/day{dailyBurn(data).fromHealth ? ' (from Apple Health)' : ' (estimated from your activity level)'}.
+          You burn about {Math.round(dailyBurn(data).kcal)} cal/day{dailyBurn(data).fromHealth ? ' (resting + your step-based active calories)' : ' (estimated from your activity level)'}.
           {p.calorieOverride ? ' Using your custom target.' : ''}
         </Sub>
         <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
@@ -99,6 +100,7 @@ export function MeScreen() {
       <WorkoutsCard />
 
       <HealthCard />
+      <BurnCompareCard />
 
       <Card>
         <H>✅ Daily habits</H>

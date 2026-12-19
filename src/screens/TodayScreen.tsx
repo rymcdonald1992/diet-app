@@ -99,8 +99,7 @@ export function TodayScreen() {
                 : '🚨 Ate more than you burn · this day adds weight'}
           </Text>
           <Sub style={{ marginTop: 4 }}>
-            {burnInfo.fromHealth ? 'Burn = resting + your 7-day average active calories (Apple Health)' : 'Burn estimated from your activity level'}
-            {data.health.connected && data.health.todayActive !== null && date === today() ? ` · ❤️ ${data.health.todayActive} active so far today` : ''}
+            {burnInfo.fromHealth ? 'Burn = resting + active calories from your 7-day average steps' : 'Burn estimated from your activity level'}
           </Sub>
         </View>
         {streak.current > 0 && (
