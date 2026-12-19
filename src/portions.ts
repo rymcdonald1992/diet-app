@@ -172,9 +172,14 @@ const TBSP: [RegExp, number][] = [
 
 /** Grams in one tablespoon of a food. Unknown foods use water (15 g), which is close for most liquids and sauces. */
 export function tbspGrams(name: string): number {
+  return tbspKnown(name) ?? 15;
+}
+
+/** Grams in one tablespoon, only if this kind of food is in the table. */
+function tbspKnown(name: string): number | undefined {
   const n = name.toLowerCase();
   for (const [re, g] of TBSP) if (re.test(n)) return g;
-  return 15;
+  return undefined;
 }
 
 export type AmountUnit = 'g' | 'oz' | 'tbsp' | 'tsp' | 'cup';
@@ -263,14 +268,15 @@ export function servingScale(name: string, serving: string): ServingScale {
   }
   // Fill in volume from weight (or weight from volume) with this food's typical density.
   const density = tbspGrams(name) / VOL_ML.tbsp; // g per ml
+  // Known foods (milk, oil, honey…) convert reliably; anything else is assumed to weigh like water.
+  const known = tbspKnown(name) !== undefined;
   if (ml === undefined && g !== undefined && startsWithMeasure) {
     ml = g / density;
-    guessed.push('cup', 'tbsp', 'tsp', 'ml');
+    if (!known) guessed.push('cup', 'tbsp', 'tsp', 'ml');
   }
-  if (g === undefined && metricMl !== undefined) g = metricMl; // labels in mL: 1 mL = 1 g
   if (g === undefined && ml !== undefined) {
     g = ml * density;
-    guessed.push('g', 'oz');
+    if (!known) guessed.push('g', 'oz');
   }
   if (ml !== undefined) {
     per.cup = ml / (VOL_ML.cup * cupScale);
