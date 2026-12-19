@@ -1,0 +1,25 @@
+# Asks the EAS Update server for the latest update the way the phone does, to debug delivery.
+name: Instant update check
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime:
+        description: Runtime fingerprint to ask for
+        required: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the update server
+        run: |
+          PROJECT=3b756ca4-40c8-4069-82b6-423909ab22e7
+          curl -sS -D headers.txt -o body.txt "https://u.expo.dev/$PROJECT" \
+            -H "expo-platform: ios" \
+            -H "expo-runtime-version: ${{ inputs.runtime }}" \
+            -H "expo-channel-name: production" \
+            -H "expo-protocol-version: 1" \
+            -H "accept: multipart/mixed,application/expo+json,application/json" || true
+          echo "== headers"; cat headers.txt
+          echo "== body (first 3000 bytes)"; head -c 3000 body.txt; echo
