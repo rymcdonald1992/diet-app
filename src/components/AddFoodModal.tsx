@@ -19,6 +19,7 @@ import { AmountUnit, countLabel, Portion, portionFor, unitGrams } from '../porti
 import { lookupBarcode, sameBarcode } from '../barcode';
 import { useStore } from '../store';
 import { ScanLabelButton } from './ScanLabelButton';
+import { MealPhotoModal } from './MealPhotoModal';
 import { ScannerModal } from './ScannerModal';
 import { FoodEntry, Macros, Meal, MEAL_LABEL, MEALS, SavedFood } from '../types';
 import { Button, C, Field, Row, s, Segmented, Sub } from './ui';
@@ -114,6 +115,7 @@ function AddFoodSheet({
   const [scanning, setScanning] = useState(false);
   const [looking, setLooking] = useState(false);
   const [pendingBarcode, setPendingBarcode] = useState<string | null>(null);
+  const [snapping, setSnapping] = useState(false);
 
   // manual form
   const [name, setName] = useState('');
@@ -468,6 +470,22 @@ function AddFoodSheet({
                   <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>▥ Scan</Text>
                 </Pressable>
               </View>
+              {!hideMeal && (
+                <Pressable
+                  onPress={() => setSnapping(true)}
+                  style={({ pressed }) => ({
+                    marginHorizontal: 16,
+                    marginTop: 8,
+                    paddingVertical: 11,
+                    borderRadius: 10,
+                    backgroundColor: C.primarySoft,
+                    alignItems: 'center',
+                    opacity: pressed ? 0.75 : 1,
+                  })}
+                >
+                  <Text style={{ color: C.primary, fontWeight: '700', fontSize: 15 }}>📸 Snap a meal · AI estimates the calories</Text>
+                </Pressable>
+              )}
               <FlatList
                 data={list}
                 keyboardShouldPersistTaps="handled"
@@ -543,6 +561,27 @@ function AddFoodSheet({
           )}
         </KeyboardAvoidingView>
       </SafeAreaView>
+      <MealPhotoModal
+        visible={snapping}
+        mealLabel={MEAL_LABEL[meal]}
+        onClose={() => setSnapping(false)}
+        onLog={(items) => {
+          const entries: FoodEntry[] = items.map((i) => ({
+            id: uid(),
+            date,
+            meal,
+            name: `${i.name} (${i.portion})`,
+            servings: i.amount,
+            calories: i.calories,
+            protein: i.protein,
+            carbs: i.carbs,
+            fat: i.fat,
+          }));
+          update((d) => ({ ...d, entries: [...d.entries, ...entries] }));
+          setSnapping(false);
+          onClose();
+        }}
+      />
       <ScannerModal visible={scanning} busy={looking} onCode={handleCode} onClose={() => setScanning(false)} />
     </Modal>
   );

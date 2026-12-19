@@ -1,4 +1,5 @@
-// AI scanning via the Claude API: a recipe photo → ingredients, servings and steps; a nutrition label → macros.
+// AI via the Claude API: a recipe photo → ingredients, servings and steps; a nutrition label → macros;
+// a meal photo → itemized calorie estimate, refined by follow-up questions.
 // The user's own API key is kept in the phone's secure storage (Keychain) and sent only to Anthropic.
 import type AnthropicT from '@anthropic-ai/sdk';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -117,8 +118,22 @@ If the photo is not a recipe, set is_recipe to false and leave the other fields 
 
 export class ScanError extends Error {}
 
-/** Send one photo and a prompt to Claude and get back JSON matching the schema. */
+type Msg = AnthropicT.Beta.Messages.BetaMessageParam;
+const photoTurn = (base64Jpeg: string, prompt: string): Msg => ({
+  role: 'user',
+  content: [
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64Jpeg } },
+    { type: 'text', text: prompt },
+  ],
+});
+
+/** Send a photo and a prompt to Claude and get back JSON matching the schema. */
 async function askClaude<T>(base64Jpeg: string, prompt: string, schema: object): Promise<T> {
+  return askClaudeMessages<T>([photoTurn(base64Jpeg, prompt)], schema, 'low');
+}
+
+/** The conversation form: lets a follow-up turn refine an earlier answer. */
+async function askClaudeMessages<T>(messages: Msg[], schema: object, effort: 'low' | 'medium' | 'high'): Promise<T> {
   const apiKey = await getApiKey();
   if (!apiKey) throw new ScanError('Add your Claude API key on the Me tab first (🤖 AI scanning).');
   // Loaded only when scanning, so nothing in the SDK can affect app start-up.
@@ -132,16 +147,8 @@ async function askClaude<T>(base64Jpeg: string, prompt: string, schema: object):
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // if Opus declines (e.g. a false-positive safety flag), the API retries on a fallback model
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: schema as { [k: string]: unknown } } },
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64Jpeg } },
-            { type: 'text', text: prompt },
-          ],
-        },
-      ],
+      output_config: { effort, format: { type: 'json_schema', schema: schema as { [k: string]: unknown } } },
+      messages,
     });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) throw new ScanError('Your API key was not accepted. Check it on the Me tab.');
@@ -271,4 +278,108 @@ export function toIngredients(scanned: Scanned): RecipeIngredient[] {
       check: i.unit !== 'to_taste' && (!db || disagree),
     };
   });
+}
+
+// ---------- Meal photos ----------
+export type MealWhere = 'home' | 'restaurant' | 'fast_food' | 'takeout';
+export const MEAL_WHERE: { value: MealWhere; label: string }[] = [
+  { value: 'home', label: 'Home-cooked' },
+  { value: 'restaurant', label: 'Restaurant' },
+  { value: 'fast_food', label: 'Fast food' },
+  { value: 'takeout', label: 'Takeout' },
+];
+export const eatenOut = (w: MealWhere) => w !== 'home';
+
+export type MealItem = { name: string; portion: string; calories: number; protein: number; carbs: number; fat: number };
+export type MealQuestion = { question: string; options: string[] };
+export type MealEstimate = { meal_name: string; items: MealItem[]; questions: MealQuestion[]; note: string };
+/** Keeps the conversation so answers to follow-up questions refine the same estimate. */
+export type MealChat = { messages: Msg[]; estimate: MealEstimate };
+
+const MEAL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['is_food', 'meal_name', 'items', 'questions', 'note'],
+  properties: {
+    is_food: { type: 'boolean' },
+    meal_name: { type: 'string' },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'portion', 'calories', 'protein', 'carbs', 'fat'],
+        properties: { name: { type: 'string' }, portion: { type: 'string' }, calories: num, protein: num, carbs: num, fat: num },
+      },
+    },
+    questions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['question', 'options'],
+        properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } } },
+      },
+    },
+    note: { type: 'string' },
+  },
+};
+
+const WHERE_TEXT: Record<MealWhere, string> = {
+  home: 'home-cooked',
+  restaurant: 'a sit-down restaurant',
+  fast_food: 'a fast-food chain',
+  takeout: 'takeout or delivery',
+};
+
+function mealPrompt(where: MealWhere, place: string, notes: string): string {
+  const out = eatenOut(where);
+  return `Estimate the calories and macros of the food in this photo, which I'm eating or about to eat. I'm tracking calories to lose weight, so an estimate that's too low hurts me more than one that's too high.
+
+Where it's from: ${WHERE_TEXT[where]}${place.trim() ? ` (${place.trim()})` : ''}.${notes.trim() ? `\nWhat the photo doesn't show: ${notes.trim()}` : ''}
+
+Break the meal into its separate items (e.g. burger, fries, ketchup, drink). For each item:
+- name: short, e.g. "Cheeseburger", "Fries", "Caesar salad".
+- portion: what you see, e.g. "about 1.5 cups", "6 oz patty", "medium order".
+- calories, and protein, carbs and fat in grams, for that whole portion.
+
+Count what's easy to miss: cooking oil and butter, dressings, sauces and dips, cheese, bread on the side, and sugary drinks.
+${
+  out
+    ? `This food is from ${WHERE_TEXT[where]}. Restaurant and takeout food usually has bigger portions and more oil, butter, sugar and salt than the same dish made at home. Estimate on the HIGH side: use the upper end of what's plausible for each item, roughly 20–30% above a typical home-cooked version. If you know the chain's or restaurant's published nutrition for a menu item, start from that and add for anything extra you can see.`
+    : 'This is home-cooked. Give a realistic estimate, and round up when you are unsure.'
+}
+
+questions: up to 3 short questions whose answers would change your estimate the most, each with 2–4 short answer options. Examples: "Fried or grilled?", "Regular or diet soda?", "How much will you eat?" (with options like "All of it", "About half"). Don't ask about things the photo already shows clearly. If the photo is clear enough, ask none.
+meal_name: a short name for the whole meal.
+note: one short sentence on the biggest uncertainty in your estimate.
+
+If the photo shows no food, set is_food to false and leave the rest empty.`;
+}
+
+function cleanEstimate(raw: MealEstimate): MealEstimate {
+  const r1 = (x: number) => Math.round((x || 0) * 10) / 10;
+  return {
+    meal_name: raw.meal_name?.trim() || 'Meal',
+    note: raw.note?.trim() || '',
+    questions: (raw.questions || []).filter((q) => q.question && q.options?.length).slice(0, 3),
+    items: (raw.items || []).map((i) => ({ name: i.name, portion: i.portion, calories: Math.round(i.calories || 0), protein: r1(i.protein), carbs: r1(i.carbs), fat: r1(i.fat) })),
+  };
+}
+
+export async function estimateMeal(base64Jpeg: string, where: MealWhere, place: string, notes: string): Promise<MealChat> {
+  const messages: Msg[] = [photoTurn(base64Jpeg, mealPrompt(where, place, notes))];
+  const raw = await askClaudeMessages<MealEstimate & { is_food: boolean }>(messages, MEAL_SCHEMA, 'high');
+  if (!raw.is_food) throw new ScanError("Couldn't see any food in that photo. Try again with the whole plate in view.");
+  return { messages: [...messages, { role: 'assistant', content: JSON.stringify(raw) }], estimate: cleanEstimate(raw) };
+}
+
+/** Send the answers to Claude's questions (and anything else) and get an updated estimate. */
+export async function refineMeal(chat: MealChat, answers: { question: string; answer: string }[], extra: string): Promise<MealChat> {
+  const lines = answers.map((a) => `- ${a.question} ${a.answer}`);
+  if (extra.trim()) lines.push(`- Also: ${extra.trim()}`);
+  const text = `My answers:\n${lines.join('\n')}\n\nUpdate the whole estimate with these (same rules as before, keep every item). Only ask another question if it would still change the total a lot; usually ask none.`;
+  const messages: Msg[] = [...chat.messages, { role: 'user', content: text }];
+  const raw = await askClaudeMessages<MealEstimate & { is_food: boolean }>(messages, MEAL_SCHEMA, 'high');
+  return { messages: [...messages, { role: 'assistant', content: JSON.stringify(raw) }], estimate: cleanEstimate(raw) };
 }

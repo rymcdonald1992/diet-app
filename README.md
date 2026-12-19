@@ -49,6 +49,7 @@ Reminders are local notifications. Your own repeating reminders keep going on th
 - Claude (claude-opus-5-5) reads the name, servings, ingredients with amounts, and steps. Each ingredient is matched to the food database for its nutrition. Ingredients marked ⚠️ had no database match, or Claude's estimate disagreed with the database; check those.
 - If Opus declines a photo, the API retries it on a fallback model (server-side fallbacks).
 - About 3–5¢ per photo, billed to your Console credit.
+- **Meal photos:** in Add food, tap **📸 Snap a meal**. Pick where the food is from (eaten-out food is estimated on the high side on purpose), take a photo, then answer Claude's follow-up questions to refine the estimate. Each item is logged separately. About 5–10¢ per estimate.
 - **Nutrition labels:** in **Enter manually** (Add food) or **+ New food** (Me tab), tap **📷 Scan nutrition label**. It fills in the name (if visible), serving size, calories, protein, carbs and fat for one serving. About 1–2¢ per photo.
 
 ## Running it on your iPhone
