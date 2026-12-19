@@ -8,6 +8,7 @@ import { RecipeView } from '../components/RecipeView';
 import { recipeFor } from '../recipes';
 import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
 import { addDays, currentWeightKg, fmtHM, fmtWater, macroTargets, prettyDate, sumMacros, today, workoutKcal } from '../calc';
+import { amountSuffix } from '../portions';
 import { addWater as addWaterTo, waterGoalMl, waterServingMl, workoutsOn } from '../water';
 import { useStore } from '../store';
 import { computeStreak } from '../streaks';
@@ -131,7 +132,7 @@ export function TodayScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, color: isEaten(data, date, p.id) ? C.sub : C.text }}>
                     {p.name}
-                    {p.servings !== 1 ? ` ×${p.servings}` : ''}
+                    {amountSuffix(p)}
                   </Text>
                   <Sub>
                     {recipe
@@ -166,7 +167,7 @@ export function TodayScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, color: C.text }}>
                     {e.name}
-                    {e.servings !== 1 ? ` ×${e.servings}` : ''}
+                    {amountSuffix(e)}
                   </Text>
                   <Sub>
                     P {Math.round(e.protein * e.servings)}g · C {Math.round(e.carbs * e.servings)}g · F{' '}

@@ -56,6 +56,8 @@ export type FoodEntry = Macros & {
   meal: Meal;
   name: string;
   servings: number; // macros above are per serving
+  /** How it was measured, e.g. "½ cup" (servings still drive the math). */
+  amount?: string;
   savedFoodId?: string;
   /** A one-off (e.g. an AI meal-photo estimate): never offered again as a recent food. */
   oneOff?: boolean;
@@ -107,6 +109,8 @@ export type PlanItem = Macros & {
   id: string;
   name: string;
   servings: number;
+  /** How it was measured, e.g. "½ cup". */
+  amount?: string;
   savedFoodId?: string;
 };
 

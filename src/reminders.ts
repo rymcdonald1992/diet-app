@@ -4,6 +4,7 @@ import { addDays, fmtHM, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_L
 import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
 import { waterDrunk, waterServingMl } from './water';
 import { recipeFor } from './recipes';
+import { amountSuffix } from './portions';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
 /** iOS keeps at most 64 pending notifications per app; keep one free for "send a test". */
@@ -249,7 +250,7 @@ export function buildRequests(data: AppData): Req[] {
         dated.push({
           content: {
             title: `${MEAL_EMOJI[meal]} ${MEAL_LABEL[meal]} time`,
-            body: 'On your plan: ' + items.map((x) => (x.servings !== 1 ? `${x.name} ×${x.servings}` : x.name)).join(', '),
+            body: 'On your plan: ' + items.map((x) => x.name + amountSuffix(x).replace(' · ', ' ')).join(', '),
             sound: true,
             categoryIdentifier: CATEGORY.ate,
             data: { task: `meal:${meal}`, open: 'today' },

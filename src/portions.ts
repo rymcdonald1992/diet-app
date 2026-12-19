@@ -187,3 +187,115 @@ export function unitGrams(name: string, unit: AmountUnit): number {
   const tb = tbspGrams(name);
   return unit === 'tbsp' ? tb : unit === 'tsp' ? tb / 3 : tb * 16;
 }
+
+// ---- Measuring a saved food by its serving size ----
+// A saved food knows one serving ("1 cup (250 mL)", "2 tbsp (32 g)", "30 g"), so it can be measured in
+// cups, spoons, ml, g or oz too: the amount is turned into a number of servings.
+
+export type ServingUnit = 'serving' | 'cup' | 'tbsp' | 'tsp' | 'ml' | 'g' | 'oz';
+
+const VOL_ML: Record<string, number> = { cup: 236.588, tbsp: 14.787, tsp: 4.929, ml: 1, l: 1000, floz: 29.574 };
+const MASS_G: Record<string, number> = { g: 1, kg: 1000, oz: OZ_G, lb: 453.592 };
+const FRAC: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅛': 0.125 };
+
+const MEASURE_RE =
+  /(\d+\s+\d+\/\d+|\d+\/\d+|\d*\.?\d+|[½⅓⅔¼¾⅛])\s*([½⅓⅔¼¾⅛])?\s*(fl\.?\s*oz|fluid ounces?|cups?|tablespoons?|tbsps?|tbs|teaspoons?|tsps?|millilit(?:re|er)s?|ml|lit(?:re|er)s?|l|kilograms?|kg|grams?|g|ounces?|oz|pounds?|lbs?)(?![a-z])/gi;
+
+function parseQty(q: string, frac?: string): number {
+  q = q.trim();
+  let v: number;
+  if (FRAC[q] !== undefined) v = FRAC[q];
+  else if (q.includes('/')) {
+    const parts = q.split(/\s+/);
+    const [a, b] = parts[parts.length - 1].split('/').map(Number);
+    v = (parts.length > 1 ? Number(parts[0]) : 0) + (b ? a / b : 0);
+  } else v = Number(q);
+  return v + (frac ? FRAC[frac] ?? 0 : 0);
+}
+
+function unitKey(u: string): string {
+  const x = u.toLowerCase().replace(/\s+/g, ' ');
+  if (/^fl|^fluid/.test(x)) return 'floz';
+  if (/^cup/.test(x)) return 'cup';
+  if (/^tablespoon|^tbs/.test(x)) return 'tbsp';
+  if (/^teaspoon|^tsp/.test(x)) return 'tsp';
+  if (/^millilit|^ml$/.test(x)) return 'ml';
+  if (/^lit|^l$/.test(x)) return 'l';
+  if (/^kilo|^kg$/.test(x)) return 'kg';
+  if (/^gram|^g$/.test(x)) return 'g';
+  if (/^ounce|^oz$/.test(x)) return 'oz';
+  return 'lb';
+}
+
+/** How many of each unit make one serving, e.g. milk "1 cup (250 mL)" → { serving: 1, cup: 1, tbsp: 16, ml: 250, g: ≈259 }. */
+export type ServingScale = { per: Partial<Record<ServingUnit, number>>; guessed: ServingUnit[] };
+
+export function servingScale(name: string, serving: string): ServingScale {
+  const per: Partial<Record<ServingUnit, number>> = { serving: 1 };
+  const guessed: ServingUnit[] = [];
+  const text = serving.trim();
+  let metricMl: number | undefined; // "250 mL"
+  let exactMl: number | undefined; // "8 fl oz"
+  let spoonMl: number | undefined; // "1 cup"
+  let g: number | undefined;
+  let spoon: { qty: number; unit: string } | undefined; // the label's own cup/tbsp/tsp
+  let startsWithMeasure = false;
+  for (const m of text.matchAll(MEASURE_RE)) {
+    const qty = parseQty(m[1], m[2]);
+    if (!(qty > 0)) continue;
+    const u = unitKey(m[3]);
+    if (m.index === 0) startsWithMeasure = true;
+    if (u === 'cup' || u === 'tbsp' || u === 'tsp') {
+      if (!spoon) {
+        spoon = { qty, unit: u };
+        spoonMl = qty * VOL_ML[u];
+      }
+    } else if (u === 'floz') exactMl ??= qty * VOL_ML.floz;
+    else if (u in VOL_ML) metricMl ??= qty * VOL_ML[u];
+    else g ??= qty * MASS_G[u];
+  }
+  let ml = metricMl ?? exactMl ?? spoonMl;
+  // Metric labels: "1 cup (250 mL)" means a 250 mL cup, so 1 cup stays exactly 1 serving.
+  let cupScale = 1;
+  if (spoon && ml) {
+    const f = ml / (spoon.qty * VOL_ML[spoon.unit]);
+    if (f > 0.9 && f < 1.12) cupScale = f;
+  }
+  // Fill in volume from weight (or weight from volume) with this food's typical density.
+  const density = tbspGrams(name) / VOL_ML.tbsp; // g per ml
+  if (ml === undefined && g !== undefined && startsWithMeasure) {
+    ml = g / density;
+    guessed.push('cup', 'tbsp', 'tsp', 'ml');
+  }
+  if (g === undefined && ml !== undefined) {
+    g = ml * density;
+    guessed.push('g', 'oz');
+  }
+  if (ml !== undefined) {
+    per.cup = ml / (VOL_ML.cup * cupScale);
+    per.tbsp = ml / (VOL_ML.tbsp * cupScale);
+    per.tsp = ml / (VOL_ML.tsp * cupScale);
+    per.ml = ml;
+  }
+  if (g !== undefined) {
+    per.g = g;
+    per.oz = g / OZ_G;
+  }
+  return { per, guessed };
+}
+
+/** 0.5 → "½", 1.25 → "1¼", 0.3 → "0.3" */
+export function niceQty(v: number): string {
+  const whole = Math.floor(v + 1e-9);
+  const rest = Math.round((v - whole) * 100) / 100;
+  const f = ({ 0.25: '¼', 0.5: '½', 0.75: '¾', 0.33: '⅓', 0.67: '⅔' } as Record<string, string>)[String(rest)];
+  if (rest === 0) return String(whole);
+  if (f) return whole ? `${whole}${f}` : f;
+  return String(Math.round(v * 100) / 100);
+}
+
+/** What follows a food's name in a list: "· ½ cup" when measured, "×2" for servings. */
+export function amountSuffix(x: { servings: number; amount?: string }): string {
+  if (x.amount) return ` · ${x.amount}`;
+  return x.servings !== 1 ? ` ×${x.servings}` : '';
+}

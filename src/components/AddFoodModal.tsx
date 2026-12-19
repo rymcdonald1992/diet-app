@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { num, uid } from '../calc';
 import { DB_SIZE, DbFood, forGrams, searchFoods } from '../foodDb';
-import { AmountUnit, countLabel, Portion, portionFor, unitGrams } from '../portions';
+import { AmountUnit, countLabel, niceQty, Portion, portionFor, ServingUnit, servingScale, unitGrams } from '../portions';
 import { lookupBarcode, sameBarcode } from '../barcode';
 import { useStore } from '../store';
 import { ScanLabelButton } from './ScanLabelButton';
@@ -26,11 +26,32 @@ import { Button, C, Field, Row, s, Segmented, Sub } from './ui';
 /** A database food, or a scanned package (which may know its serving size). */
 type FoodRef = DbFood & { servingGrams?: number; servingLabel?: string; barcode?: string; portion?: Portion };
 
-export type Pick = { name: string; serving: string; savedFoodId?: string; db?: FoodRef } & Macros;
+/** `amount` is how it was measured ("½ cup"), when not in plain servings. */
+export type Pick = { name: string; serving: string; savedFoodId?: string; db?: FoodRef; amount?: string } & Macros;
+
+const SV_UNITS: ServingUnit[] = ['serving', 'cup', 'tbsp', 'tsp', 'ml', 'g', 'oz'];
+const SV_LABEL: Record<ServingUnit, string> = { serving: 'servings', cup: 'cup', tbsp: 'tbsp', tsp: 'tsp', ml: 'mL', g: 'g', oz: 'oz' };
+const SV_STEP: Record<ServingUnit, number> = { serving: 1, cup: 0.25, tbsp: 1, tsp: 1, ml: 25, g: 10, oz: 1 };
+const SV_QUICK: Record<ServingUnit, number[]> = {
+  serving: [0.5, 1, 1.5, 2],
+  cup: [0.25, 0.5, 0.75, 1, 1.5, 2],
+  tbsp: [0.5, 1, 2, 3, 4],
+  tsp: [0.25, 0.5, 1, 2, 3],
+  ml: [50, 125, 250, 500],
+  g: [15, 30, 50, 100, 150, 200],
+  oz: [1, 2, 4, 6, 8],
+};
+
+/** Round an amount the way you'd measure it in that unit. */
+function roundIn(u: ServingUnit, v: number): number {
+  if (u === 'g' || u === 'ml') return Math.round(v);
+  if (u === 'cup' || u === 'tbsp' || u === 'tsp') return Math.round(v * 4) / 4 || Math.round(v * 100) / 100;
+  return Math.round(v * 100) / 100;
+}
 
 
 /** − 1 + counter. */
-function Stepper({ value, onChange, min = 0.5 }: { value: string; onChange: (v: string) => void; min?: number }) {
+function Stepper({ value, onChange, min = 0.5, step: by = 1 }: { value: string; onChange: (v: string) => void; min?: number; step?: number }) {
   const v = num(value) || 0;
   const step = (d: number) => onChange(String(Math.max(min, Math.round((v + d) * 100) / 100)));
   const btn = (label: string, d: number, disabled = false) => (
@@ -53,7 +74,7 @@ function Stepper({ value, onChange, min = 0.5 }: { value: string; onChange: (v: 
   );
   return (
     <Row style={{ gap: 16, justifyContent: 'center', marginVertical: 8 }}>
-      {btn('−', -1, v - 1 < min)}
+      {btn('−', -by, v - by < min)}
       <View style={[s.inputWrap, { width: 90 }]}>
         <TextInput
           style={[s.input, { textAlign: 'center', fontSize: 24, fontWeight: '700' }]}
@@ -63,7 +84,7 @@ function Stepper({ value, onChange, min = 0.5 }: { value: string; onChange: (v: 
           selectTextOnFocus
         />
       </View>
-      {btn('+', 1)}
+      {btn('+', by)}
     </Row>
   );
 }
@@ -106,6 +127,7 @@ function AddFoodSheet({
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Pick | null>(null);
   const [servings, setServings] = useState('1');
+  const [svUnit, setSvUnit] = useState<ServingUnit>('serving');
   const [amount, setAmount] = useState('100');
   const [amtUnit, setAmtUnit] = useState<AmountUnit>('g');
   const [count, setCount] = useState('1');
@@ -214,6 +236,7 @@ function AddFoodSheet({
   function pick(item: Pick) {
     setPicked(item);
     setServings('1');
+    setSvUnit('serving');
     setSaveDb(false);
     setAmtUnit('g');
     setCount('1');
@@ -260,7 +283,7 @@ function AddFoodSheet({
 
   function addEntry(item: Pick, n: number) {
     if (onAdd) {
-      onAdd(item, n, meal);
+      onAdd(item, Math.round(n * 10000) / 10000, meal);
       onClose();
       return;
     }
@@ -269,7 +292,8 @@ function AddFoodSheet({
       date,
       meal,
       name: item.name,
-      servings: n,
+      servings: Math.round(n * 10000) / 10000,
+      amount: item.amount,
       calories: item.calories,
       protein: item.protein,
       carbs: item.carbs,
@@ -297,7 +321,17 @@ function AddFoodSheet({
     addEntry(item, 1);
   }
 
-  const n = num(servings) || 1;
+  // Saved foods: measured in servings, or in cups/spoons/mL/g/oz worked out from the serving size.
+  const scale = useMemo(() => (picked && !picked.db ? servingScale(picked.name, picked.serving) : null), [picked]);
+  const svPer = scale?.per[svUnit] ?? 1;
+  const n = svUnit === 'serving' ? num(servings) || 1 : num(servings) / svPer;
+  const svAmount = svUnit === 'serving' ? undefined : `${niceQty(num(servings))} ${SV_LABEL[svUnit]}`;
+  function changeSvUnit(u: ServingUnit) {
+    if (u === svUnit || !scale?.per[u]) return;
+    const nowServings = svUnit === 'serving' ? num(servings) || 1 : num(servings) / svPer;
+    setServings(String(roundIn(u, nowServings * scale.per[u]!)));
+    setSvUnit(u);
+  }
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -429,18 +463,64 @@ function AddFoodSheet({
                 Per {picked.serving}: {Math.round(picked.calories)} cal · P {picked.protein}g · C {picked.carbs}g · F{' '}
                 {picked.fat}g
               </Sub>
-              <Text style={{ fontSize: 15, fontWeight: '600', color: C.text, textAlign: 'center' }}>How many?</Text>
-              <Stepper value={servings} onChange={setServings} />
-              <Row style={{ gap: 8, marginBottom: 16, justifyContent: 'center' }}>
-                {[0.5, 1, 1.5, 2].map((v) => (
-                  <Button key={v} small kind="ghost" title={`${v}×`} onPress={() => setServings(String(v))} />
+              {scale && Object.keys(scale.per).length > 1 && (
+                <Row style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 12 }}>
+                  {SV_UNITS.filter((u) => scale.per[u]).map((u) => {
+                    const on = u === svUnit;
+                    return (
+                      <Pressable
+                        key={u}
+                        onPress={() => changeSvUnit(u)}
+                        hitSlop={4}
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingVertical: 8,
+                          borderRadius: 18,
+                          backgroundColor: on ? C.primary : C.primarySoft,
+                        }}
+                      >
+                        <Text style={{ color: on ? '#fff' : C.primary, fontWeight: '700', fontSize: 15 }}>{SV_LABEL[u]}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </Row>
+              )}
+              <Text style={{ fontSize: 15, fontWeight: '600', color: C.text, textAlign: 'center' }}>
+                {svUnit === 'serving' ? 'How many?' : `How many ${SV_LABEL[svUnit]}?`}
+              </Text>
+              <Stepper
+                value={servings}
+                onChange={setServings}
+                step={SV_STEP[svUnit]}
+                min={svUnit === 'serving' ? 0.5 : SV_STEP[svUnit] < 1 ? SV_STEP[svUnit] : svUnit === 'tsp' || svUnit === 'tbsp' ? 0.25 : 1}
+              />
+              <Row style={{ gap: 8, marginBottom: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                {SV_QUICK[svUnit].map((v) => (
+                  <Button
+                    key={v}
+                    small
+                    kind="ghost"
+                    title={svUnit === 'serving' ? `${v}×` : `${niceQty(v)} ${SV_LABEL[svUnit]}`}
+                    onPress={() => setServings(String(v))}
+                  />
                 ))}
               </Row>
-              <Text style={{ fontSize: 16, color: C.text, marginBottom: 16 }}>
+              {svUnit !== 'serving' && (
+                <Sub style={{ textAlign: 'center', marginBottom: 8 }}>
+                  = {Math.round(n * 100) / 100} serving{Math.round(n * 100) / 100 === 1 ? '' : 's'} of {picked.serving}
+                  {scale?.guessed.includes(svUnit) ? ' (estimated for this food)' : ''}
+                </Sub>
+              )}
+              {scale && Object.keys(scale.per).length === 1 && picked.savedFoodId && (
+                <Sub style={{ textAlign: 'center', marginBottom: 8 }}>
+                  To measure this in cups, spoons or grams, give it a serving size like “1 cup” or “30 g” in Me → My foods.
+                </Sub>
+              )}
+              <Text style={{ fontSize: 16, color: C.text, marginBottom: 16, marginTop: 8 }}>
                 Total: <Text style={{ fontWeight: '700' }}>{Math.round(picked.calories * n)} cal</Text> · P{' '}
                 {Math.round(picked.protein * n)}g · C {Math.round(picked.carbs * n)}g · F {Math.round(picked.fat * n)}g
               </Text>
-              <Button title={hideMeal ? 'Add' : `Add to ${MEAL_LABEL[meal]}`} onPress={() => addEntry(picked, n)} />
+              <Button title={hideMeal ? 'Add' : `Add to ${MEAL_LABEL[meal]}`} onPress={() => addEntry({ ...picked, amount: svAmount }, n)} disabled={!(n > 0)} />
               <Button title="Back" kind="ghost" style={{ marginTop: 8 }} onPress={() => setPicked(null)} />
             </ScrollView>
           ) : tab === 'foods' ? (

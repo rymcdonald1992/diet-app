@@ -20,7 +20,7 @@ type Props = {
 function toIngredient(item: Pick, n: number): RecipeIngredient {
   const name = item.name.replace(/ · [^·]+$/, '').replace(/ \([^()]*\)$/, '').trim() || item.name;
   const one = item.serving.replace(/^1 /, '');
-  const amount = n === 1 ? item.serving : `${Math.round(n * 100) / 100} × ${one}`;
+  const amount = item.amount ? item.amount : n === 1 ? item.serving : `${Math.round(n * 100) / 100} × ${one}`;
   const r1 = (x: number) => Math.round(x * n * 10) / 10;
   return { id: uid(), name, amount, calories: Math.round(item.calories * n), protein: r1(item.protein), carbs: r1(item.carbs), fat: r1(item.fat) };
 }

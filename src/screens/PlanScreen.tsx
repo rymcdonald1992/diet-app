@@ -6,6 +6,7 @@ import { RecipeView } from '../components/RecipeView';
 import { recipeFor } from '../recipes';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
 import { macroTargets, sumMacros, today, WEEK_ORDER, WEEKDAY_LONG, weekdayOf, WEEKDAYS } from '../calc';
+import { amountSuffix } from '../portions';
 import { useStore } from '../store';
 import { Meal, MEAL_LABEL, MEALS } from '../types';
 
@@ -142,7 +143,7 @@ export function PlanScreen() {
                   <Text style={{ fontSize: 15, color: C.text }}>
                     {recipeFor(data, p.savedFoodId) ? '🍳 ' : ''}
                     {p.name}
-                    {p.servings !== 1 ? ` ×${p.servings}` : ''}
+                    {amountSuffix(p)}
                   </Text>
                   <Sub>
                     {Math.round(p.calories * p.servings)} cal · P {Math.round(p.protein * p.servings)}g
@@ -222,6 +223,7 @@ export function PlanScreen() {
             addPlanItem(d, day, meal, {
               name: item.name,
               servings,
+              amount: item.amount,
               calories: item.calories,
               protein: item.protein,
               carbs: item.carbs,
