@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { isEaten, isSkipped, plannedFor, removeEntry, setMealSkipped, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { DidItCard } from '../components/DidItCard';
 import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
 import { RecipeView } from '../components/RecipeView';
 import { recipeFor } from '../recipes';
-import { Bar, Button, C, Card, Check, H, Ring, Row, Sub } from '../components/ui';
-import { addDays, fmtWater, macroTargets, prettyDate, sumMacros, today } from '../calc';
+import { Bar, Button, C, Card, Check, H, Ring, Row, s, Sub } from '../components/ui';
+import { addDays, fmtWater, macroTargets, ML_PER_OZ, num, prettyDate, sumMacros, today } from '../calc';
 import { dayBalance } from '../deficit';
 import { amountSuffix } from '../portions';
 import { addWater as addWaterTo, waterGoalMl, waterServingMl } from '../water';
@@ -41,6 +41,15 @@ export function TodayScreen() {
   const goal = { ml: waterGoalMl(data) };
   const serving = waterServingMl(data);
   const addWater = (ml: number) => update((d) => addWaterTo(d, date, ml));
+  const imperial = data.profile.units === 'imperial';
+  const [otherWater, setOtherWater] = useState('');
+  const logOther = (sign: 1 | -1) => {
+    const v = num(otherWater);
+    if (!(v > 0)) return;
+    addWater(sign * (imperial ? v * ML_PER_OZ : v));
+    setOtherWater('');
+    Keyboard.dismiss();
+  };
 
   const toggleHabit = (h: string) =>
     update((d) => {
@@ -257,6 +266,28 @@ export function TodayScreen() {
           <Button small kind="ghost" title="− Glass" onPress={() => addWater(-glass)} />
           <Button small title={`+ ${fmtWater(serving, data.profile.units)}`} onPress={() => addWater(serving)} style={{ flex: 1 }} />
           <Button small kind="ghost" title="+ Glass" onPress={() => addWater(glass)} />
+        </Row>
+        {/* Other amounts: quick picks, or type any amount */}
+        <Row style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+          {(imperial ? [8, 12, 16, 20, 32] : [250, 330, 500, 750, 1000]).map((v) => (
+            <Button key={v} small kind="ghost" title={`+${v}`} onPress={() => addWater(imperial ? v * ML_PER_OZ : v)} />
+          ))}
+        </Row>
+        <Row style={{ gap: 8, marginTop: 10 }}>
+          <View style={[s.inputWrap, { flex: 1 }]}>
+            <TextInput
+              value={otherWater}
+              onChangeText={setOtherWater}
+              placeholder="Other amount"
+              placeholderTextColor="#9CA3AF"
+              keyboardType="decimal-pad"
+              returnKeyType="done"
+              style={s.input}
+            />
+            <Text style={s.suffix}>{imperial ? 'oz' : 'ml'}</Text>
+          </View>
+          <Button small kind="ghost" title="− Remove" disabled={!(num(otherWater) > 0)} onPress={() => logOther(-1)} />
+          <Button small title="+ Add" disabled={!(num(otherWater) > 0)} onPress={() => logOther(1)} />
         </Row>
       </Card>
 
