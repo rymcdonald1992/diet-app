@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { isEaten, plannedFor, removeEntry, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
+import { DeficitCard } from '../components/DeficitCard';
 import { DidItCard } from '../components/DidItCard';
 import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
 import { RecipeView } from '../components/RecipeView';
@@ -87,6 +88,8 @@ export function TodayScreen() {
           </View>
         )}
       </Card>
+
+      <DeficitCard date={date} onPick={setDate} />
 
       <Pressable
         onPress={() => setSnapping(mealForNow())}

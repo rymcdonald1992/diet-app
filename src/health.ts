@@ -70,6 +70,8 @@ async function sleepFor(hk: HK, night: string): Promise<{ asleep: string; minute
 export type HealthReading = {
   avgActive7: number | null;
   todayActive: number;
+  /** Active kcal for each of the last 14 full days (days with none are left out). */
+  active: Record<string, number>;
   steps: Record<string, number>;
   sleep: Record<string, { asleep: string; minutes: number }>;
 };
@@ -85,10 +87,12 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
   const t = today();
   const todayActive = await activeBetween(hk, dayStart(t), new Date());
   const days: number[] = [];
-  for (let i = 1; i <= 7; i++) {
+  const active: Record<string, number> = {};
+  for (let i = 1; i <= 14; i++) {
     const d = addDays(t, -i);
-    const kcal = await activeBetween(hk, dayStart(d), dayStart(addDays(d, 1)));
-    if (kcal > 0) days.push(kcal);
+    const kcal = await activeBetween(hk, dayStart(d), dayStart(addDays(d, 1))).catch(() => 0);
+    if (kcal > 0) active[d] = Math.round(kcal);
+    if (kcal > 0 && i <= 7) days.push(kcal);
   }
   // Steps for today and the last 7 days (for the daily report card). Days with none are left out.
   const steps: Record<string, number> = {};
@@ -105,5 +109,5 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
     if (s) sleep[night] = s;
   }
   const avgActive7 = days.length >= 3 ? days.reduce((a, b) => a + b, 0) / days.length : null;
-  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), steps, sleep };
+  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), active, steps, sleep };
 }

@@ -165,6 +165,7 @@ export type HealthSync = {
   avgActive7: number | null; // average active kcal over the last 7 full days
   todayActive: number | null; // active kcal so far today
   steps: Record<string, number>; // date -> step count (from Apple Health)
+  active: Record<string, number>; // date -> active kcal for that whole day (from Apple Health)
   sleep: Record<string, { asleep: string; minutes: number }>; // night (evening date) -> fell asleep at (ISO), minutes asleep
   updatedAt: string | null; // ISO timestamp of last successful read
 };
@@ -247,6 +248,6 @@ export const DEFAULT_DATA: AppData = {
     { id: 'soccer-thu', emoji: '⚽', name: 'Soccer', weekday: 4, time: '20:00', minutes: 60, met: 8, tracked: false },
   ],
   barcodeCache: {},
-  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, sleep: {} },
+  health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, sleep: {} },
   bedLog: {},
 };
