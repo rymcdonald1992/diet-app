@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
 import { RecipeEditor } from '../components/RecipeEditor';
+import { ScanLabelButton } from '../components/ScanLabelButton';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
 import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, uid } from '../calc';
 import { WorkoutsCard } from '../components/WorkoutsCard';
@@ -157,10 +158,10 @@ export function MeScreen() {
       </Card>
 
       <Card>
-        <H>🤖 AI recipe scanning</H>
+        <H>🤖 AI scanning</H>
         {hasKey ? (
           <>
-            <Sub>API key saved ✓ (kept in your iPhone’s Keychain). Scan from 🍳 + New recipe below.</Sub>
+            <Sub>API key saved ✓ (kept in your iPhone’s Keychain). Use 📷 Scan nutrition label in + New food or Enter manually, and 📷 Scan recipe photo in 🍳 + New recipe.</Sub>
             <Button
               small
               kind="ghost"
@@ -177,7 +178,7 @@ export function MeScreen() {
         ) : (
           <>
             <Sub style={{ marginBottom: 8 }}>
-              Paste an API key from console.anthropic.com → API Keys. Each recipe photo costs about 3–5¢ of your Console credit.
+              Paste an API key from console.anthropic.com → API Keys. Each recipe photo costs about 3–5¢ of your Console credit; a nutrition label about 1–2¢.
             </Sub>
             <View style={s.inputWrap}>
               <TextInput
@@ -351,6 +352,16 @@ function FoodEditor({
   const [f, setF] = useState(String(food.fat || ''));
   return (
     <View style={{ marginTop: 12, padding: 12, backgroundColor: C.bg, borderRadius: 12 }}>
+      <ScanLabelButton
+        onResult={(l) => {
+          if (l.name) setName(l.name);
+          setServing(l.serving);
+          setCal(String(l.calories));
+          setP(String(l.protein));
+          setC(String(l.carbs));
+          setF(String(l.fat));
+        }}
+      />
       <Field label="Name" value={name} onChangeText={setName} />
       <Field label="Serving" value={serving} onChangeText={setServing} />
       <Field label="Calories" value={cal} onChangeText={setCal} keyboardType="decimal-pad" />

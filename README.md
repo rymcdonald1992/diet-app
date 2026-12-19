@@ -44,11 +44,12 @@ Reminders are local notifications. Your own repeating reminders keep going on th
 
 
 ### AI recipe scanning
-- One-time setup: on the **Me** tab, under **🤖 AI recipe scanning**, paste an API key from console.anthropic.com → API Keys. The key is kept in the iPhone Keychain and sent only to Anthropic.
+- One-time setup: on the **Me** tab, under **🤖 AI scanning**, paste an API key from console.anthropic.com → API Keys. The key is kept in the iPhone Keychain and sent only to Anthropic.
 - Go to **🍳 + New recipe** → **📷 Scan recipe photo**, then take a photo or pick a photo/screenshot of a recipe.
 - Claude (claude-opus-5-5) reads the name, servings, ingredients with amounts, and steps. Each ingredient is matched to the food database for its nutrition. Ingredients marked ⚠️ had no database match, or Claude's estimate disagreed with the database; check those.
 - If Opus declines a photo, the API retries it on a fallback model (server-side fallbacks).
 - About 3–5¢ per photo, billed to your Console credit.
+- **Nutrition labels:** in **Enter manually** (Add food) or **+ New food** (Me tab), tap **📷 Scan nutrition label**. It fills in the name (if visible), serving size, calories, protein, carbs and fat for one serving. About 1–2¢ per photo.
 
 ## Running it on your iPhone
 

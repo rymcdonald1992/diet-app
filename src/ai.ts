@@ -1,4 +1,4 @@
-// AI recipe scanning: a photo of a recipe → ingredients, servings and steps, via the Claude API.
+// AI scanning via the Claude API: a recipe photo → ingredients, servings and steps; a nutrition label → macros.
 // The user's own API key is kept in the phone's secure storage (Keychain) and sent only to Anthropic.
 import type AnthropicT from '@anthropic-ai/sdk';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -117,9 +117,10 @@ If the photo is not a recipe, set is_recipe to false and leave the other fields 
 
 export class ScanError extends Error {}
 
-export async function scanRecipe(base64Jpeg: string): Promise<Scanned> {
+/** Send one photo and a prompt to Claude and get back JSON matching the schema. */
+async function askClaude<T>(base64Jpeg: string, prompt: string, schema: object): Promise<T> {
   const apiKey = await getApiKey();
-  if (!apiKey) throw new ScanError('Add your Claude API key on the Me tab first (🤖 AI recipe scanning).');
+  if (!apiKey) throw new ScanError('Add your Claude API key on the Me tab first (🤖 AI scanning).');
   // Loaded only when scanning, so nothing in the SDK can affect app start-up.
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   // dangerouslyAllowBrowser: only matters for the web preview; on the phone the key never leaves the app except to Anthropic.
@@ -131,13 +132,13 @@ export async function scanRecipe(base64Jpeg: string): Promise<Scanned> {
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // if Opus declines (e.g. a false-positive safety flag), the API retries on a fallback model
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: schema as { [k: string]: unknown } } },
       messages: [
         {
           role: 'user',
           content: [
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64Jpeg } },
-            { type: 'text', text: PROMPT },
+            { type: 'text', text: prompt },
           ],
         },
       ],
@@ -153,16 +154,47 @@ export async function scanRecipe(base64Jpeg: string): Promise<Scanned> {
     throw e;
   }
   if (res.stop_reason === 'refusal') throw new ScanError("Claude wouldn't read that photo. Try another one.");
-  if (res.stop_reason === 'max_tokens') throw new ScanError('That recipe was too long to read in one go.');
+  if (res.stop_reason === 'max_tokens') throw new ScanError('That was too long to read in one go.');
   const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
-  let out: Scanned;
   try {
-    out = JSON.parse(text) as Scanned;
+    return JSON.parse(text) as T;
   } catch {
     throw new ScanError("Couldn't understand Claude's answer. Try again.");
   }
+}
+
+export async function scanRecipe(base64Jpeg: string): Promise<Scanned> {
+  const out = await askClaude<Scanned>(base64Jpeg, PROMPT, SCHEMA);
   if (!out.is_recipe) throw new ScanError("That doesn't look like a recipe. Try a clearer photo of the ingredients and steps.");
   return out;
+}
+
+// ---------- Nutrition labels ----------
+export type ScannedLabel = { name: string; serving: string; calories: number; protein: number; carbs: number; fat: number };
+
+const LABEL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['is_label', 'name', 'serving', 'calories', 'protein', 'carbs', 'fat'],
+  properties: { is_label: { type: 'boolean' }, name: { type: 'string' }, serving: { type: 'string' }, calories: num, protein: num, carbs: num, fat: num },
+};
+
+const LABEL_PROMPT = `This photo shows a food package's Nutrition Facts label (it may be Canadian, US, or another country's format, in English or French).
+
+Fill in the schema for ONE serving as the label defines it:
+- serving: the serving size as printed, e.g. "2/3 cup (55 g)" or "1 bar (40 g)".
+- calories: Calories / Energy in kcal (if only kJ is shown, divide by 4.184).
+- protein, carbs, fat: grams per serving. carbs means total carbohydrate; fat means total fat.
+- If the label only gives values per 100 g, use serving "100 g" and those values.
+- name: the product name and brand if they're visible in the photo (e.g. "Oikos Pro Greek yogurt, vanilla"), otherwise "".
+
+If there is no nutrition label in the photo, set is_label to false and the rest to "" or 0.`;
+
+export async function scanLabel(base64Jpeg: string): Promise<ScannedLabel> {
+  const out = await askClaude<ScannedLabel & { is_label: boolean }>(base64Jpeg, LABEL_PROMPT, LABEL_SCHEMA);
+  if (!out.is_label) throw new ScanError("Couldn't find a nutrition label in that photo. Try again, close up and well lit.");
+  const r1 = (x: number) => Math.round((x || 0) * 10) / 10;
+  return { name: out.name.trim(), serving: out.serving.trim(), calories: Math.round(out.calories || 0), protein: r1(out.protein), carbs: r1(out.carbs), fat: r1(out.fat) };
 }
 
 // ---------- Matching to the food database ----------

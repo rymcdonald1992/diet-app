@@ -48,8 +48,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Pick a photo or screenshot of a recipe so the app can read its ingredients.",
-          "cameraPermission": "Take a photo of a recipe so the app can read its ingredients, or scan barcodes on food packages.",
+          "photosPermission": "Pick a photo or screenshot of a recipe or nutrition label so the app can read it.",
+          "cameraPermission": "Take a photo of a recipe or nutrition label so the app can read it, or scan barcodes on food packages.",
           "microphonePermission": false
         }
       ]

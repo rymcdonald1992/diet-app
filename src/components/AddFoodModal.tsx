@@ -18,6 +18,7 @@ import { DB_SIZE, DbFood, forGrams, searchFoods } from '../foodDb';
 import { AmountUnit, countLabel, Portion, portionFor, unitGrams } from '../portions';
 import { lookupBarcode, sameBarcode } from '../barcode';
 import { useStore } from '../store';
+import { ScanLabelButton } from './ScanLabelButton';
 import { ScannerModal } from './ScannerModal';
 import { FoodEntry, Macros, Meal, MEAL_LABEL, MEALS, SavedFood } from '../types';
 import { Button, C, Field, Row, s, Segmented, Sub } from './ui';
@@ -514,6 +515,17 @@ function AddFoodSheet({
                   <Sub>Enter the numbers for one serving from the label. Next time you scan it, it’s one tap.</Sub>
                 </View>
               )}
+              <ScanLabelButton
+                onResult={(l) => {
+                  if (l.name) setName(l.name);
+                  setServing(l.serving);
+                  setCal(String(l.calories));
+                  setP(String(l.protein));
+                  setCb(String(l.carbs));
+                  setF(String(l.fat));
+                  setSave(true);
+                }}
+              />
               <Field label="Food name" value={name} onChangeText={setName} placeholder="e.g. Greek yogurt" />
               <Field label="Serving size" value={serving} onChangeText={setServing} placeholder="e.g. 1 cup (optional)" />
               <Field label="Calories" value={cal} onChangeText={setCal} keyboardType="decimal-pad" suffix="cal" />
