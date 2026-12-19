@@ -162,6 +162,3 @@ dist/
 web-build/
 ios/
 android/
-
-# stray screenshots from local testing
-/*.png
