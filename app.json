@@ -21,7 +21,10 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.personal.mydiet"
+      "package": "com.personal.mydiet",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -58,11 +61,18 @@
       "policy": "fingerprint"
     },
     "updates": {
+      "url": "https://u.expo.dev/3b756ca4-40c8-4069-82b6-423909ab22e7",
       "requestHeaders": {
         "expo-channel-name": "production"
       },
       "checkAutomatically": "ON_ERROR_RECOVERY",
       "fallbackToCacheTimeout": 0
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "3b756ca4-40c8-4069-82b6-423909ab22e7"
+      }
+    },
+    "owner": "rymcdonald1992"
   }
 }
