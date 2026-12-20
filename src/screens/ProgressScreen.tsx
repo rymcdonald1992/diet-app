@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import { WeightCalendar } from '../components/WeightCalendar';
 import { Streaks } from '../components/Streaks';
 import { Button, C, Card, Field, H, Row, Sub } from '../components/ui';
 import {
@@ -76,6 +77,8 @@ export function ProgressScreen() {
           <Button title="Save" onPress={save} disabled={!input.trim()} />
         </Row>
       </Card>
+
+      <WeightCalendar />
 
       {sorted.length > 0 && (
         <Card>
