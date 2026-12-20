@@ -33,6 +33,10 @@ const TABS = [
   { key: 'me', label: 'Me', icon: '⚙️', Screen: MeScreen },
 ] as const;
 
+// More than 6 tabs don't fit on one row, so the bar wraps onto two even rows (7 tabs → 4 + 3, centred).
+const TABS_PER_ROW = TABS.length > 6 ? Math.ceil(TABS.length / 2) : TABS.length;
+const TAB_WIDTH = `${100 / TABS_PER_ROW}%` as const;
+
 export default function App() {
   return (
     <SafeAreaProvider>
@@ -80,6 +84,9 @@ function Root() {
       <View
         style={{
           flexDirection: 'row',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
+          rowGap: 6,
           backgroundColor: C.card,
           borderTopWidth: 1,
           borderTopColor: C.line,
@@ -90,9 +97,9 @@ function Root() {
         {TABS.map((t) => {
           const on = t.key === tab;
           return (
-            <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ flex: 1, alignItems: 'center' }}>
+            <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ width: TAB_WIDTH, alignItems: 'center', paddingVertical: 2 }}>
               <Text style={{ fontSize: 20, opacity: on ? 1 : 0.45 }}>{t.icon}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 10, marginTop: 2, color: on ? C.primary : C.sub, fontWeight: on ? '700' : '500' }}>{t.label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 11, marginTop: 2, color: on ? C.primary : C.sub, fontWeight: on ? '700' : '500' }}>{t.label}</Text>
             </Pressable>
           );
         })}
