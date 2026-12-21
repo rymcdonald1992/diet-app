@@ -224,7 +224,12 @@ jobs:
           # Apple's export logs (which profile / capability was missing) live in a temp folder.
           find "${TMPDIR:-/tmp}" /var/folders -maxdepth 6 -name "*.xcdistributionlogs" -type d 2>/dev/null | while read -r d; do
             cp -R "$d" "$RUNNER_TEMP/" || true
-            find "$d" -name "IDEDistribution*.log" -exec tail -60 {} \; || true
+            for f in "$d"/IDEDistribution*.log; do
+              [ -f "$f" ] || continue
+              echo "===== $(basename "$f"): requests and errors"
+              # The API calls Xcode made (method + URL + status) and every error, so a refused request is visible.
+              grep -nE "https://developerservices2|api.appstoreconnect|HTTP|statusCode|status\" :|\"code\" :|\"detail\" :|\"title\" :|Error Domain|ShieldConfiguration|Authentication" "$f" | grep -v "relationships" | tail -150 || true
+            done
           done
           true
 
