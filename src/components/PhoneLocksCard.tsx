@@ -1,7 +1,8 @@
 // Phone locks settings (Reminders tab): Screen Time permission, which apps lock, which stay open, and what unlocks them.
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
-import { fmtHM, hmToMin, shiftTime } from '../calc';
+import { fmtHM, fmtWater, hmToMin, shiftTime, today } from '../calc';
+import { waterDrunk, waterServingMl } from '../water';
 import { ALLOWED_APPS, applyAllowedApps, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, syncLocks } from '../locks';
 import { useStore } from '../store';
 import { PhoneLocks } from '../types';
@@ -203,6 +204,26 @@ export default function PhoneLocksCard() {
             `Always open: ${allowed}`,
             l.mode === 'chosen' ? `Apps to lock: ${locked}` : '',
             `Due now: ${due.length ? due.map((c) => c.label).join(', ') : 'nothing'}`,
+            ...checkpoints.map((c) => `${c.emoji} ${c.label}: locks ${fmtHM(c.hm)} · ${c.done ? 'done ✓' : 'not done'}`),
+            `Water logged today: ${fmtWater(waterDrunk(data, today()), data.profile.units)} (each portion ${fmtWater(waterServingMl(data), data.profile.units)})`,
+            `Scheduled in background: ${(() => {
+              try {
+                return m.getActivities().filter((a) => a.startsWith('dietlock_')).length;
+              } catch {
+                return '?';
+              }
+            })()} of ${checkpoints.length}`,
+            `Last background lock: ${(() => {
+              try {
+                const ev = m
+                  .getEvents()
+                  .filter((e) => e.activityName.startsWith('dietlock_') && e.callbackName === 'intervalDidStart')
+                  .sort((x, y) => +new Date(y.lastCalledAt) - +new Date(x.lastCalledAt))[0];
+                return ev ? `${ev.activityName.replace('dietlock_', '').replace('_locked_apps', '')} at ${new Date(ev.lastCalledAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'none yet';
+              } catch {
+                return '?';
+              }
+            })()}`,
             `Screen Time shield: ${shield}`,
             err ? `Error: ${err}` : 'No errors',
           ].filter(Boolean);
