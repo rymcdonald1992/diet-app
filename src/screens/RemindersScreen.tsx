@@ -138,6 +138,8 @@ export function RemindersScreen() {
 
       <PhoneLocksCard />
 
+      <CreatineCard />
+
       <ReportReminderCard />
 
       <Card>
@@ -493,6 +495,34 @@ function WaterReminderCard() {
           </Sub>
         </>
       )}
+    </Card>
+  );
+}
+
+function CreatineCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  const times = [...r.creatineTimes].sort();
+  const setTime = (n: number, hm: string) => set({ creatineTimes: times.map((x, i) => (i === n ? hm : x)) });
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>💊 Creatine</Text>
+          <Sub>5 g by each time below. It’s on Today’s checklist, with a reminder 30 min before (tap ✅ Did it).</Sub>
+        </View>
+        <Switch value={r.creatine} onValueChange={(v) => set({ creatine: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.creatine &&
+        times.map((hm, n) => (
+          <Row key={n} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>
+              Dose {n + 1} by
+            </Text>
+            <Stepper label={fmtHM(hm)} onMinus={() => setTime(n, shiftTime(hm, -30))} onPlus={() => setTime(n, shiftTime(hm, 30))} />
+          </Row>
+        ))}
     </Card>
   );
 }

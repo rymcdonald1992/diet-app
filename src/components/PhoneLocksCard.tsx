@@ -178,6 +178,15 @@ export default function PhoneLocksCard() {
 
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>💊 Creatine</Text>
+          <Sub>
+            At {[...data.reminders.creatineTimes].sort().map(fmtHM).join(' and ')} until that 5 g dose is ticked off (times are in the Creatine card)
+          </Sub>
+        </View>
+        <Switch value={l.creatine} onValueChange={(v) => set({ creatine: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>💪 Morning reps screenshot</Text>
           <Sub>From {fmtHM(data.reminders.weighStart)} (when weigh-ins start) until it’s added on the Reps tab</Sub>
         </View>

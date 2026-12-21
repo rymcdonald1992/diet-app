@@ -23,6 +23,7 @@ export function applyDuePending(d: AppData, date = today()): AppData {
       ...(p.weighStart ? { weighStart: p.weighStart } : {}),
       ...(p.weighEnd ? { weighEnd: p.weighEnd } : {}),
       ...(p.waterTimes ? { waterTimes: p.waterTimes } : {}),
+      ...(p.creatineTimes ? { creatineTimes: p.creatineTimes } : {}),
     },
     profile: { ...d.profile, ...(p.waterGoalMl ? { waterGoalMl: p.waterGoalMl } : {}) },
     // Picker selections need the native module: App.tsx applies these, then clears them.
@@ -45,6 +46,7 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('weigh', a.weigh && !b.weigh);
   put('repsMorning', a.repsMorning && !b.repsMorning);
   put('repsEvening', a.repsEvening && !b.repsEvening);
+  put('creatine', a.creatine && !b.creatine);
   put('waterGraceMin', b.waterGraceMin > a.waterGraceMin);
   put('repsEveningTime', later(a.repsEveningTime, b.repsEveningTime));
   put('mode', a.mode === 'all' && b.mode === 'chosen');
@@ -83,6 +85,14 @@ export function guardLocks(prevRaw: AppData, nextRaw: AppData, date = today()): 
       reminders.waterTimes = r0.waterTimes;
     }
   }
+  if (l.creatine && !sameList(r0.creatineTimes, r1.creatineTimes)) {
+    const a = sorted(r0.creatineTimes);
+    const b = sorted(r1.creatineTimes);
+    if (!(a.length === b.length && b.every((x, i) => !later(a[i], x)))) {
+      pending.creatineTimes = r1.creatineTimes;
+      reminders.creatineTimes = r0.creatineTimes;
+    }
+  }
   let waterGoalMl = next.profile.waterGoalMl;
   if (l.water && waterGoalMl < prev.profile.waterGoalMl) {
     pending.waterGoalMl = waterGoalMl;
@@ -115,6 +125,8 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.weigh === false) out.push('weigh-in lock off');
   if (p.locks?.repsMorning === false) out.push('morning reps lock off');
   if (p.locks?.repsEvening === false) out.push('reps finished lock off');
+  if (p.locks?.creatine === false) out.push('creatine lock off');
+  if (p.creatineTimes) out.push('new creatine times');
   if (p.locks?.waterGraceMin !== undefined) out.push(`water grace ${p.locks.waterGraceMin} min`);
   if (p.locks?.repsEveningTime) out.push(`reps lock at ${p.locks.repsEveningTime}`);
   if (p.locks?.mode) out.push('lock only apps I pick');

@@ -144,6 +144,8 @@ export type Reminders = {
   bedWindDown: number; // minutes before bedtime for the wind-down alert (0 = off)
   bedFollowUps: number; // extra "still up?" alerts after bedtime, every 15 min
   reportTime: string; // "HH:MM"
+  creatine: boolean; // creatine doses on the checklist, with a reminder before each
+  creatineTimes: string[]; // "HH:MM" each 5 g dose is due by
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -207,6 +209,7 @@ export type LockPending = {
   weighStart?: string;
   weighEnd?: string;
   waterTimes?: string[];
+  creatineTimes?: string[];
   waterGoalMl?: number;
   allowedSelection?: string; // Screen Time picker selections (opaque tokens)
   lockedSelection?: string;
@@ -222,6 +225,7 @@ export type PhoneLocks = {
   repsMorning: boolean; // lock from the start of the weigh-in window until today's reps screenshot is in
   repsEvening: boolean; // lock from repsEveningTime until a screenshot shows today's reps finished
   repsEveningTime: string;
+  creatine: boolean; // lock at each creatine time until that dose is ticked off
 };
 
 /** One exercise as read from a daily reps screenshot. target is 0 when the screenshot doesn't show one. */
@@ -273,6 +277,8 @@ export const DEFAULT_DATA: AppData = {
     weighEvery: 10,
     water: true,
     waterTimes: ['08:00', '11:00', '14:00', '17:00', '20:00'],
+    creatine: true,
+    creatineTimes: ['10:00', '19:00'],
     waterFollowUps: 3,
     waterFollowEvery: 15,
     report: true,
@@ -290,6 +296,6 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true },
   reps: {},
 };

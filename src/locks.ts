@@ -8,7 +8,7 @@
 // app unlocks right away and tells that schedule not to fire again before tomorrow.
 import { Platform } from 'react-native';
 import { addDays, hmToMin, shiftTime, today } from './calc';
-import { weighedOn } from './tasks';
+import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
 import { waterDrunk, waterServingMl } from './water';
 
@@ -61,6 +61,21 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       shieldBody: 'Log today’s weight in My Diet and everything unlocks.',
       open: 'progress',
     });
+  if (l.creatine && data.reminders.creatineTimes?.length) {
+    const times = [...data.reminders.creatineTimes].sort();
+    times.forEach((hm, n) =>
+      out.push({
+        id: creatineKey(n),
+        hm,
+        emoji: '💊',
+        label: `Creatine ${n + 1} of ${times.length}`,
+        done: isTaskDone(data, date, creatineKey(n)),
+        shieldTitle: '💊 Take your creatine first',
+        shieldBody: 'Take 5 g, then tick it off on the Today tab in My Diet (or tap ✅ Did it on the reminder).',
+        open: 'today',
+      }),
+    );
+  }
   const reps = data.reps?.[date];
   if (l.repsMorning)
     out.push({

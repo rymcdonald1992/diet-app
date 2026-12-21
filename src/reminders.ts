@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { isEaten, isSkipped, plannedFor, plannedOn } from './actions';
 import { addDays, fmtHM, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_LONG, WEEKDAYS, weekStart } from './calc';
-import { isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
+import { creatineKey, isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
 import { waterDrunk, waterServingMl } from './water';
 import { recipeFor } from './recipes';
 import { isStaple } from './shopping';
@@ -199,6 +199,21 @@ export function buildRequests(data: AppData): Req[] {
     const weighed = weighedOn(data, t);
     for (const hm of weighTimes(r)) out.push(...repeating(content, hm, [1, 2, 3, 4, 5, 6, 7], weighed, now));
   }
+  // Creatine: a reminder 30 min before each dose is due (until it's ticked off), with ✅ Did it.
+  if (r.creatine) {
+    [...r.creatineTimes].sort().forEach((hm, n) => {
+      const key = creatineKey(n);
+      const content = {
+        title: '💊 Creatine time',
+        body: `Take 5 g of creatine by ${fmtHM(hm)}. Tap ✅ Did it once you have.`,
+        sound: true,
+        categoryIdentifier: CATEGORY.didIt,
+        data: { task: key, open: 'today' },
+      };
+      out.push(...repeating(content, shiftTime(hm, -30), [1, 2, 3, 4, 5, 6, 7], isTaskDone(data, t, key), now));
+    });
+  }
+
   // Bedtime: a wind-down alert, then bedtime and "still up?" every 15 min until you tap I'm in bed.
   if (r.bed) {
     const inBed = !!data.bedLog[t];

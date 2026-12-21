@@ -7,7 +7,7 @@ import { logBed, nightOf, unlogBed } from './bed';
 import { AppData, Meal, MEAL_LABEL, MEALS } from './types';
 import { addWater, waterDrunk, waterGoalMl, waterServingMl, workoutsOn } from './water';
 
-export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout' | 'bed';
+export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout' | 'bed' | 'creatine';
 
 export type Task = {
   key: string; // 'weigh' | 'meal:<meal>' | 'shop-today' | 'shop-tomorrow' | 'custom:<id>' | 'water' | 'workout:<id>'
@@ -20,6 +20,9 @@ export type Task = {
 };
 
 export const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '🥗', dinner: '🍽️', snack: '🍎' };
+
+/** Checklist key for creatine dose n (0-based): 'creatine1', 'creatine2'… */
+export const creatineKey = (n: number) => `creatine${n + 1}`;
 
 export const weighedOn = (data: AppData, date: string) => data.weighIns.some((w) => w.date === date);
 
@@ -106,6 +109,14 @@ export function tasksFor(data: AppData, date: string): Task[] {
       detail: drunk >= goal ? `${fmtWater(drunk, u)} 🎉` : `${fmtWater(drunk, u)} so far · tap to log ${fmtWater(waterServingMl(data), u)}`,
       time: [...r.waterTimes].sort().at(-1) ?? '20:00',
       done: drunk >= goal,
+    });
+  }
+
+  if (r.creatine) {
+    const times = [...r.creatineTimes].sort();
+    times.forEach((hm, n) => {
+      const key = creatineKey(n);
+      out.push({ key, kind: 'creatine', emoji: '💊', title: `Creatine 5 g${times.length > 1 ? ` (${n + 1} of ${times.length})` : ''}`, detail: `By ${fmtHM(hm)}`, time: hm, done: isTaskDone(data, date, key) });
     });
   }
 
