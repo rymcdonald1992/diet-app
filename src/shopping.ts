@@ -1,5 +1,5 @@
 import { plannedOn } from './actions';
-import { WEEK_ORDER } from './calc';
+import { addDays, weekdayOf } from './calc';
 import { recipeFor } from './recipes';
 import { AppData, MEAL_LABEL, MEALS, Meal } from './types';
 
@@ -31,13 +31,16 @@ export function isStaple(name: string): boolean {
 /** On the list or not: your own choice wins, otherwise the built-in staples guess. */
 export const inPantry = (data: AppData, item: ShopItem) => !item.extra && (data.shopPantry?.[item.key] ?? isStaple(item.name));
 
+/** The day the Shop tab shops for: tomorrow (the list moves on every day). */
+export const shopDayFor = (date: string) => addDays(date, 1);
+
 /**
- * Everything in the weekly plan, merged by food name. The plan is the same every week;
- * `monday` only picks which week's ticks and extras to use.
+ * Everything planned for one day (`date`), merged by food name. Ticks and extras are kept per day.
  */
-export function shoppingList(data: AppData, monday: string): ShopItem[] {
+export function shoppingList(data: AppData, date: string): ShopItem[] {
   const map = new Map<string, ShopItem>();
-  for (const weekday of WEEK_ORDER) {
+  {
+    const weekday = weekdayOf(date);
     for (const meal of MEALS) {
       for (const item of plannedOn(data, weekday, meal)) {
         const recipe = recipeFor(data, item.savedFoodId);
@@ -65,7 +68,7 @@ export function shoppingList(data: AppData, monday: string): ShopItem[] {
   }
   const planned = [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
   for (const x of planned) x.pantry = inPantry(data, x);
-  const extras: ShopItem[] = (data.shopExtras[monday] ?? []).map((x) => ({
+  const extras: ShopItem[] = (data.shopExtras[date] ?? []).map((x) => ({
     key: `x:${x.id}`,
     name: x.name,
     servings: 0,
@@ -78,9 +81,8 @@ export function shoppingList(data: AppData, monday: string): ShopItem[] {
 export function usesLabel(item: ShopItem): string {
   if (item.extra) return 'Added by you';
   if (item.recipes?.length && !item.servings) return `For ${item.recipes.join(', ')}`;
-  const meals = new Set(item.uses.map((u) => MEAL_LABEL[u.meal].toLowerCase()));
-  const n = item.uses.length;
-  return `${fmtServings(item.servings)} serving${item.servings === 1 ? '' : 's'} · ${n} meal${n === 1 ? '' : 's'} (${[...meals].join(', ')})`;
+  const meals = [...new Set(item.uses.map((u) => MEAL_LABEL[u.meal].toLowerCase()))].join(', ');
+  return `${fmtServings(item.servings)} serving${item.servings === 1 ? '' : 's'} · ${meals}`;
 }
 
 export function fmtServings(n: number): string {

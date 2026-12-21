@@ -1,32 +1,31 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Button, C, Card, H, Row, s, Sub, Check } from '../components/ui';
-import { addDays, today, uid, weekLabel } from '../calc';
-import { shoppingWeekFor } from '../reminders';
-import { ShopItem, shoppingList, usesLabel } from '../shopping';
+import { addDays, prettyDate, today, uid, WEEKDAY_LONG, weekdayOf } from '../calc';
+import { shopDayFor, ShopItem, shoppingList, usesLabel } from '../shopping';
 import { useStore } from '../store';
 
 export function ShopScreen() {
   const { data, update } = useStore();
-  const [monday, setMonday] = useState(shoppingWeekFor(today()));
+  const [day, setDay] = useState(shopDayFor(today()));
   const [extra, setExtra] = useState('');
 
   const [showPantry, setShowPantry] = useState(false);
-  const all = shoppingList(data, monday);
+  const all = shoppingList(data, day);
   const items = all.filter((x) => !x.pantry);
   const pantry = all.filter((x) => x.pantry);
   const setPantry = (x: ShopItem, atHome: boolean) =>
     update((d) => ({ ...d, shopPantry: { ...d.shopPantry, [x.key]: atHome } }));
-  const checked = new Set(data.shopChecked[monday] ?? []);
+  const checked = new Set(data.shopChecked[day] ?? []);
   const toBuy = items.filter((x) => !checked.has(x.key));
   const got = items.filter((x) => checked.has(x.key));
 
   const toggle = (key: string) =>
     update((d) => {
-      const cur = d.shopChecked[monday] ?? [];
+      const cur = d.shopChecked[day] ?? [];
       return {
         ...d,
-        shopChecked: { ...d.shopChecked, [monday]: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] },
+        shopChecked: { ...d.shopChecked, [day]: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] },
       };
     });
 
@@ -35,7 +34,7 @@ export function ShopScreen() {
     if (!name) return;
     update((d) => ({
       ...d,
-      shopExtras: { ...d.shopExtras, [monday]: [...(d.shopExtras[monday] ?? []), { id: uid(), name }] },
+      shopExtras: { ...d.shopExtras, [day]: [...(d.shopExtras[day] ?? []), { id: uid(), name }] },
     }));
     setExtra('');
   };
@@ -43,8 +42,8 @@ export function ShopScreen() {
   const removeExtra = (key: string) =>
     update((d) => ({
       ...d,
-      shopExtras: { ...d.shopExtras, [monday]: (d.shopExtras[monday] ?? []).filter((x) => `x:${x.id}` !== key) },
-      shopChecked: { ...d.shopChecked, [monday]: (d.shopChecked[monday] ?? []).filter((k) => k !== key) },
+      shopExtras: { ...d.shopExtras, [day]: (d.shopExtras[day] ?? []).filter((x) => `x:${x.id}` !== key) },
+      shopChecked: { ...d.shopChecked, [day]: (d.shopChecked[day] ?? []).filter((k) => k !== key) },
     }));
 
   const renderItem = (x: ShopItem) => (
@@ -80,23 +79,25 @@ export function ShopScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
       <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
-        <Pressable onPress={() => setMonday(addDays(monday, -7))} hitSlop={12}>
+        <Pressable onPress={() => setDay(addDays(day, -1))} hitSlop={12}>
           <Text style={{ fontSize: 22, color: C.primary }}>‹</Text>
         </Pressable>
-        <Text style={{ fontSize: 18, fontWeight: '700', color: C.text }}>{weekLabel(monday)}</Text>
-        <Pressable onPress={() => setMonday(addDays(monday, 7))} hitSlop={12}>
+        <Text style={{ fontSize: 18, fontWeight: '700', color: C.text }}>
+          {['Today', 'Tomorrow', 'Yesterday'].includes(prettyDate(day)) ? `${prettyDate(day)} · ${WEEKDAY_LONG[weekdayOf(day)]}` : prettyDate(day)}
+        </Text>
+        <Pressable onPress={() => setDay(addDays(day, 1))} hitSlop={12}>
           <Text style={{ fontSize: 22, color: C.primary }}>›</Text>
         </Pressable>
       </Row>
       <Sub style={{ textAlign: 'center', marginBottom: 12 }}>
-        {items.length ? `${got.length} of ${items.length} in the cart` : 'Built from your weekly meal plan · check marks reset each week'}
+        {items.length ? `${got.length} of ${items.length} in the cart` : 'What you need for this day’s meals · moves on to the next day every day'}
       </Sub>
 
       <Card>
         <H>🛒 To buy ({toBuy.length})</H>
         {toBuy.map(renderItem)}
         {!toBuy.length && (
-          <Sub>{items.length ? 'All done — you got everything! 🎉' : 'Your weekly plan is empty. Fill in the Plan tab and your list builds itself.'}</Sub>
+          <Sub>{items.length ? 'All done — you got everything! 🎉' : `Nothing planned for ${WEEKDAY_LONG[weekdayOf(day)]}. Fill in the Plan tab and your list builds itself.`}</Sub>
         )}
         <Row style={{ gap: 8, marginTop: 12 }}>
           <View style={[s.inputWrap, { flex: 1 }]}>
@@ -118,7 +119,7 @@ export function ShopScreen() {
         <Card>
           <Row style={{ justifyContent: 'space-between' }}>
             <H>In the cart ({got.length})</H>
-            <Pressable onPress={() => update((d) => ({ ...d, shopChecked: { ...d.shopChecked, [monday]: [] } }))}>
+            <Pressable onPress={() => update((d) => ({ ...d, shopChecked: { ...d.shopChecked, [day]: [] } }))}>
               <Text style={{ color: C.primary, fontWeight: '600' }}>Uncheck all</Text>
             </Pressable>
           </Row>
