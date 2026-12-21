@@ -1,6 +1,8 @@
 // Phone locks (Screen Time). From a deadline until the task is logged, other apps are shielded:
 // - Water: at each water reminder time (+ a grace period) until that portion is logged.
 // - Weigh-in: at the end of the weigh-in window until today's weight is logged.
+// - Daily reps: from the start of the weigh-in window until today's reps screenshot is in, and from
+//   5 PM (by default) until a screenshot shows them finished (read by AI on the Reps tab).
 // Each deadline is a repeating DeviceActivity schedule (deadline → 23:59). Its start runs inside the
 // ActivityMonitor extension, so the lock kicks in even when the app is closed. When a task is logged the
 // app unlocks right away and tells that schedule not to fire again before tomorrow.
@@ -21,6 +23,9 @@ export type Checkpoint = {
   emoji: string;
   label: string;
   done: boolean;
+  shieldTitle: string; // what a locked app shows while this one is due
+  shieldBody: string;
+  open: string; // tab the shield's notification opens
 };
 
 /** Today's lock deadlines and whether each one's task is done. */
@@ -33,13 +38,15 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
     const times = [...data.reminders.waterTimes].sort();
     times.forEach((hm, n) => {
       const at = shiftTime(hm, l.waterGraceMin);
-      // Never wrap past midnight: a late reminder just locks at 23:30.
       out.push({
         id: `water${n + 1}`,
-        hm: hmToMin(at) < hmToMin(hm) ? '23:30' : at,
+        hm: hmToMin(at) < hmToMin(hm) ? '23:30' : at, // never wrap past midnight
         emoji: '💧',
         label: `Water ${n + 1} of ${times.length}`,
         done: drunk >= (n + 1) * serving - 1,
+        shieldTitle: '💧 Drink water first',
+        shieldBody: `Log water ${n + 1} of ${times.length} in My Diet and everything unlocks.`,
+        open: 'today',
       });
     });
   }
@@ -50,6 +57,32 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       emoji: '⚖️',
       label: 'Weigh in',
       done: weighedOn(data, date),
+      shieldTitle: '⚖️ Weigh in first',
+      shieldBody: 'Log today’s weight in My Diet and everything unlocks.',
+      open: 'progress',
+    });
+  const reps = data.reps?.[date];
+  if (l.repsMorning)
+    out.push({
+      id: 'repsam',
+      hm: data.reminders.weighStart,
+      emoji: '💪',
+      label: 'Reps screenshot',
+      done: !!(reps?.morning || reps?.finished),
+      shieldTitle: '💪 Screenshot your reps first',
+      shieldBody: 'Screenshot today’s reps in Strengthside, then add it on the Reps tab in My Diet.',
+      open: 'reps',
+    });
+  if (l.repsEvening)
+    out.push({
+      id: 'repspm',
+      hm: l.repsEveningTime,
+      emoji: '💪',
+      label: 'Daily reps',
+      done: !!reps?.finished,
+      shieldTitle: '💪 Finish your daily reps',
+      shieldBody: 'Finish them in Strengthside, then add a screenshot showing they’re done on the Reps tab in My Diet.',
+      open: 'reps',
     });
   return out.sort((a, b) => hmToMin(a.hm) - hmToMin(b.hm));
 }
@@ -63,6 +96,7 @@ export function overdue(data: AppData, now = new Date()): Checkpoint[] {
 // ---- native side ---------------------------------------------------------------------------------
 
 type RNDA = typeof import('react-native-device-activity');
+type ShieldActions = import('react-native-device-activity').ShieldActions;
 let mod: RNDA | null | undefined;
 /** The Screen Time module, or null in Expo Go / builds without it / other platforms. */
 export function screenTime(): RNDA | null {
@@ -87,32 +121,33 @@ const startOfTomorrow = () => {
   return new Date(y, mo - 1, d);
 };
 
-function shieldText(data: AppData): { title: string; subtitle: string } {
-  const due = overdue(data);
-  const what = due.length ? due.map((c) => c.label.toLowerCase()).join(' and ') : 'today’s task';
-  const water = due.some((c) => c.id.startsWith('water'));
-  return {
-    title: water ? '💧 Drink water first' : due.length ? '⚖️ Weigh in first' : '🔒 Locked by My Diet',
-    subtitle: `Log ${what} in My Diet and everything unlocks.`,
+/** The shield (lock screen) for one checkpoint. Its button sends a notification that opens My Diet. */
+function shieldFor(c: Pick<Checkpoint, 'shieldTitle' | 'shieldBody' | 'open'>) {
+  const config = {
+    title: c.shieldTitle,
+    subtitle: c.shieldBody,
+    primaryButtonLabel: 'Open My Diet',
+    secondaryButtonLabel: 'OK',
+    iconSystemName: 'lock.fill',
+    backgroundBlurStyle: 2 as const, // UIBlurEffectStyle.dark
   };
+  const actions: ShieldActions = {
+    primary: {
+      type: 'sendNotification',
+      payload: { title: c.shieldTitle, body: 'Tap to open My Diet.', sound: 'default', userInfo: { open: c.open } },
+      behavior: 'defer',
+    },
+    secondary: { behavior: 'close' },
+  };
+  return { config, actions };
 }
 
 const lockActions = (data: AppData) =>
   data.locks.mode === 'all'
-    ? {
-        on: { type: 'enableBlockAllMode', shieldId: SHIELD_ID } as const,
-        off: { type: 'disableBlockAllMode' } as const,
-      }
+    ? { on: { type: 'enableBlockAllMode' } as const, off: { type: 'disableBlockAllMode' } as const }
     : {
-        on: {
-          type: 'blockSelection',
-          familyActivitySelectionId: LOCKED_APPS,
-          shieldId: SHIELD_ID,
-        } as const,
-        off: {
-          type: 'unblockSelection',
-          familyActivitySelectionId: LOCKED_APPS,
-        } as const,
+        on: { type: 'blockSelection', familyActivitySelectionId: LOCKED_APPS } as const,
+        off: { type: 'unblockSelection', familyActivitySelectionId: LOCKED_APPS } as const,
       };
 
 function unlockNow(m: RNDA) {
@@ -129,44 +164,35 @@ export async function syncLocks(data: AppData): Promise<void> {
   const l = data.locks;
   const ours = m.getActivities().filter((a) => a.startsWith(PREFIX));
   const checkpoints = l.enabled ? lockCheckpoints(data) : [];
+  const nameOf = (c: Checkpoint) => `${PREFIX}${c.id}_${LOCKED_APPS}`;
 
   // Monitors: one per deadline. Only (re)start them when the schedule itself changes.
-  const want = checkpoints.map((c) => `${PREFIX}${c.id}_${LOCKED_APPS}`);
+  const want = checkpoints.map(nameOf);
   const stale = ours.filter((a) => !want.includes(a));
   if (stale.length) m.stopMonitoring(stale);
 
   const { on, off } = lockActions(data);
   const tomorrow = startOfTomorrow();
   for (const c of checkpoints) {
-    const name = `${PREFIX}${c.id}_${LOCKED_APPS}`;
+    const shieldId = `${SHIELD_ID}_${c.id}`;
+    const { config, actions } = shieldFor(c);
+    m.updateShieldWithId(config, actions, shieldId);
     m.configureActions({
-      activityName: name,
+      activityName: nameOf(c),
       callbackName: 'intervalDidStart',
       // Done today → don't lock again until tomorrow's deadline.
-      actions: [{ ...on, ...(c.done ? { neverTriggerBefore: tomorrow } : {}) }],
+      actions: [{ ...on, shieldId, ...(c.done ? { neverTriggerBefore: tomorrow } : {}) }],
     });
-    m.configureActions({
-      activityName: name,
-      callbackName: 'intervalDidEnd',
-      actions: [off],
-    });
+    m.configureActions({ activityName: nameOf(c), callbackName: 'intervalDidEnd', actions: [off] });
   }
   const sig = JSON.stringify([l.mode, checkpoints.map((c) => [c.id, c.hm])]);
   if (sig !== lastSig || stale.length || want.some((w) => !ours.includes(w))) {
     for (const c of checkpoints) {
-      const { hour, minute } = {
-        hour: Math.floor(hmToMin(c.hm) / 60),
-        minute: hmToMin(c.hm) % 60,
-      };
-      const name = `${PREFIX}${c.id}_${LOCKED_APPS}`;
+      const mins = hmToMin(c.hm);
       try {
         await m.startMonitoring(
-          name,
-          {
-            intervalStart: { hour, minute },
-            intervalEnd: { hour: 23, minute: 59 },
-            repeats: true,
-          },
+          nameOf(c),
+          { intervalStart: { hour: Math.floor(mins / 60), minute: mins % 60 }, intervalEnd: { hour: 23, minute: 59 }, repeats: true },
           [],
         );
       } catch {}
@@ -174,34 +200,11 @@ export async function syncLocks(data: AppData): Promise<void> {
     lastSig = sig;
   }
 
-  // Shield screen shown on a locked app. Its button sends a notification that opens My Diet.
-  const text = shieldText(data);
-  const config = {
-    title: text.title,
-    subtitle: text.subtitle,
-    primaryButtonLabel: 'Open My Diet',
-    secondaryButtonLabel: 'OK',
-    iconSystemName: 'drop.fill',
-    backgroundBlurStyle: 2 as const, // UIBlurEffectStyle.dark
-  };
-  const actions: import('react-native-device-activity').ShieldActions = {
-    primary: {
-      type: 'sendNotification',
-      payload: {
-        title: text.title,
-        body: 'Tap to open My Diet and log it.',
-        sound: 'default',
-        userInfo: { open: 'today' },
-      },
-      behavior: 'defer' as const,
-    },
-    secondary: { behavior: 'close' as const },
-  };
-  m.updateShield(config, actions, 'diet-sync'); // used when the app locks right away
-  m.updateShieldWithId(config, actions, SHIELD_ID); // used when a deadline locks from the extension
-
-  // Right now: lock if anything is overdue, otherwise unlock.
-  if (l.enabled && overdue(data).length) {
+  // Right now: lock if anything is overdue (showing the most recent one's message), otherwise unlock.
+  const due = l.enabled ? overdue(data) : [];
+  if (due.length) {
+    const { config, actions } = shieldFor(due[due.length - 1]);
+    m.updateShield(config, actions, 'diet-sync');
     if (l.mode === 'all') {
       m.unblockSelection({ activitySelectionId: LOCKED_APPS }, 'diet-sync');
       m.enableBlockAllMode('diet-sync');
@@ -219,7 +222,6 @@ export function applyAllowedApps() {
   const m = screenTime();
   if (!m) return;
   m.clearWhitelist();
-  if (m.getFamilyActivitySelectionId(ALLOWED_APPS))
-    m.addSelectionToWhitelistAndUpdateBlock({ activitySelectionId: ALLOWED_APPS }, 'diet-allowed');
+  if (m.getFamilyActivitySelectionId(ALLOWED_APPS)) m.addSelectionToWhitelistAndUpdateBlock({ activitySelectionId: ALLOWED_APPS }, 'diet-allowed');
   else m.refreshManagedSettingsStore();
 }

@@ -1,11 +1,11 @@
 // Phone locks settings (Reminders tab): Screen Time permission, which apps lock, which stay open, and what unlocks them.
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
-import { fmtHM } from '../calc';
+import { fmtHM, hmToMin, shiftTime } from '../calc';
 import { ALLOWED_APPS, applyAllowedApps, LOCKED_APPS, lockCheckpoints, overdue, screenTime, syncLocks } from '../locks';
 import { useStore } from '../store';
 import { PhoneLocks } from '../types';
-import { Button, C, Card, Row, Segmented, Sub } from './ui';
+import { Button, C, Card, Row, Segmented, Stepper, Sub } from './ui';
 
 type Picking = null | typeof LOCKED_APPS | typeof ALLOWED_APPS;
 
@@ -45,7 +45,7 @@ export default function PhoneLocksCard() {
     <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
       <View style={{ flex: 1 }}>
         <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>🔒 Phone locks</Text>
-        <Sub>Lock your other apps until you’ve logged your water (or weigh-in).</Sub>
+        <Sub>Lock your other apps until you’ve logged your water, weigh-in or daily reps.</Sub>
       </View>
       {m && status === 2 && <Switch value={l.enabled} onValueChange={(v) => set({ enabled: v })} trackColor={{ true: C.primary }} />}
     </Row>
@@ -122,7 +122,7 @@ export default function PhoneLocksCard() {
       </Row>
       <Sub>
         {l.mode === 'all'
-          ? 'Add My Diet here (plus anything you need, like Messages or Maps). Phone calls and Settings always work.'
+          ? 'Add My Diet and Strengthside here (plus anything you need, like Messages or Maps). Phone calls and Settings always work.'
           : 'Apps you add here stay open even if they’re in a category you locked.'}
       </Sub>
 
@@ -145,6 +145,31 @@ export default function PhoneLocksCard() {
         <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>⚖️ Weigh-in, by {fmtHM(data.reminders.weighEnd)}</Text>
         <Switch value={l.weigh} onValueChange={(v) => set({ weigh: v })} trackColor={{ true: C.primary }} />
       </Row>
+
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>💪 Morning reps screenshot</Text>
+          <Sub>From {fmtHM(data.reminders.weighStart)} (when weigh-ins start) until it’s added on the Reps tab</Sub>
+        </View>
+        <Switch value={l.repsMorning} onValueChange={(v) => set({ repsMorning: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>💪 Reps finished</Text>
+          <Sub>From {fmtHM(l.repsEveningTime)} until a screenshot shows them done</Sub>
+        </View>
+        <Switch value={l.repsEvening} onValueChange={(v) => set({ repsEvening: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {l.repsEvening && (
+        <Row style={{ justifyContent: 'space-between', paddingVertical: 4 }}>
+          <Text style={{ color: C.text, fontSize: 14 }}>Reps lock starts at</Text>
+          <Stepper
+            label={fmtHM(l.repsEveningTime)}
+            onMinus={() => hmToMin(l.repsEveningTime) > 6 * 60 && set({ repsEveningTime: shiftTime(l.repsEveningTime, -30) })}
+            onPlus={() => hmToMin(l.repsEveningTime) < 23 * 60 && set({ repsEveningTime: shiftTime(l.repsEveningTime, 30) })}
+          />
+        </Row>
+      )}
 
       {checkpoints.length > 0 && (
         <Sub style={{ marginTop: 8 }}>

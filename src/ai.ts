@@ -205,6 +205,59 @@ export async function scanLabel(base64Jpeg: string): Promise<ScannedLabel> {
   return { name: out.name.trim(), serving: out.serving.trim(), calories: Math.round(out.calories || 0), protein: r1(out.protein), carbs: r1(out.carbs), fat: r1(out.fat) };
 }
 
+// ---------- Daily reps screenshots ----------
+export type ScannedReps = {
+  is_reps_screen: boolean;
+  shown_date: string; // YYYY-MM-DD if the screenshot shows a date, else ""
+  exercises: { name: string; done: number; target: number }[];
+  all_done: boolean;
+  summary: string;
+};
+
+const REPS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['is_reps_screen', 'shown_date', 'exercises', 'all_done', 'summary'],
+  properties: {
+    is_reps_screen: { type: 'boolean' },
+    shown_date: { type: 'string' },
+    exercises: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['name', 'done', 'target'],
+        properties: { name: { type: 'string' }, done: num, target: num },
+      },
+    },
+    all_done: { type: 'boolean' },
+    summary: { type: 'string' },
+  },
+};
+
+const repsPrompt = (todayIso: string) => `This is a screenshot from a workout or daily-reps tracking app (for example a list of exercises like push-ups, squats or pull-ups with reps done and a daily goal). Today is ${todayIso}.
+
+Fill in the schema:
+- is_reps_screen: true if it shows daily exercise reps or a workout's exercises (planned or finished). False for anything else (a meal, a chat, a home screen, a blank or unrelated screen).
+- shown_date: the date the screen is for, as YYYY-MM-DD, only if the screenshot shows one (e.g. "Today", "Mon Dec 21", a calendar with a day selected: "Today" means ${todayIso}). Otherwise "".
+- exercises: each exercise shown, with done = reps (or seconds/minutes for timed ones) completed so far and target = the daily goal for it. If no goal is shown, target = 0. If an exercise is ticked or marked complete without numbers, set done = target = 1.
+- all_done: true only if the screen clearly shows today's reps are finished: every exercise with a goal has done >= target, or the app says the day or workout is complete (a checkmark, "Completed", "Done", a full ring). False if anything is left or you can't tell.
+- summary: one short line, e.g. "Push-ups 100/100, squats 80/150" or "All 4 exercises complete".`;
+
+export async function scanReps(base64Jpeg: string, todayIso: string): Promise<ScannedReps> {
+  const out = await askClaude<ScannedReps>(base64Jpeg, repsPrompt(todayIso), REPS_SCHEMA);
+  if (!out.is_reps_screen) throw new ScanError("That doesn't look like your daily reps. Take a screenshot of today's reps in Strengthside and try again.");
+  return out;
+}
+
+/** A short fingerprint of an image, so the same screenshot can't be used twice. */
+export function imageHash(base64: string): string {
+  let h = 2166136261;
+  const step = Math.max(1, Math.floor(base64.length / 4000));
+  for (let i = 0; i < base64.length; i += step) h = Math.imul(h ^ base64.charCodeAt(i), 16777619);
+  return `${base64.length}:${(h >>> 0).toString(36)}`;
+}
+
 // ---------- Matching to the food database ----------
 /** Best database food for a search term: all words first, then fewer words, then the plain name. */
 function matchFood(search: string, name: string): DbFood | null {

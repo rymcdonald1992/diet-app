@@ -195,6 +195,7 @@ export type AppData = {
   health: HealthSync;
   bedLog: Record<string, string>; // night (evening date) -> ISO time you tapped "I'm in bed"
   locks: PhoneLocks;
+  reps: Record<string, RepsDay>; // date -> daily reps proof (screenshots read by AI)
 };
 
 /** Screen Time locks: apps stay locked from a deadline until the task is logged (see locks.ts). */
@@ -204,7 +205,16 @@ export type PhoneLocks = {
   water: boolean; // lock at each water reminder time (+ grace) until that portion is logged
   waterGraceMin: number;
   weigh: boolean; // lock at the end of the weigh-in window until today's weight is logged
+  repsMorning: boolean; // lock from the start of the weigh-in window until today's reps screenshot is in
+  repsEvening: boolean; // lock from repsEveningTime until a screenshot shows today's reps finished
+  repsEveningTime: string;
 };
+
+/** One exercise as read from a daily reps screenshot. target is 0 when the screenshot doesn't show one. */
+export type RepsExercise = { name: string; done: number; target: number };
+/** What the AI read from one screenshot. */
+export type RepsRead = { at: string; exercises: RepsExercise[]; allDone: boolean; summary: string; hash: string };
+export type RepsDay = { morning?: RepsRead; finished?: RepsRead; lastCheck?: RepsRead };
 
 export const DEFAULT_DATA: AppData = {
   version: 1,
@@ -266,5 +276,6 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00' },
+  reps: {},
 };

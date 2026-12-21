@@ -16,6 +16,7 @@ import { PlanScreen } from './src/screens/PlanScreen';
 import { ProgressScreen } from './src/screens/ProgressScreen';
 import { RemindersScreen } from './src/screens/RemindersScreen';
 import { ShopScreen } from './src/screens/ShopScreen';
+import { RepsScreen } from './src/screens/RepsScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
 import { logWeight, setTaskDone } from './src/tasks';
@@ -29,6 +30,7 @@ const TABS = [
   { key: 'plan', label: 'Plan', icon: '📅', Screen: PlanScreen },
   { key: 'foods', label: 'Foods', icon: '⭐', Screen: FoodsScreen },
   { key: 'shop', label: 'Shop', icon: '🛒', Screen: ShopScreen },
+  { key: 'reps', label: 'Reps', icon: '💪', Screen: RepsScreen },
   { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
   { key: 'me', label: 'Me', icon: '⚙️', Screen: MeScreen },
@@ -141,7 +143,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.locks, data.reminders.waterTimes, data.reminders.weighEnd, data.profile.waterGoalMl]);
+  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.profile.waterGoalMl]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();
