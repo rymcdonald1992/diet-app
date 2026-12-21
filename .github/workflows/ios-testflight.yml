@@ -218,6 +218,16 @@ jobs:
           echo "### ✅ Uploaded build $IOS_BUILD_NUMBER to App Store Connect" >> "$GITHUB_STEP_SUMMARY"
           echo "Apple processes it for 5–15 minutes, then it appears in the TestFlight app on your iPhone." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Collect signing logs
+        if: failure()
+        run: |
+          # Apple's export logs (which profile / capability was missing) live in a temp folder.
+          find "${TMPDIR:-/tmp}" /var/folders -maxdepth 6 -name "*.xcdistributionlogs" -type d 2>/dev/null | while read -r d; do
+            cp -R "$d" "$RUNNER_TEMP/" || true
+            find "$d" -name "IDEDistribution*.log" -exec tail -60 {} \; || true
+          done
+          true
+
       - name: Save logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -225,6 +235,7 @@ jobs:
           name: build-logs
           path: |
             ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/*.xcdistributionlogs
           if-no-files-found: ignore
 
       - name: Remove API key
