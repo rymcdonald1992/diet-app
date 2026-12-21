@@ -196,6 +196,20 @@ export type AppData = {
   bedLog: Record<string, string>; // night (evening date) -> ISO time you tapped "I'm in bed"
   locks: PhoneLocks;
   reps: Record<string, RepsDay>; // date -> daily reps proof (screenshots read by AI)
+  lockPending?: LockPending; // easier lock settings waiting for tomorrow (see lockGuard.ts)
+  lockNotice?: { at: number; text: string }; // last message from the lock guard, shown once
+};
+
+/** Settings that would make the phone locks easier. They wait until `from` (tomorrow) before applying. */
+export type LockPending = {
+  from: string; // YYYY-MM-DD
+  locks?: Partial<PhoneLocks>;
+  weighStart?: string;
+  weighEnd?: string;
+  waterTimes?: string[];
+  waterGoalMl?: number;
+  allowedSelection?: string; // Screen Time picker selections (opaque tokens)
+  lockedSelection?: string;
 };
 
 /** Screen Time locks: apps stay locked from a deadline until the task is logged (see locks.ts). */

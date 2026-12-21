@@ -1,0 +1,128 @@
+// Keeps the phone locks from being loosened on impulse. Once Phone locks is on, any change that would make a
+// lock easier (turning it off, a later lock time, a lower water goal, more Always open apps…) doesn't apply
+// right away: while a lock is active it's refused, otherwise it waits until tomorrow. Stricter changes apply now.
+// Runs on every data change (see store.tsx), so it covers every screen and backup restores too.
+import { addDays, hmToMin, today } from './calc';
+import { overdue } from './locks';
+import { AppData, LockPending, PhoneLocks } from './types';
+
+const later = (a: string, b: string) => hmToMin(b) > hmToMin(a);
+const sorted = (x: string[]) => [...x].sort();
+const sameList = (a: string[], b: string[]) => a.length === b.length && sorted(a).every((x, i) => x === sorted(b)[i]);
+
+/** Apply settings that were waiting for today (or earlier). */
+export function applyDuePending(d: AppData, date = today()): AppData {
+  const p = d.lockPending;
+  if (!p || p.from > date) return d;
+  const { allowedSelection, lockedSelection } = p;
+  return {
+    ...d,
+    locks: { ...d.locks, ...(p.locks ?? {}) },
+    reminders: {
+      ...d.reminders,
+      ...(p.weighStart ? { weighStart: p.weighStart } : {}),
+      ...(p.weighEnd ? { weighEnd: p.weighEnd } : {}),
+      ...(p.waterTimes ? { waterTimes: p.waterTimes } : {}),
+    },
+    profile: { ...d.profile, ...(p.waterGoalMl ? { waterGoalMl: p.waterGoalMl } : {}) },
+    // Picker selections need the native module: App.tsx applies these, then clears them.
+    lockPending: allowedSelection || lockedSelection ? { from: p.from, allowedSelection, lockedSelection } : undefined,
+  };
+}
+
+type Split = { now: Partial<PhoneLocks>; wait: Partial<PhoneLocks> };
+
+/** Which lock-setting changes are easier (wait) and which are stricter or neutral (now). */
+function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
+  const now: Partial<PhoneLocks> = {};
+  const wait: Partial<PhoneLocks> = {};
+  const put = <K extends keyof PhoneLocks>(k: K, easier: boolean) => {
+    if (a[k] === b[k]) return;
+    (easier ? wait : now)[k] = b[k];
+  };
+  put('enabled', a.enabled && !b.enabled);
+  put('water', a.water && !b.water);
+  put('weigh', a.weigh && !b.weigh);
+  put('repsMorning', a.repsMorning && !b.repsMorning);
+  put('repsEvening', a.repsEvening && !b.repsEvening);
+  put('waterGraceMin', b.waterGraceMin > a.waterGraceMin);
+  put('repsEveningTime', later(a.repsEveningTime, b.repsEveningTime));
+  put('mode', a.mode === 'all' && b.mode === 'chosen');
+  return { now, wait };
+}
+
+const stamp = (text: string) => ({ at: Date.now(), text });
+
+/** Hold back changes that would loosen the locks. `prev` is the data before the change, `next` after it. */
+export function guardLocks(prevRaw: AppData, nextRaw: AppData, date = today()): AppData {
+  const prev = applyDuePending(prevRaw, date);
+  const next = applyDuePending(nextRaw, date);
+  if (!prev.locks.enabled) return next; // not committed yet: anything goes
+
+  const l = prev.locks;
+  const { now, wait } = splitLocks(prev.locks, next.locks);
+  const pending: Omit<LockPending, 'from'> = {};
+  if (Object.keys(wait).length) pending.locks = wait;
+  const r0 = prev.reminders;
+  const r1 = next.reminders;
+  const reminders = { ...r1 };
+  if (l.repsMorning && r1.weighStart !== r0.weighStart && later(r0.weighStart, r1.weighStart)) {
+    pending.weighStart = r1.weighStart;
+    reminders.weighStart = r0.weighStart;
+  }
+  if (l.weigh && r1.weighEnd !== r0.weighEnd && later(r0.weighEnd, r1.weighEnd)) {
+    pending.weighEnd = r1.weighEnd;
+    reminders.weighEnd = r0.weighEnd;
+  }
+  if (l.water && !sameList(r0.waterTimes, r1.waterTimes)) {
+    const a = sorted(r0.waterTimes);
+    const b = sorted(r1.waterTimes);
+    const stricter = a.length === b.length && b.every((x, i) => !later(a[i], x));
+    if (!stricter) {
+      pending.waterTimes = r1.waterTimes;
+      reminders.waterTimes = r0.waterTimes;
+    }
+  }
+  let waterGoalMl = next.profile.waterGoalMl;
+  if (l.water && waterGoalMl < prev.profile.waterGoalMl) {
+    pending.waterGoalMl = waterGoalMl;
+    waterGoalMl = prev.profile.waterGoalMl;
+  }
+
+  if (!Object.keys(pending).length) return next;
+
+  const held: AppData = {
+    ...next,
+    locks: { ...prev.locks, ...now },
+    reminders,
+    profile: { ...next.profile, waterGoalMl },
+  };
+  if (overdue(prev).length) {
+    return { ...held, lockPending: prev.lockPending, lockNotice: stamp('A lock is on right now, so you can’t make the locks easier. Finish what’s due first.') };
+  }
+  const tomorrow = addDays(date, 1);
+  const merged: LockPending = { ...(prev.lockPending ?? {}), ...pending, locks: { ...(prev.lockPending?.locks ?? {}), ...(pending.locks ?? {}) }, from: tomorrow };
+  return { ...held, lockPending: merged, lockNotice: stamp('That makes your locks easier, so it starts tomorrow. Today’s locks stay as they are.') };
+}
+
+/** Whether the guard is holding anything for tomorrow, for display. */
+export function pendingSummary(d: AppData): string[] {
+  const p = d.lockPending;
+  if (!p) return [];
+  const out: string[] = [];
+  if (p.locks?.enabled === false) out.push('Phone locks off');
+  if (p.locks?.water === false) out.push('water lock off');
+  if (p.locks?.weigh === false) out.push('weigh-in lock off');
+  if (p.locks?.repsMorning === false) out.push('morning reps lock off');
+  if (p.locks?.repsEvening === false) out.push('reps finished lock off');
+  if (p.locks?.waterGraceMin !== undefined) out.push(`water grace ${p.locks.waterGraceMin} min`);
+  if (p.locks?.repsEveningTime) out.push(`reps lock at ${p.locks.repsEveningTime}`);
+  if (p.locks?.mode) out.push('lock only apps I pick');
+  if (p.weighStart) out.push(`weigh-ins from ${p.weighStart}`);
+  if (p.weighEnd) out.push(`weigh-ins until ${p.weighEnd}`);
+  if (p.waterTimes) out.push('new water times');
+  if (p.waterGoalMl) out.push('lower water goal');
+  if (p.allowedSelection) out.push('new Always open apps');
+  if (p.lockedSelection) out.push('fewer apps to lock');
+  return out;
+}

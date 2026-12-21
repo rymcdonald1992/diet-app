@@ -2,12 +2,12 @@ import * as Notifications from 'expo-notifications';
 import { useOtaUpdates } from './src/updates';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
 import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy } from './src/health';
-import { syncLocks } from './src/locks';
+import { applyPendingSelections, syncLocks } from './src/locks';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
 import { FoodsScreen } from './src/screens/FoodsScreen';
@@ -134,11 +134,31 @@ function useHealthSync() {
 
 /** Keeps Screen Time locks in step with water, weigh-ins and the lock settings (and re-checks on every app open). */
 function useLockSync() {
-  const { data } = useStore();
+  const { data, update } = useStore();
   const latest = useRef(data);
   useEffect(() => {
     latest.current = data;
   });
+  // Easier lock settings that were waiting for today: apply on open / return to the app.
+  useEffect(() => {
+    const due = () => {
+      const p = latest.current.lockPending;
+      if (!p || p.from > toISODate(new Date())) return;
+      if (p.allowedSelection || p.lockedSelection) {
+        applyPendingSelections(p);
+        update((d) => ({ ...d, lockPending: d.lockPending && { ...d.lockPending, allowedSelection: undefined, lockedSelection: undefined } }));
+      }
+      update((d) => d); // the store's lock guard applies the rest
+    };
+    due();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && due());
+    return () => sub.remove();
+  }, [update]);
+  // Lock guard messages ("starts tomorrow" / "a lock is on").
+  const noticeAt = data.lockNotice?.at;
+  useEffect(() => {
+    if (noticeAt && latest.current.lockNotice) Alert.alert('🔒 Phone locks', latest.current.lockNotice.text);
+  }, [noticeAt]);
   useEffect(() => {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);

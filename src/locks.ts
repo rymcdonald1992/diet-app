@@ -9,7 +9,7 @@
 import { Platform } from 'react-native';
 import { addDays, hmToMin, shiftTime, today } from './calc';
 import { weighedOn } from './tasks';
-import { AppData } from './types';
+import { AppData, LockPending } from './types';
 import { waterDrunk, waterServingMl } from './water';
 
 export const LOCKED_APPS = 'locked_apps'; // picker selection: apps to lock ('chosen' mode)
@@ -253,3 +253,61 @@ export function applyAllowedApps() {
   if (m.getFamilyActivitySelectionId(ALLOWED_APPS)) m.addSelectionToWhitelistAndUpdateBlock({ activitySelectionId: ALLOWED_APPS }, 'diet-allowed');
   else m.refreshManagedSettingsStore();
 }
+
+/** Picker selections saved for later (see lockGuard.ts), applied once their day comes. */
+export function applyPendingSelections(p: LockPending) {
+  const m = screenTime();
+  if (!m) return;
+  if (p.lockedSelection) m.setFamilyActivitySelectionId({ id: LOCKED_APPS, familyActivitySelection: p.lockedSelection });
+  if (p.allowedSelection) {
+    m.setFamilyActivitySelectionId({ id: ALLOWED_APPS, familyActivitySelection: p.allowedSelection });
+    applyAllowedApps();
+  }
+}
+
+/** A throwaway picker id that starts as a copy of `id`'s current selection. */
+export function draftSelection(id: string): string {
+  const m = screenTime();
+  const draft = `${id}_draft_${Date.now()}`;
+  const cur = m?.getFamilyActivitySelectionId(id);
+  if (m && cur) m.setFamilyActivitySelectionId({ id: draft, familyActivitySelection: cur });
+  return draft;
+}
+
+/** Forget a draft picker id. */
+export function dropSelection(id: string) {
+  const m = screenTime();
+  if (!m) return;
+  const all = (m.userDefaultsGet<Record<string, string>>('familyActivitySelectionIds') ?? {}) as Record<string, string>;
+  delete all[id];
+  m.userDefaultsSet('familyActivitySelectionIds', all);
+}
+
+/**
+ * Whether switching `id` to the draft selection would make the locks easier:
+ * more Always open apps, or fewer apps to lock.
+ */
+export function selectionIsEasier(id: string, draft: string): boolean {
+  const m = screenTime();
+  if (!m) return false;
+  const cur = m.getFamilyActivitySelectionId(id);
+  const next = m.getFamilyActivitySelectionId(draft);
+  const has = (s?: string) => !!s && (() => {
+    try {
+      const meta = m.activitySelectionMetadata({ activitySelectionToken: s });
+      return !!meta && meta.applicationCount + meta.categoryCount + meta.webDomainCount > 0;
+    } catch {
+      return true;
+    }
+  })();
+  if (id === ALLOWED_APPS) {
+    if (!has(next)) return false; // emptied: stricter
+    if (!has(cur)) return true; // first apps added: easier
+    return !m.isSubsetOf({ activitySelectionToken: next! }, { activitySelectionToken: cur! });
+  }
+  // apps to lock
+  if (!has(cur)) return false;
+  if (!has(next)) return true;
+  return !m.isSubsetOf({ activitySelectionToken: cur! }, { activitySelectionToken: next! });
+}
+

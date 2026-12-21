@@ -89,5 +89,7 @@ Reminders tab → **🔒 Phone locks** (needs a TestFlight build that includes i
 - **💪 Morning reps screenshot:** apps lock from the start of the weigh-in window until today's reps screenshot is added on the Reps tab.
 - **💪 Reps finished:** apps lock from 5 PM (adjustable) until a screenshot shows today's reps done.
 
+**Can't loosen on impulse:** once Phone locks is on, anything that makes the locks easier (turning a lock off, a later lock or weigh-in time, fewer or later water times, a lower water goal, more Always open apps, fewer apps to lock) is refused while a lock is on and otherwise starts tomorrow. Stricter changes apply right away. For a hard lock, have someone else set a Screen Time passcode (Settings → Screen Time → Lock Screen Time Settings) and block deleting apps (Content & Privacy Restrictions → App Store Purchases → Deleting Apps → Don't Allow).
+
 Locked apps show a "Drink water first" screen; its button sends a notification that opens My Diet. Logging the task unlocks right away; locks clear at 23:59. It runs on Apple's Screen Time (Family Controls), so phone calls and Settings always work and you can switch it off in Settings → Screen Time. Code: `src/locks.ts`, `src/components/PhoneLocksCard.tsx`, the extension targets in `targets/`.
 

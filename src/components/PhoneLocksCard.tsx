@@ -1,13 +1,14 @@
 // Phone locks settings (Reminders tab): Screen Time permission, which apps lock, which stay open, and what unlocks them.
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
-import { fmtHM, hmToMin, shiftTime } from '../calc';
-import { ALLOWED_APPS, applyAllowedApps, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, syncLocks } from '../locks';
+import { addDays, fmtHM, hmToMin, shiftTime, today } from '../calc';
+import { ALLOWED_APPS, applyAllowedApps, draftSelection, dropSelection, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, selectionIsEasier, syncLocks } from '../locks';
+import { pendingSummary } from '../lockGuard';
 import { useStore } from '../store';
 import { PhoneLocks } from '../types';
 import { Button, C, Card, Row, Segmented, Stepper, Sub } from './ui';
 
-type Picking = null | typeof LOCKED_APPS | typeof ALLOWED_APPS;
+type Picking = null | { id: typeof LOCKED_APPS | typeof ALLOWED_APPS; draft: string };
 
 function countLabel(id: string, none: string): string {
   const m = screenTime();
@@ -87,18 +88,46 @@ export default function PhoneLocksCard() {
   const locked = countLabel(LOCKED_APPS, 'None yet');
   const Picker = picking ? m.DeviceActivitySelectionSheetViewPersisted : null;
 
+  const startPicking = (id: typeof LOCKED_APPS | typeof ALLOWED_APPS) => setPicking({ id, draft: draftSelection(id) });
+  // Picks go to a draft first. Stricter picks (fewer Always open apps, more apps to lock) apply now; easier ones
+  // are refused while a lock is on, and otherwise wait until tomorrow (same rule as the other lock settings).
   const donePicking = () => {
-    if (picking === ALLOWED_APPS) applyAllowedApps();
+    if (!picking) return;
+    const { id, draft } = picking;
     setPicking(null);
+    const sel = m.getFamilyActivitySelectionId(draft);
+    const easier = l.enabled && selectionIsEasier(id, draft);
+    if (!easier) {
+      if (sel) m.setFamilyActivitySelectionId({ id, familyActivitySelection: sel });
+      if (id === ALLOWED_APPS) applyAllowedApps();
+      syncLocks(data).catch(() => {});
+    } else if (due.length) {
+      Alert.alert('🔒 Phone locks', 'A lock is on right now, so you can’t make the locks easier. Finish what’s due first.');
+    } else if (sel) {
+      const key = id === ALLOWED_APPS ? 'allowedSelection' : 'lockedSelection';
+      update((d) => ({ ...d, lockPending: { ...(d.lockPending ?? {}), [key]: sel, from: addDays(today(), 1) } }));
+      Alert.alert('🔒 Phone locks', 'That makes your locks easier, so it starts tomorrow. Today’s locks stay as they are.');
+    }
+    dropSelection(draft);
     bump((n) => n + 1);
-    syncLocks(data).catch(() => {});
   };
+  const waiting = pendingSummary(data);
 
   return (
     <Card>
       {header}
       {l.enabled && due.length > 0 && (
         <Text style={{ color: C.danger, fontWeight: '700', marginBottom: 6 }}>Locked now: log {due.map((c) => c.label.toLowerCase()).join(' and ')} to unlock.</Text>
+      )}
+
+      {l.enabled && (
+        <Sub style={{ marginBottom: 6 }}>
+          🔐 Making the locks easier (turning them off, more Always open apps, later times) can’t happen while a lock is on, and otherwise
+          starts tomorrow. Stricter changes apply right away.
+        </Sub>
+      )}
+      {waiting.length > 0 && (
+        <Text style={{ color: C.sub, fontSize: 13, marginBottom: 6 }}>⏳ Starting tomorrow: {waiting.join(', ')}</Text>
       )}
 
       <Text style={{ color: C.text, fontSize: 15, marginTop: 4, marginBottom: 6 }}>What gets locked</Text>
@@ -113,12 +142,12 @@ export default function PhoneLocksCard() {
       {l.mode === 'chosen' && (
         <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
           <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>Apps to lock: {locked}</Text>
-          <Button small kind="ghost" title="Choose" onPress={() => setPicking(LOCKED_APPS)} />
+          <Button small kind="ghost" title="Choose" onPress={() => startPicking(LOCKED_APPS)} />
         </Row>
       )}
       <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
         <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>Always open: {allowed}</Text>
-        <Button small kind="ghost" title="Choose" onPress={() => setPicking(ALLOWED_APPS)} />
+        <Button small kind="ghost" title="Choose" onPress={() => startPicking(ALLOWED_APPS)} />
       </Row>
       <Sub>
         {l.mode === 'all'
@@ -214,11 +243,11 @@ export default function PhoneLocksCard() {
 
       {Picker && picking && (
         <Picker
-          key={picking}
+          key={picking.draft}
           style={{ width: 1, height: 1 }}
-          familyActivitySelectionId={picking}
-          includeEntireCategory={picking === LOCKED_APPS}
-          headerText={picking === ALLOWED_APPS ? 'Apps that always stay open' : 'Apps to lock'}
+          familyActivitySelectionId={picking.draft}
+          includeEntireCategory={picking.id === LOCKED_APPS}
+          headerText={picking.id === ALLOWED_APPS ? 'Apps that always stay open' : 'Apps to lock'}
           onSelectionChange={() => bump((n) => n + 1)}
           onDismissRequest={donePicking}
         />

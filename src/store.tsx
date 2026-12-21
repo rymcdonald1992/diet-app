@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { weekdayOf } from './calc';
 import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, WeekPlan } from './types';
+import { guardLocks } from './lockGuard';
 
 type OldPlanItem = DayPlan[keyof DayPlan] extends (infer I)[] | undefined ? I & { eaten?: boolean; entryId?: string } : never;
 
@@ -73,9 +74,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [data]);
 
   const update = useCallback((fn: (d: AppData) => AppData) => {
-    setData((d) => (d ? fn(d) : d));
+    setData((d) => (d ? guardLocks(d, fn(d)) : d));
   }, []);
-  const replaceAll = useCallback((d: AppData) => setData(merge(d)), []);
+  const replaceAll = useCallback((d: AppData) => setData((cur) => (cur ? guardLocks(cur, merge(d)) : merge(d))), []);
 
   if (!data) return null; // splash screen stays up while loading
   return <Ctx.Provider value={{ data, update, replaceAll }}>{children}</Ctx.Provider>;
