@@ -11,7 +11,12 @@ export function ShopScreen() {
   const [monday, setMonday] = useState(shoppingWeekFor(today()));
   const [extra, setExtra] = useState('');
 
-  const items = shoppingList(data, monday);
+  const [showPantry, setShowPantry] = useState(false);
+  const all = shoppingList(data, monday);
+  const items = all.filter((x) => !x.pantry);
+  const pantry = all.filter((x) => x.pantry);
+  const setPantry = (x: ShopItem, atHome: boolean) =>
+    update((d) => ({ ...d, shopPantry: { ...d.shopPantry, [x.key]: atHome } }));
   const checked = new Set(data.shopChecked[monday] ?? []);
   const toBuy = items.filter((x) => !checked.has(x.key));
   const got = items.filter((x) => checked.has(x.key));
@@ -59,6 +64,11 @@ export function ShopScreen() {
           <Sub>{usesLabel(x)}</Sub>
         </View>
       </Pressable>
+      {!x.extra && (
+        <Pressable onPress={() => setPantry(x, true)} hitSlop={8}>
+          <Text style={{ fontSize: 13, color: C.sub, paddingHorizontal: 6 }}>🏠 Have it</Text>
+        </Pressable>
+      )}
       {x.extra && (
         <Pressable onPress={() => removeExtra(x.key)} hitSlop={10}>
           <Text style={{ fontSize: 18, color: C.sub, paddingHorizontal: 6 }}>✕</Text>
@@ -113,6 +123,27 @@ export function ShopScreen() {
             </Pressable>
           </Row>
           {got.map(renderItem)}
+        </Card>
+      )}
+      {pantry.length > 0 && (
+        <Card>
+          <Pressable onPress={() => setShowPantry((v) => !v)}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <H>🏠 At home ({pantry.length})</H>
+              <Text style={{ color: C.primary, fontWeight: '600' }}>{showPantry ? 'Hide' : 'Show'}</Text>
+            </Row>
+            <Sub>Water, salt, spices and anything you tap “🏠 Have it” on stay off the list.</Sub>
+          </Pressable>
+          {showPantry &&
+            pantry.map((x) => (
+              <Row key={x.key} style={{ paddingVertical: 8, justifyContent: 'space-between' }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 15, color: C.text }}>{x.name}</Text>
+                  <Sub>{usesLabel(x)}</Sub>
+                </View>
+                <Button small kind="ghost" title="+ Add to list" onPress={() => setPantry(x, false)} />
+              </Row>
+            ))}
         </Card>
       )}
     </ScrollView>

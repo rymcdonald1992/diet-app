@@ -10,7 +10,26 @@ export type ShopItem = {
   uses: { weekday: number; meal: Meal }[];
   extra?: boolean;
   recipes?: string[]; // set when this is an ingredient of planned recipes
+  pantry?: boolean; // kept at home (water, salt, spices…): left off the list
 };
+
+// Things you don't shop for each week. Matched against the whole name, so "bell pepper",
+// "pepperoni" and "coconut water" still make the list.
+const SPICES =
+  'allspice|basil|bay leaves?|cardamom|cayenne|chili flakes|chilli flakes|red pepper flakes|chili powder|chilli powder|cinnamon|cloves|coriander|cumin|curry powder|dill|fennel seeds?|garam masala|garlic powder|garlic salt|ginger powder|herbes de provence|italian seasoning|mustard seeds?|nutmeg|onion powder|oregano|paprika|smoked paprika|parsley flakes|rosemary|sage|tarragon|thyme|turmeric|everything bagel seasoning|taco seasoning|cajun seasoning|old bay|msg';
+const PANTRY = new RegExp(
+  `^(?:(?:ground|dried|dry|fresh ?ground|crushed|whole|a pinch of|pinch of|dash of)\\s+)*(?:water|tap water|cold water|hot water|warm water|boiling water|ice|ice cubes|salt|sea salt|kosher salt|table salt|pink salt|himalayan salt|pepper|black pepper|white pepper|cracked pepper|cracked black pepper|peppercorns|salt (?:and|&) pepper|salt\\s*/\\s*pepper|cooking spray|non-?stick spray|${SPICES})(?:\\s*\\(.*\\))?(?:,? to taste)?$`,
+);
+const SEASONING = /\b(?:seasoning|spice mix|spice blend|spices)$/;
+
+/** Whether a food is a pantry staple you don't need to buy each week (built-in guess). */
+export function isStaple(name: string): boolean {
+  const n = name.trim().toLowerCase().replace(/\s+/g, ' ');
+  return PANTRY.test(n) || SEASONING.test(n);
+}
+
+/** On the list or not: your own choice wins, otherwise the built-in staples guess. */
+export const inPantry = (data: AppData, item: ShopItem) => !item.extra && (data.shopPantry?.[item.key] ?? isStaple(item.name));
 
 /**
  * Everything in the weekly plan, merged by food name. The plan is the same every week;
@@ -45,6 +64,7 @@ export function shoppingList(data: AppData, monday: string): ShopItem[] {
     }
   }
   const planned = [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  for (const x of planned) x.pantry = inPantry(data, x);
   const extras: ShopItem[] = (data.shopExtras[monday] ?? []).map((x) => ({
     key: `x:${x.id}`,
     name: x.name,
