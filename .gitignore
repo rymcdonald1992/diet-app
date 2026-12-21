@@ -162,3 +162,6 @@ dist/
 web-build/
 ios/
 android/
+
+# Phone locks extensions: entitlements are generated at prebuild for the real bundle ID
+targets/*/generated.entitlements

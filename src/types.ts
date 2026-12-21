@@ -194,6 +194,16 @@ export type AppData = {
   barcodeCache: Record<string, ScannedProduct>;
   health: HealthSync;
   bedLog: Record<string, string>; // night (evening date) -> ISO time you tapped "I'm in bed"
+  locks: PhoneLocks;
+};
+
+/** Screen Time locks: apps stay locked from a deadline until the task is logged (see locks.ts). */
+export type PhoneLocks = {
+  enabled: boolean;
+  mode: 'all' | 'chosen'; // lock every app except the allowed ones, or only the apps you picked
+  water: boolean; // lock at each water reminder time (+ grace) until that portion is logged
+  waterGraceMin: number;
+  weigh: boolean; // lock at the end of the weigh-in window until today's weight is logged
 };
 
 export const DEFAULT_DATA: AppData = {
@@ -256,4 +266,5 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false },
 };

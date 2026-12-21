@@ -1,0 +1,169 @@
+// Phone locks settings (Reminders tab): Screen Time permission, which apps lock, which stay open, and what unlocks them.
+import React, { useEffect, useState } from 'react';
+import { Alert, Switch, Text, View } from 'react-native';
+import { fmtHM } from '../calc';
+import { ALLOWED_APPS, applyAllowedApps, LOCKED_APPS, lockCheckpoints, overdue, screenTime, syncLocks } from '../locks';
+import { useStore } from '../store';
+import { PhoneLocks } from '../types';
+import { Button, C, Card, Row, Segmented, Sub } from './ui';
+
+type Picking = null | typeof LOCKED_APPS | typeof ALLOWED_APPS;
+
+function countLabel(id: string, none: string): string {
+  const m = screenTime();
+  if (!m || !m.getFamilyActivitySelectionId(id)) return none;
+  try {
+    const meta = m.activitySelectionMetadata({ activitySelectionId: id });
+    if (!meta) return none;
+    const parts = [
+      meta.categoryCount ? `${meta.categoryCount} categor${meta.categoryCount === 1 ? 'y' : 'ies'}` : '',
+      meta.applicationCount ? `${meta.applicationCount} app${meta.applicationCount === 1 ? '' : 's'}` : '',
+      meta.webDomainCount ? `${meta.webDomainCount} site${meta.webDomainCount === 1 ? '' : 's'}` : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(', ') : none;
+  } catch {
+    return none;
+  }
+}
+
+export default function PhoneLocksCard() {
+  const { data, update } = useStore();
+  const l = data.locks;
+  const set = (p: Partial<PhoneLocks>) => update((d) => ({ ...d, locks: { ...d.locks, ...p } }));
+  const m = screenTime();
+  const [status, setStatus] = useState(() => (m ? m.getAuthorizationStatus() : 0));
+  const [picking, setPicking] = useState<Picking>(null);
+  const [, bump] = useState(0); // re-read picker counts after a pick
+
+  useEffect(() => {
+    if (!m) return;
+    const sub = m.onAuthorizationStatusChange((e) => setStatus(e.authorizationStatus));
+    return () => sub.remove();
+  }, [m]);
+
+  const header = (
+    <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>🔒 Phone locks</Text>
+        <Sub>Lock your other apps until you’ve logged your water (or weigh-in).</Sub>
+      </View>
+      {m && status === 2 && <Switch value={l.enabled} onValueChange={(v) => set({ enabled: v })} trackColor={{ true: C.primary }} />}
+    </Row>
+  );
+
+  if (!m) {
+    return (
+      <Card>
+        {header}
+        <Sub>Needs the newest TestFlight build of the app. Install it, then this switch shows up here.</Sub>
+      </Card>
+    );
+  }
+
+  if (status !== 2) {
+    const ask = async () => {
+      try {
+        await m.requestAuthorization('individual');
+      } catch {}
+      const s = m.getAuthorizationStatus();
+      setStatus(s);
+      if (s !== 2) Alert.alert('Screen Time not allowed', 'Turn it on in Settings → Screen Time → Apps With Screen Time Access → My Diet.');
+    };
+    return (
+      <Card>
+        {header}
+        <Sub style={{ marginBottom: 10 }}>
+          Uses Apple’s Screen Time. My Diet never sees which apps you use: you pick them in Apple’s own list. You can always turn it off in
+          Settings → Screen Time.
+        </Sub>
+        <Button small title="Allow Screen Time" onPress={ask} style={{ alignSelf: 'flex-start' }} />
+      </Card>
+    );
+  }
+
+  const checkpoints = lockCheckpoints(data);
+  const due = overdue(data);
+  const allowed = countLabel(ALLOWED_APPS, 'None yet');
+  const locked = countLabel(LOCKED_APPS, 'None yet');
+  const Picker = picking ? m.DeviceActivitySelectionSheetViewPersisted : null;
+
+  const donePicking = () => {
+    if (picking === ALLOWED_APPS) applyAllowedApps();
+    setPicking(null);
+    bump((n) => n + 1);
+    syncLocks(data).catch(() => {});
+  };
+
+  return (
+    <Card>
+      {header}
+      {l.enabled && due.length > 0 && (
+        <Text style={{ color: C.danger, fontWeight: '700', marginBottom: 6 }}>Locked now: log {due.map((c) => c.label.toLowerCase()).join(' and ')} to unlock.</Text>
+      )}
+
+      <Text style={{ color: C.text, fontSize: 15, marginTop: 4, marginBottom: 6 }}>What gets locked</Text>
+      <Segmented
+        options={[
+          { value: 'all', label: 'Every app' },
+          { value: 'chosen', label: 'Apps I pick' },
+        ]}
+        value={l.mode}
+        onChange={(v) => set({ mode: v as PhoneLocks['mode'] })}
+      />
+      {l.mode === 'chosen' && (
+        <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+          <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>Apps to lock: {locked}</Text>
+          <Button small kind="ghost" title="Choose" onPress={() => setPicking(LOCKED_APPS)} />
+        </Row>
+      )}
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+        <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>Always open: {allowed}</Text>
+        <Button small kind="ghost" title="Choose" onPress={() => setPicking(ALLOWED_APPS)} />
+      </Row>
+      <Sub>
+        {l.mode === 'all'
+          ? 'Add My Diet here (plus anything you need, like Messages or Maps). Phone calls and Settings always work.'
+          : 'Apps you add here stay open even if they’re in a category you locked.'}
+      </Sub>
+
+      <Text style={{ color: C.text, fontSize: 15, marginTop: 12, marginBottom: 4 }}>What unlocks them</Text>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+        <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>💧 Water, at each water reminder</Text>
+        <Switch value={l.water} onValueChange={(v) => set({ water: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {l.water && (
+        <>
+          <Text style={{ color: C.text, fontSize: 14, marginBottom: 6 }}>Lock this long after a water reminder if it isn’t logged</Text>
+          <Segmented
+            options={[0, 15, 30, 60].map((v) => ({ value: v, label: v === 0 ? 'Right away' : `${v} min` }))}
+            value={l.waterGraceMin}
+            onChange={(v) => set({ waterGraceMin: v })}
+          />
+        </>
+      )}
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>⚖️ Weigh-in, by {fmtHM(data.reminders.weighEnd)}</Text>
+        <Switch value={l.weigh} onValueChange={(v) => set({ weigh: v })} trackColor={{ true: C.primary }} />
+      </Row>
+
+      {checkpoints.length > 0 && (
+        <Sub style={{ marginTop: 8 }}>
+          Today: {checkpoints.map((c) => `${c.emoji} ${fmtHM(c.hm)}${c.done ? ' ✓' : ''}`).join(' · ')}
+          {'\n'}Each one locks at that time until it’s logged, then unlocks right away. Locks clear at midnight.
+        </Sub>
+      )}
+
+      {Picker && picking && (
+        <Picker
+          key={picking}
+          style={{ width: 1, height: 1 }}
+          familyActivitySelectionId={picking}
+          includeEntireCategory={picking === LOCKED_APPS}
+          headerText={picking === ALLOWED_APPS ? 'Apps that always stay open' : 'Apps to lock'}
+          onSelectionChange={() => bump((n) => n + 1)}
+          onDismissRequest={donePicking}
+        />
+      )}
+    </Card>
+  );
+}

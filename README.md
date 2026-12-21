@@ -79,3 +79,12 @@ Code layout: `App.tsx` (tabs, first-run setup, reminder sync) · `src/screens/*`
 
 ## Instant updates
 Pushing to the app branch publishes the JavaScript to EAS Update (`.github/workflows/ota-update.yml`, needs the `EXPO_TOKEN` secret). The app checks on launch and on return to the foreground, then offers to restart. The runtime version uses the `fingerprint` policy, so updates that need new native code wait for a TestFlight build. Setup: docs/TESTFLIGHT.md, step 7.
+
+## Phone locks (Screen Time)
+
+Reminders tab → **🔒 Phone locks** (needs a TestFlight build that includes it). Allow Screen Time, choose **Every app** (pick the apps that always stay open, and add My Diet there) or **Apps I pick**, then turn on what unlocks them:
+- **💧 Water:** at each water reminder time (plus 0, 15, 30 or 60 min of grace) your apps lock until that portion is logged.
+- **⚖️ Weigh-in:** apps lock at the end of the weigh-in window until today's weight is logged.
+
+Locked apps show a "Drink water first" screen; its button sends a notification that opens My Diet. Logging the task unlocks right away; locks clear at 23:59. It runs on Apple's Screen Time (Family Controls), so phone calls and Settings always work and you can switch it off in Settings → Screen Time. Code: `src/locks.ts`, `src/components/PhoneLocksCard.tsx`, the extension targets in `targets/`.
+

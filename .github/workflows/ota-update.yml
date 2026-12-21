@@ -29,6 +29,8 @@ jobs:
       CI: 1
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      # Must match the TestFlight build: the team ID is part of the app config, so it changes the update fingerprint.
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - name: Check setup
         id: setup

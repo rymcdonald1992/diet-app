@@ -147,6 +147,13 @@ jobs:
           plutil -p "$RUNNER_TEMP/entitlements.plist" || true
           grep -q "com.apple.developer.healthkit" "$RUNNER_TEMP/entitlements.plist" \
             || { echo "::error::HealthKit entitlement missing from the archived app — Apple Health would not work. Send this log to Claude."; exit 1; }
+          grep -q "com.apple.developer.family-controls" "$RUNNER_TEMP/entitlements.plist" \
+            || { echo "::error::Family Controls entitlement missing from the archived app — phone locks would not work. Send this log to Claude."; exit 1; }
+          for ext in "$APP"/PlugIns/*.appex; do
+            [ -d "$ext" ] || continue
+            echo "Extension: $(basename "$ext")"
+            codesign -d --entitlements - --xml "$ext" 2>/dev/null | plutil -p - || true
+          done
 
       - name: Check update fingerprint
         run: |

@@ -7,6 +7,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
 import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy } from './src/health';
+import { syncLocks } from './src/locks';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
 import { FoodsScreen } from './src/screens/FoodsScreen';
@@ -54,6 +55,7 @@ function Root() {
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>('today');
   useReminderSync();
   useHealthSync();
+  useLockSync();
   useOtaUpdates();
   useNotificationTaps((key) => setTab(key));
 
@@ -126,6 +128,24 @@ function useHealthSync() {
       clearInterval(timer);
     };
   }, [connected, update]);
+}
+
+/** Keeps Screen Time locks in step with water, weigh-ins and the lock settings (and re-checks on every app open). */
+function useLockSync() {
+  const { data } = useStore();
+  const latest = useRef(data);
+  useEffect(() => {
+    latest.current = data;
+  });
+  useEffect(() => {
+    if (!data.onboarded) return;
+    const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
+    return () => clearTimeout(t);
+  }, [data.onboarded, data.water, data.weighIns, data.locks, data.reminders.waterTimes, data.reminders.weighEnd, data.profile.waterGoalMl]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
+    return () => sub.remove();
+  }, []);
 }
 
 /** Keeps scheduled notifications in step with the plan, shopping list and reminder settings. */

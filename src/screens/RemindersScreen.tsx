@@ -27,6 +27,7 @@ import {
   weighTimes,
 } from '../reminders';
 import { useStore } from '../store';
+import PhoneLocksCard from '../components/PhoneLocksCard';
 import { bedtimeFor, onTime } from '../bed';
 import { waterGoalMl, waterServingMl } from '../water';
 import { CustomReminder, Meal, MEAL_LABEL, MEALS, Reminders } from '../types';
@@ -134,6 +135,8 @@ export function RemindersScreen() {
       <WeighNagCard />
 
       <WaterReminderCard />
+
+      <PhoneLocksCard />
 
       <ReportReminderCard />
 
