@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 import { fmtHM, hmToMin, shiftTime } from '../calc';
-import { ALLOWED_APPS, applyAllowedApps, LOCKED_APPS, lockCheckpoints, overdue, screenTime, syncLocks } from '../locks';
+import { ALLOWED_APPS, applyAllowedApps, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, syncLocks } from '../locks';
 import { useStore } from '../store';
 import { PhoneLocks } from '../types';
 import { Button, C, Card, Row, Segmented, Stepper, Sub } from './ui';
@@ -177,6 +177,40 @@ export default function PhoneLocksCard() {
           {'\n'}Each one locks at that time until it’s logged, then unlocks right away. Locks clear at midnight.
         </Sub>
       )}
+
+      <Button
+        small
+        kind="ghost"
+        title="🔄 Check locks now"
+        style={{ alignSelf: 'flex-start', marginTop: 10 }}
+        onPress={async () => {
+          let err = '';
+          try {
+            await syncLocks(data);
+          } catch (e) {
+            err = e instanceof Error ? e.message : String(e);
+          }
+          const shield = (() => {
+            try {
+              return m.isShieldActive() ? 'on' : 'off';
+            } catch {
+              return '?';
+            }
+          })();
+          const lines = [
+            `Phone locks: ${l.enabled ? 'on' : 'OFF (turn on the switch at the top)'}`,
+            `What gets locked: ${l.mode === 'all' ? 'every app' : 'apps I pick'}`,
+            `Always open: ${allowed}`,
+            l.mode === 'chosen' ? `Apps to lock: ${locked}` : '',
+            `Due now: ${due.length ? due.map((c) => c.label).join(', ') : 'nothing'}`,
+            `Screen Time shield: ${shield}`,
+            err ? `Error: ${err}` : 'No errors',
+          ].filter(Boolean);
+          bump((n) => n + 1);
+          Alert.alert('Phone locks status', lines.join('\n'));
+        }}
+      />
+      {lockStatus.error && <Text style={{ color: C.danger, fontSize: 13, marginTop: 6 }}>Last error: {lockStatus.error}</Text>}
 
       {Picker && picking && (
         <Picker

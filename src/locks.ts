@@ -156,9 +156,51 @@ function unlockNow(m: RNDA) {
 }
 
 let lastSig = '';
+/** The last sync's outcome, shown on the Phone locks card. */
+export const lockStatus: { at: Date | null; error: string | null; locked: boolean } = { at: null, error: null, locked: false };
 
 /** Bring Screen Time in line with the app's data. Safe to call often. */
 export async function syncLocks(data: AppData): Promise<void> {
+  try {
+    await syncLocksInner(data);
+    lockStatus.error = null;
+  } catch (e) {
+    lockStatus.error = e instanceof Error ? e.message : String(e);
+    // Even if setting up the schedules failed, still lock or unlock right now.
+    try {
+      lockNow(data);
+    } catch (e2) {
+      lockStatus.error += ` · ${e2 instanceof Error ? e2.message : String(e2)}`;
+    }
+    throw e;
+  } finally {
+    lockStatus.at = new Date();
+  }
+}
+
+/** Lock if anything is overdue (showing the most recent one's message), otherwise unlock. */
+function lockNow(data: AppData) {
+  const m = screenTime();
+  if (!m || m.getAuthorizationStatus() !== 2) return;
+  const l = data.locks;
+  const due = l.enabled ? overdue(data) : [];
+  lockStatus.locked = due.length > 0;
+  if (due.length) {
+    const { config, actions } = shieldFor(due[due.length - 1]);
+    m.updateShield(config, actions, 'diet-sync');
+    if (l.mode === 'all') {
+      m.unblockSelection({ activitySelectionId: LOCKED_APPS }, 'diet-sync');
+      m.enableBlockAllMode('diet-sync');
+    } else {
+      m.disableBlockAllMode('diet-sync');
+      m.blockSelection({ activitySelectionId: LOCKED_APPS }, 'diet-sync');
+    }
+  } else {
+    unlockNow(m);
+  }
+}
+
+async function syncLocksInner(data: AppData): Promise<void> {
   const m = screenTime();
   if (!m || m.getAuthorizationStatus() !== 2) return;
   const l = data.locks;
@@ -200,21 +242,7 @@ export async function syncLocks(data: AppData): Promise<void> {
     lastSig = sig;
   }
 
-  // Right now: lock if anything is overdue (showing the most recent one's message), otherwise unlock.
-  const due = l.enabled ? overdue(data) : [];
-  if (due.length) {
-    const { config, actions } = shieldFor(due[due.length - 1]);
-    m.updateShield(config, actions, 'diet-sync');
-    if (l.mode === 'all') {
-      m.unblockSelection({ activitySelectionId: LOCKED_APPS }, 'diet-sync');
-      m.enableBlockAllMode('diet-sync');
-    } else {
-      m.disableBlockAllMode('diet-sync');
-      m.blockSelection({ activitySelectionId: LOCKED_APPS }, 'diet-sync');
-    }
-  } else {
-    unlockNow(m);
-  }
+  lockNow(data);
 }
 
 /** Replace the always-allowed list with the current "allowed_apps" picker selection. */
