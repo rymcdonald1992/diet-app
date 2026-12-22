@@ -370,9 +370,12 @@ const EXERCISE_SCHEMA = {
     is_exercise: { type: 'boolean' },
     name: { type: 'string' },
     minutes: { type: 'number' },
+    kind: { type: 'string', enum: ['on_feet', 'not_steps'] },
+    steps_per_minute: { type: 'number' },
     met: { type: 'number' },
+    active_fraction: { type: 'number' },
   },
-  required: ['is_exercise', 'name', 'minutes', 'met'],
+  required: ['is_exercise', 'name', 'minutes', 'kind', 'steps_per_minute', 'met', 'active_fraction'],
   additionalProperties: false,
 };
 
@@ -380,20 +383,33 @@ const EXERCISE_SCHEMA = {
 // (m − 1) × kg × h kcal above resting, so it's worth (m − 1) × h / 0.0004 = (m − 1) × h × 2,500 steps, whatever you weigh.
 export const STEPS_PER_NET_MET_HOUR = 2500;
 
+/** Steps for an estimate: real steps for on-your-feet activities, a calorie-equal number of steps for the rest. */
+export function exerciseSteps(e: { minutes: number; kind: 'on_feet' | 'not_steps'; steps_per_minute: number; met: number; active_fraction: number }): number {
+  const minutes = Math.max(1, Math.min(600, e.minutes));
+  const steps =
+    e.kind === 'on_feet'
+      ? minutes * Math.max(0, Math.min(140, e.steps_per_minute))
+      : (Math.max(1, Math.min(12, e.met)) - 1) * ((minutes * Math.max(0.1, Math.min(1, e.active_fraction))) / 60) * STEPS_PER_NET_MET_HOUR;
+  return Math.round(steps / 100) * 100;
+}
+
 /** Estimate exercise you did without your watch as steps, on the low side. */
-export async function estimateExerciseSteps(text: string): Promise<{ name: string; minutes: number; met: number; steps: number }> {
-  const prompt = `The user did this exercise without their watch, so no steps were counted: "${text}"
-Return:
-- name: a short name for it (e.g. "Rowing", "Ski erg", "Weights").
-- minutes: how long they did it. If they didn't say, a typical length for that session.
-- met: its MET value from the Compendium of Physical Activities, choosing the LOWER end for the effort described (the user wants calories underestimated, never over). Use "moderate" if no effort is given.
-- is_exercise: false if this isn't physical activity.`;
-  const out = await askClaudeMessages<{ is_exercise: boolean; name: string; minutes: number; met: number }>([{ role: 'user', content: prompt }], EXERCISE_SCHEMA, 'low');
-  if (!out.is_exercise) throw new ScanError('That doesn’t sound like exercise. Say what you did and for how long, e.g. “40 min rowing, moderate”.');
-  const minutes = Math.max(1, Math.min(600, out.minutes));
-  const met = Math.max(1, Math.min(16, out.met));
-  const steps = Math.round(((met - 1) * (minutes / 60) * STEPS_PER_NET_MET_HOUR) / 100) * 100;
-  return { name: out.name, minutes, met, steps };
+export async function estimateExerciseSteps(text: string): Promise<{ name: string; minutes: number; steps: number }> {
+  const prompt = `The user did this without their watch, so no steps were counted: "${text}"
+Estimate it as STEPS for a step-based calorie tracker. The user wants it on the LOW side: when unsure, go lower.
+
+Pick a kind:
+- "on_feet": anything done on your feet (sports, walking, hiking, dancing, yard work). Estimate the steps a watch would really have counted, AVERAGED OVER THE WHOLE SESSION including breaks, rests between points or games, standing and waiting. Real averages over a whole session (use the low end): pickleball 45–55 per minute (2 hours ≈ 6,000–6,500), doubles tennis 45–55, singles tennis 60–75, golf walking the course 50–60, recreational basketball 60–80, recreational soccer 70–90, easy walk 90–100, brisk walk 105–115, hiking 80–100, running 140+ (but cap at 140). Set met and active_fraction to 0.
+- "not_steps": exercise with few or no steps (rowing machine, ski erg, cycling, swimming, weights, yoga, elliptical). Give its MET from the Compendium of Physical Activities at the LOWER end for the effort described ("moderate" if not given), and active_fraction = the share of the session actually working, not resting between sets (weights ~0.4, circuits ~0.6, steady cardio ~0.9). Set steps_per_minute to 0.
+
+Also return name (short, e.g. "Pickleball"), minutes (total session length; if not given, a typical length), and is_exercise (false if this isn't physical activity).`;
+  const out = await askClaudeMessages<{ is_exercise: boolean; name: string; minutes: number; kind: 'on_feet' | 'not_steps'; steps_per_minute: number; met: number; active_fraction: number }>(
+    [{ role: 'user', content: prompt }],
+    EXERCISE_SCHEMA,
+    'medium',
+  );
+  if (!out.is_exercise) throw new ScanError('That doesn’t sound like exercise. Say what you did and for how long, e.g. “2 hours pickleball”.');
+  return { name: out.name, minutes: Math.max(1, Math.min(600, out.minutes)), steps: exerciseSteps(out) };
 }
 
 // ---------- Sorting the grocery list ----------
