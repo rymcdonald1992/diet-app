@@ -1,6 +1,6 @@
 // Daily report card: a grade for each part of the day, and an overall grade.
 import { isEaten, isSkipped, plannedFor } from './actions';
-import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, sumMacros, toISODate, today } from './calc';
+import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, toISODate, today } from './calc';
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
 import { weighedOn } from './tasks';
 import { AppData, MEAL_LABEL, MEALS } from './types';
@@ -110,7 +110,7 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
   items.push({ key: 'water', emoji: '💧', label: 'Water', score: paced(drunk, goal), detail: `${fmtWater(drunk, u)} / ${fmtWater(goal, u)}`, weight: 20 });
 
   // Steps (Apple Health)
-  const steps = data.health.steps[date];
+  const steps = stepsOn(data, date);
   items.push({
     key: 'steps',
     emoji: '👟',

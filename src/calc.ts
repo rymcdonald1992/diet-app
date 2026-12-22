@@ -86,10 +86,17 @@ export function stepActiveKcal(steps: number, kg: number): number {
   return steps * kg * STEP_KCAL_PER_KG;
 }
 
+/** Steps from Apple Health plus exercise you logged without your watch (estimated as steps). Null if neither. */
+export function stepsOn(data: AppData, date: string): number | null {
+  const health = data.health.steps[date] ?? null;
+  const extra = (data.extraSteps?.[date] ?? []).reduce((a, x) => a + x.steps, 0);
+  return health === null && !extra ? null : (health ?? 0) + extra;
+}
+
 /** One day's burn: resting (formula, that day's weight) + step-based active (that day's steps × that day's weight). */
 export function dayBurn(data: AppData, date: string): { kg: number; bmr: number; steps: number | null; active: number | null } {
   const kg = weightOn(data, date);
-  const steps = data.health.steps[date] ?? null;
+  const steps = stepsOn(data, date);
   return { kg, bmr: bmr(data.profile, kg), steps, active: steps ? stepActiveKcal(steps, kg) : null };
 }
 
@@ -113,7 +120,7 @@ export function avgStepActive7(data: AppData): number | null {
 export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } {
   const p = data.profile;
   // Average of each day's (resting + steps), each day using that day's weigh-in.
-  // Steps only: workouts (soccer, rowing, lifting…) add nothing, so this stays a conservative floor.
+  // Steps only (plus exercise you logged without your watch, as low-side estimated steps), so this stays a conservative floor.
   const days = data.health.connected ? stepDays7(data) : [];
   if (days.length >= 3) return { kcal: days.reduce((a, d) => a + d.bmr + d.active!, 0) / days.length, fromHealth: true };
   return { kcal: tdee(p, currentWeightKg(data)), fromHealth: false };

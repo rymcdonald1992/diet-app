@@ -363,6 +363,39 @@ export async function scanProgram(pages: (string | ProgramFile)[]): Promise<Scan
   return out;
 }
 
+// ---------- Exercise without your watch ----------
+const EXERCISE_SCHEMA = {
+  type: 'object',
+  properties: {
+    is_exercise: { type: 'boolean' },
+    name: { type: 'string' },
+    minutes: { type: 'number' },
+    met: { type: 'number' },
+  },
+  required: ['is_exercise', 'name', 'minutes', 'met'],
+  additionalProperties: false,
+};
+
+// The app counts steps as 0.0004 kcal per kg per step above resting. An activity at MET m for h hours burns about
+// (m − 1) × kg × h kcal above resting, so it's worth (m − 1) × h / 0.0004 = (m − 1) × h × 2,500 steps, whatever you weigh.
+export const STEPS_PER_NET_MET_HOUR = 2500;
+
+/** Estimate exercise you did without your watch as steps, on the low side. */
+export async function estimateExerciseSteps(text: string): Promise<{ name: string; minutes: number; met: number; steps: number }> {
+  const prompt = `The user did this exercise without their watch, so no steps were counted: "${text}"
+Return:
+- name: a short name for it (e.g. "Rowing", "Ski erg", "Weights").
+- minutes: how long they did it. If they didn't say, a typical length for that session.
+- met: its MET value from the Compendium of Physical Activities, choosing the LOWER end for the effort described (the user wants calories underestimated, never over). Use "moderate" if no effort is given.
+- is_exercise: false if this isn't physical activity.`;
+  const out = await askClaudeMessages<{ is_exercise: boolean; name: string; minutes: number; met: number }>([{ role: 'user', content: prompt }], EXERCISE_SCHEMA, 'low');
+  if (!out.is_exercise) throw new ScanError('That doesn’t sound like exercise. Say what you did and for how long, e.g. “40 min rowing, moderate”.');
+  const minutes = Math.max(1, Math.min(600, out.minutes));
+  const met = Math.max(1, Math.min(16, out.met));
+  const steps = Math.round(((met - 1) * (minutes / 60) * STEPS_PER_NET_MET_HOUR) / 100) * 100;
+  return { name: out.name, minutes, met, steps };
+}
+
 // ---------- Sorting the grocery list ----------
 export type ShopKind = 'spice' | 'pantry' | 'buy';
 const SHOP_SCHEMA = {

@@ -49,6 +49,10 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     workSite: saved.workSite ?? '',
     todo: saved.todo ?? {},
     programLog: saved.programLog ?? {},
+    extraSteps: saved.extraSteps ?? {},
+    // The built-in soccer workouts used to be added for everyone: take them out once.
+    workouts: saved.noSoccer ? (saved.workouts ?? []) : (saved.workouts ?? []).filter((w) => !w.id.startsWith('soccer-')),
+    noSoccer: true,
     todoEmail: saved.todoEmail ?? '',
     weighEvery30: true,
     health: { ...DEFAULT_DATA.health, ...(saved.health ?? {}), steps: saved.health?.steps ?? {}, active: saved.health?.active ?? {}, resting: saved.health?.resting ?? {}, sleep: saved.health?.sleep ?? {} },

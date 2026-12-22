@@ -3,6 +3,7 @@ import { Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'r
 import { isEaten, isSkipped, plannedFor, removeEntry, setMealSkipped, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { TodoCard } from '../components/TodoCard';
+import { ExtraExercise } from '../components/ExtraExercise';
 import { DidItCard } from '../components/DidItCard';
 import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
 import { RecipeView } from '../components/RecipeView';
@@ -123,6 +124,7 @@ export function TodayScreen() {
               ? `Burn${bal.partial ? ' so far' : ''} = resting ${bal.resting.toLocaleString()} + ${(bal.steps ?? 0).toLocaleString()} steps (${bal.active.toLocaleString()} cal)`
               : `Burn${bal.partial ? ' so far' : ''} = resting + activity-level estimate (connect Apple Health to use steps)`}
           </Sub>
+          <ExtraExercise date={date} />
         </View>
         {streak.current > 0 && (
           <View style={{ marginTop: 12, backgroundColor: '#FFF7ED', borderRadius: 10, padding: 10 }}>

@@ -204,7 +204,9 @@ export type AppData = {
   lockPending?: LockPending; // easier lock settings waiting for tomorrow (see lockGuard.ts)
   lockNotice?: { at: number; text: string }; // last message from the lock guard, shown once
   program?: Program;
-  programLog: Record<string, ProgramLog>; // "week-day" -> when you did that session
+  programLog: Record<string, ProgramLog>;
+  extraSteps: Record<string, ExtraExercise[]>; // date -> exercise done without your watch, as estimated steps
+  noSoccer?: boolean; // the old built-in soccer workouts have been removed // "week-day" -> when you did that session
   todo: Record<string, TodoDay>; // the day the list is FOR -> its items (written the evening before)
   todoEmail: string; // where the list is emailed
   workSite: string; // the one website the Work tab opens (https://…), '' = not set
@@ -218,6 +220,8 @@ export type ProgramDay = { week: number; day: number; title: string; exercises: 
 /** A workout program read from your own screenshots; stored only on this phone. */
 export type Program = { name: string; days: ProgramDay[]; notes: string; startedOn: string };
 export type ProgramLog = { date: string; weights: string[] }; // weights/notes per exercise, as typed
+
+export type ExtraExercise = { id: string; text: string; name: string; minutes: number; steps: number; at: number };
 
 export type TodoItem = { id: string; text: string; done: boolean };
 export type TodoDay = { items: TodoItem[]; sentAt?: number }; // sentAt: when you tapped Email it
@@ -291,6 +295,7 @@ export const DEFAULT_DATA: AppData = {
   workSite: '',
   todo: {},
   programLog: {},
+  extraSteps: {},
   todoEmail: '',
   reminders: {
     meals: true,
@@ -319,8 +324,6 @@ export const DEFAULT_DATA: AppData = {
   },
   customReminders: [],
   workouts: [
-    { id: 'soccer-sun', emoji: '⚽', name: 'Soccer', weekday: 0, time: '10:00', minutes: 60, met: 8, tracked: false },
-    { id: 'soccer-thu', emoji: '⚽', name: 'Soccer', weekday: 4, time: '20:00', minutes: 60, met: 8, tracked: false },
   ],
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
