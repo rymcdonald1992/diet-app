@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
-import { pickPhotos, scanProgram, ScanError } from '../ai';
+import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today } from '../calc';
 import { dayKey, lastTime, mergeDays, programStatus } from '../program';
 import { useStore } from '../store';
@@ -14,12 +14,12 @@ export function ProgramCard() {
   const date = today();
   const st = programStatus(data, date);
 
-  const importPages = async (adding: boolean) => {
-    let images: string[];
+  const importPages = async (adding: boolean, from: 'photos' | 'files' = 'photos') => {
+    let images: (string | ProgramFile)[];
     try {
-      images = await pickPhotos(8);
+      images = from === 'files' ? await pickProgramFiles() : await pickPhotos(8);
     } catch (e) {
-      Alert.alert('Couldn’t open your photos', e instanceof Error ? e.message : String(e));
+      Alert.alert(from === 'files' ? 'Couldn’t open that file' : 'Couldn’t open your photos', e instanceof Error ? e.message : String(e));
       return;
     }
     if (!images.length) return;
@@ -38,7 +38,7 @@ export function ProgramCard() {
       const weeks = [...new Set(days.map((d) => d.week))].sort((a, b) => a - b);
       Alert.alert(
         `Read ${days.length} session${days.length === 1 ? '' : 's'}`,
-        `Weeks ${weeks[0]}${weeks.length > 1 ? `–${weeks[weeks.length - 1]}` : ''}. Add more pages with “📸 Add more pages” (up to 8 at a time).`,
+        `Weeks ${weeks[0]}${weeks.length > 1 ? `–${weeks[weeks.length - 1]}` : ''}. Missing any? Add them with “📄 Add a file” or “📸 Add screenshots”.`,
       );
     } catch (e) {
       Alert.alert('Couldn’t read the program', e instanceof ScanError ? e.message : String(e));
@@ -52,10 +52,20 @@ export function ProgramCard() {
       <Card>
         <H>🏋️ Workout program</H>
         <Sub style={{ marginBottom: 10 }}>
-          Screenshot your program’s pages and pick them here (up to 8 at a time). The AI reads every session, and the app shows you
-          today’s workout and what you lifted last time. Saved only on this phone.
+          Upload your program’s PDF (from Files or iCloud Drive), or pick screenshots of its pages (up to 8 at a time). The AI reads
+          every session, and the app shows you today’s workout and what you lifted last time. Saved only on this phone.
         </Sub>
-        {busy ? <ActivityIndicator style={{ marginVertical: 10 }} /> : <Button title="📸 Add program pages" onPress={() => importPages(false)} />}
+        {busy ? (
+          <View style={{ alignItems: 'center', marginVertical: 10 }}>
+            <ActivityIndicator />
+            <Sub style={{ marginTop: 6 }}>Reading your program… (a long PDF can take a minute)</Sub>
+          </View>
+        ) : (
+          <>
+            <Button title="📄 Upload a file (PDF)" onPress={() => importPages(false, 'files')} />
+            <Button kind="ghost" title="📸 Pick screenshots" onPress={() => importPages(false)} style={{ marginTop: 8 }} />
+          </>
+        )}
       </Card>
     );
   }
@@ -125,7 +135,8 @@ export function ProgramCard() {
         <ActivityIndicator style={{ marginTop: 10 }} />
       ) : (
         <Row style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-          <Button small kind="ghost" title="📸 Add more pages" onPress={() => importPages(true)} />
+          <Button small kind="ghost" title="📄 Add a file" onPress={() => importPages(true, 'files')} />
+          <Button small kind="ghost" title="📸 Add screenshots" onPress={() => importPages(true)} />
           <Button
             small
             kind="ghost"

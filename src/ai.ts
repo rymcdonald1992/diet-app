@@ -31,6 +31,33 @@ export async function clearApiKey(): Promise<void> {
 
 // ---------- Photo ----------
 /** Take or pick a photo and return it as a resized JPEG in base64 (null if cancelled). */
+export type ProgramFile = { kind: 'pdf' | 'image'; data: string; name: string };
+
+/** Pick program files from Files / iCloud Drive: PDFs or images, several at once. */
+export async function pickProgramFiles(): Promise<ProgramFile[]> {
+  const DocumentPicker = await import('expo-document-picker');
+  const { File } = await import('expo-file-system');
+  const res = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true, multiple: true });
+  if (res.canceled || !res.assets?.length) return [];
+  const out: ProgramFile[] = [];
+  let bytes = 0;
+  for (const a of res.assets) {
+    const pdf = a.mimeType === 'application/pdf' || /\.pdf$/i.test(a.name);
+    bytes += a.size ?? 0;
+    if (bytes > 25 * 1024 * 1024) throw new ScanError('Those files are too big to read at once (25 MB max). Pick fewer, or split the PDF.');
+    if (pdf) {
+      out.push({ kind: 'pdf', data: await new File(a.uri).base64(), name: a.name });
+    } else {
+      const full = await ImageManipulator.manipulate(a.uri).renderAsync();
+      const ctx = ImageManipulator.manipulate(a.uri);
+      if (Math.max(full.width, full.height) > 1568) ctx.resize(full.width >= full.height ? { width: 1568 } : { height: 1568 });
+      const saved = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.75, base64: true });
+      if (saved.base64) out.push({ kind: 'image', data: saved.base64, name: a.name });
+    }
+  }
+  return out;
+}
+
 /** Pick several screenshots at once (e.g. a program's pages), each shrunk for Claude. */
 export async function pickPhotos(max = 8): Promise<string[]> {
   const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: max, orderedSelection: true });
@@ -313,7 +340,7 @@ const PROGRAM_SCHEMA = {
   required: ['is_program', 'name', 'notes', 'days'],
   additionalProperties: false,
 };
-const PROGRAM_PROMPT = `These are pages of the user's own workout program (screenshots or photos, in order). Read every workout session on them.
+const PROGRAM_PROMPT = `These are pages of the user's own workout program (PDF files, screenshots or photos, in order). Read every workout session on them.
 - days: one entry per session, with its week number and day number within that week as the program numbers them (day 1 = the first session of that week). If the program repeats the same week, write out each week it covers.
 - title: the session's name if it has one (e.g. "Day 3 - Upper"), otherwise "".
 - exercises: in order. detail = everything the program says to do for it, short: sets × reps or time, load or effort, tempo, rest (e.g. "3 × 12, 60 s rest" or "5 min EMOM, 8 reps").
@@ -322,12 +349,15 @@ const PROGRAM_PROMPT = `These are pages of the user's own workout program (scree
 - is_program: false if these pages don't contain workout sessions.
 Only include what's on the pages; don't invent sessions.`;
 
-/** Read a workout program from its pages. */
-export async function scanProgram(images: string[]): Promise<ScannedProgram> {
-  const msg: Msg = {
-    role: 'user',
-    content: [...images.map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })), { type: 'text', text: PROGRAM_PROMPT }],
-  };
+/** Read a workout program from its pages: screenshots (JPEG base64) and/or PDF files. */
+export async function scanProgram(pages: (string | ProgramFile)[]): Promise<ScannedProgram> {
+  const blocks = pages.map((p) => {
+    const f = typeof p === 'string' ? { kind: 'image' as const, data: p } : p;
+    return f.kind === 'pdf'
+      ? { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: f.data } }
+      : { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: f.data } };
+  });
+  const msg: Msg = { role: 'user', content: [...blocks, { type: 'text', text: PROGRAM_PROMPT }] };
   const out = await askClaudeMessages<ScannedProgram>([msg], PROGRAM_SCHEMA, 'medium');
   if (!out.is_program || !out.days.length) throw new ScanError('No workouts found on those pages. Try clearer screenshots of the program’s sessions.');
   return out;
