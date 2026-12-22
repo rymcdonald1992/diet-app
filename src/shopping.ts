@@ -22,14 +22,41 @@ const PANTRY = new RegExp(
 );
 const SEASONING = /\b(?:seasoning|spice mix|spice blend|spices)$/;
 
+// Amounts and notes recipes put around a name: "1 tsp smoked paprika", "cumin, to taste", "oregano (optional)".
+const AMOUNT = /^(?:[\d½¼¾⅓⅔.,/\s-]+|a |an |some )?(?:(?:tsp|tbsp|teaspoons?|tablespoons?|cups?|pinch(?:es)?|dash(?:es)?|g|grams?|ml|oz)\.?\s+(?:of\s+)?)?/;
+const NOTE = /(?:\s*\(.*\)|,\s*(?:to taste|optional|for (?:garnish|serving))|\s+to taste)+$/;
+
+const clean = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ').replace(AMOUNT, '').replace(NOTE, '').trim();
+
 /** Whether a food is a pantry staple you don't need to buy each week (built-in guess). */
 export function isStaple(name: string): boolean {
-  const n = name.trim().toLowerCase().replace(/\s+/g, ' ');
+  const n = clean(name);
   return PANTRY.test(n) || SEASONING.test(n);
 }
 
-/** On the list or not: your own choice wins, otherwise the built-in staples guess. */
-export const inPantry = (data: AppData, item: ShopItem) => !item.extra && (data.shopPantry?.[item.key] ?? isStaple(item.name));
+/** Spice or seasoning (grouped on their own under At home). */
+export function isSpice(data: AppData, key: string, name: string): boolean {
+  const ai = data.shopAi?.[key];
+  if (ai) return ai === 'spice';
+  const n = clean(name);
+  return SEASONING.test(n) || new RegExp(`^(?:(?:ground|dried|dry|crushed|whole|smoked)\\s+)*(?:${SPICES})$`).test(n);
+}
+
+/** Kept at home, by name: your own choice wins, then the AI's sorting, then the built-in guess. */
+export function isPantryName(data: AppData, key: string, name: string): boolean {
+  const mine = data.shopPantry?.[key];
+  if (mine !== undefined) return mine;
+  const ai = data.shopAi?.[key];
+  if (ai) return ai !== 'buy';
+  return isStaple(name);
+}
+
+/** On the list or not (see isPantryName). Your own extras are always on it. */
+export const inPantry = (data: AppData, item: ShopItem) => !item.extra && isPantryName(data, item.key, item.name);
+
+/** Planned names the AI hasn't sorted yet (and you haven't chosen for). */
+export const unsorted = (data: AppData, items: ShopItem[]) =>
+  items.filter((x) => !x.extra && data.shopPantry?.[x.key] === undefined && !data.shopAi?.[x.key]);
 
 /** The day the Shop tab shops for: tomorrow (the list moves on every day). */
 export const shopDayFor = (date: string) => addDays(date, 1);

@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Button, C, Card, H, Row, s, Sub, Check } from '../components/ui';
 import { addDays, prettyDate, today, uid, WEEKDAY_LONG, weekdayOf } from '../calc';
-import { shopDayFor, ShopItem, shoppingList, usesLabel } from '../shopping';
+import { isSpice, shopDayFor, ShopItem, shoppingList, unsorted, usesLabel } from '../shopping';
+import { getApiKey, sortGroceries } from '../ai';
 import { useStore } from '../store';
+
+// Names already sent to the AI this session (so a failure doesn't retry on every render).
+const asked = new Set<string>();
 
 export function ShopScreen() {
   const { data, update } = useStore();
@@ -14,6 +18,38 @@ export function ShopScreen() {
   const all = shoppingList(data, day);
   const items = all.filter((x) => !x.pantry);
   const pantry = all.filter((x) => x.pantry);
+  const spices = pantry.filter((x) => isSpice(data, x.key, x.name));
+  const otherPantry = pantry.filter((x) => !isSpice(data, x.key, x.name));
+
+  // Let the AI sort anything new into spices / pantry / to buy (needs your Claude key; quietly skipped without it).
+  const todo = unsorted(data, all).filter((x) => !asked.has(x.key));
+  const todoKey = todo.map((x) => x.key).join('|');
+  useEffect(() => {
+    if (!todoKey) return;
+    const names = todo.map((x) => x.name);
+    const keys = todo.map((x) => x.key);
+    keys.forEach((k) => asked.add(k));
+    let cancelled = false;
+    (async () => {
+      if (!(await getApiKey())) return;
+      try {
+        const res = await sortGroceries(names);
+        if (cancelled) return;
+        update((d) => {
+          const shopAi = { ...(d.shopAi ?? {}) };
+          keys.forEach((k, i) => {
+            const kind = res[k] ?? res[names[i].trim().toLowerCase()];
+            if (kind) shopAi[k] = kind;
+          });
+          return { ...d, shopAi };
+        });
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todoKey]);
   const setPantry = (x: ShopItem, atHome: boolean) =>
     update((d) => ({ ...d, shopPantry: { ...d.shopPantry, [x.key]: atHome } }));
   const checked = new Set(data.shopChecked[day] ?? []);
@@ -133,10 +169,26 @@ export function ShopScreen() {
               <H>🏠 At home ({pantry.length})</H>
               <Text style={{ color: C.primary, fontWeight: '600' }}>{showPantry ? 'Hide' : 'Show'}</Text>
             </Row>
-            <Sub>Water, salt, spices and anything you tap “🏠 Have it” on stay off the list.</Sub>
+            <Sub>
+              {spices.length ? `🧂 ${spices.length} spice${spices.length === 1 ? '' : 's'} & seasonings` : ''}
+              {spices.length && otherPantry.length ? ' · ' : ''}
+              {otherPantry.length ? `${otherPantry.length} other staple${otherPantry.length === 1 ? '' : 's'}` : ''}. These stay off the list; tap “+ Add to list” if you’re running low.
+            </Sub>
           </Pressable>
+          {showPantry && spices.length > 0 && <Text style={{ fontSize: 14, fontWeight: '700', color: C.sub, marginTop: 10 }}>🧂 Spices & seasonings</Text>}
           {showPantry &&
-            pantry.map((x) => (
+            spices.map((x) => (
+              <Row key={x.key} style={{ paddingVertical: 8, justifyContent: 'space-between' }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 15, color: C.text }}>{x.name}</Text>
+                  <Sub>{usesLabel(x)}</Sub>
+                </View>
+                <Button small kind="ghost" title="+ Add to list" onPress={() => setPantry(x, false)} />
+              </Row>
+            ))}
+          {showPantry && otherPantry.length > 0 && <Text style={{ fontSize: 14, fontWeight: '700', color: C.sub, marginTop: 10 }}>🏠 Other staples</Text>}
+          {showPantry &&
+            otherPantry.map((x) => (
               <Row key={x.key} style={{ paddingVertical: 8, justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, color: C.text }}>{x.name}</Text>

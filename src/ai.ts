@@ -258,6 +258,40 @@ export function imageHash(base64: string): string {
   return `${base64.length}:${(h >>> 0).toString(36)}`;
 }
 
+// ---------- Sorting the grocery list ----------
+export type ShopKind = 'spice' | 'pantry' | 'buy';
+const SHOP_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, kind: { type: 'string', enum: ['spice', 'pantry', 'buy'] } },
+        required: ['name', 'kind'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['items'],
+  additionalProperties: false,
+};
+
+/** Sort grocery-list names: dried spices and seasonings, other pantry staples kept at home, or things to buy. */
+export async function sortGroceries(names: string[]): Promise<Record<string, ShopKind>> {
+  const prompt = `These names are from a meal plan's grocery list (some are recipe ingredients, with amounts). Sort each one:
+- "spice": dried spices, dried herbs, seasonings and spice blends, salt and pepper (e.g. cumin, smoked paprika, garlic powder, Italian seasoning, red pepper flakes).
+- "pantry": other things a home kitchen just has and doesn't shop for each day: water, ice, cooking spray, cooking oil, vinegar, baking soda, baking powder, sugar, flour, hot sauce, soy sauce, mustard, vanilla extract.
+- "buy": food you'd actually shop for: produce (including FRESH herbs like fresh basil or cilantro), meat, fish, eggs, dairy, bread, snacks, drinks other than water, frozen and packaged foods, protein powder.
+When unsure, choose "buy". Return every name exactly as given.
+
+${names.map((n) => `- ${n}`).join('\n')}`;
+  const out = await askClaudeMessages<{ items: { name: string; kind: ShopKind }[] }>([{ role: 'user', content: prompt }], SHOP_SCHEMA, 'low');
+  const res: Record<string, ShopKind> = {};
+  for (const x of out.items) res[x.name.trim().toLowerCase()] = x.kind;
+  return res;
+}
+
 // ---------- Matching to the food database ----------
 /** Best database food for a search term: all words first, then fewer words, then the plain name. */
 function matchFood(search: string, name: string): DbFood | null {

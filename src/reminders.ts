@@ -4,7 +4,7 @@ import { addDays, fmtHM, fmtWater, hmToMin, parseHM, shiftTime, today, WEEKDAY_L
 import { creatineKey, isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
 import { waterDrunk, waterServingMl } from './water';
 import { recipeFor } from './recipes';
-import { isStaple } from './shopping';
+import { isPantryName } from './shopping';
 import { amountSuffix } from './portions';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
@@ -120,7 +120,7 @@ function foodsOnWeekday(data: AppData, weekday: number): string[] {
   for (const meal of MEALS)
     for (const x of plannedOn(data, weekday, meal)) {
       const key = x.name.trim().toLowerCase();
-      if (!recipeFor(data, x.savedFoodId) && (data.shopPantry?.[key] ?? isStaple(x.name))) continue; // water, salt, spices…
+      if (!recipeFor(data, x.savedFoodId) && isPantryName(data, key, x.name)) continue; // water, salt, spices…
       names.add(recipeFor(data, x.savedFoodId) ? `ingredients for ${x.name}` : x.name);
     }
   return [...names];

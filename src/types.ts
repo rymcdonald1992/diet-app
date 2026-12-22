@@ -191,6 +191,7 @@ export type AppData = {
   mealsSkipped: Record<string, Meal[]>;
   shopChecked: Record<string, string[]>; // week start (Monday) -> item keys bought
   shopExtras: Record<string, ShopExtra[]>; // week start -> extra manual items
+  shopAi?: Record<string, 'spice' | 'pantry' | 'buy'>; // item key -> how the AI sorted it (your own choice in shopPantry wins)
   shopPantry: Record<string, boolean>; // item key -> true: never on the list (pantry), false: always on it (overrides the built-in staples)
   reminders: Reminders;
   customReminders: CustomReminder[];
