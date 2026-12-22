@@ -31,6 +31,9 @@ export function TodayScreen() {
   const left = target.calories - eaten.calories;
   // Deficit = that day's burn (formula resting + steps) minus what you've eaten. Green while within target, red once over.
   const bal = dayBalance(data, date);
+  const watchSteps = data.health.steps[date] ?? 0;
+  const added = (data.extraSteps[date] ?? []).reduce((n, x) => n + x.steps, 0);
+  const totalSteps = watchSteps + added;
   const burn = bal.burned;
   const deficit = Math.round(burn - eaten.calories);
   // Green only when you're both in a deficit (so far) and within your target.
@@ -110,6 +113,17 @@ export function TodayScreen() {
             <Text style={{ fontSize: 22, color: C.sub, fontWeight: '700' }}>=</Text>
             <Stat label={deficit >= 0 ? 'Deficit' : 'Surplus'} value={Math.abs(deficit)} color={good ? C.primary : C.danger} />
           </Row>
+          {data.health.connected || added > 0 ? (
+            <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: good ? '#BBE5CB' : '#F8C4C4' }}>
+              <Row style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <Text style={{ fontSize: 22, fontWeight: '800', color: C.text }}>👟 {totalSteps.toLocaleString()} steps</Text>
+                <Sub>goal {data.profile.stepGoal.toLocaleString()}</Sub>
+              </Row>
+              <Sub style={{ marginTop: 2 }}>
+                {added > 0 ? `${watchSteps.toLocaleString()} Apple Health + ${added.toLocaleString()} added (no watch)` : 'From Apple Health'}
+              </Sub>
+            </View>
+          ) : null}
           <Text style={{ marginTop: 10, fontSize: 15, fontWeight: '700', color: good ? C.primary : C.danger }}>
             {good
               ? `✅ In a deficit · ${Math.round(left)} cal left before you go over target`
