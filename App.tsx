@@ -20,6 +20,7 @@ import { RepsScreen } from './src/screens/RepsScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
 import { autoBackup } from './src/backup';
+import { WorkScreen } from './src/screens/WorkScreen';
 import { logWeight, setTaskDone } from './src/tasks';
 import { setMealSkipped } from './src/actions';
 import { Meal } from './src/types';
@@ -34,10 +35,11 @@ const TABS = [
   { key: 'reps', label: 'Reps', icon: '💪', Screen: RepsScreen },
   { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
+  { key: 'work', label: 'Work', icon: '💼', Screen: WorkScreen },
   { key: 'me', label: 'Me', icon: '⚙️', Screen: MeScreen },
 ] as const;
 
-// More than 6 tabs don't fit on one row, so the bar wraps onto two even rows (7 tabs → 4 + 3, centred).
+// More than 6 tabs don't fit on one row, so the bar wraps onto two rows (9 tabs → 5 + 4, centred).
 const TABS_PER_ROW = TABS.length > 6 ? Math.ceil(TABS.length / 2) : TABS.length;
 const TAB_WIDTH = `${100 / TABS_PER_ROW}%` as const;
 
@@ -55,7 +57,12 @@ export default function App() {
 function Root() {
   const { data, update } = useStore();
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('today');
+  const [tab, setTabRaw] = useState<(typeof TABS)[number]['key']>('today');
+  const [workOpened, setWorkOpened] = useState(false);
+  const setTab = (k: (typeof TABS)[number]['key']) => {
+    if (k === 'work') setWorkOpened(true);
+    setTabRaw(k);
+  };
   useReminderSync();
   useHealthSync();
   useLockSync();
@@ -84,9 +91,17 @@ function Root() {
   const Screen = TABS.find((t) => t.key === tab)!.Screen;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top }}>
-      <View style={{ flex: 1 }}>
-        <Screen />
-      </View>
+      {/* Work stays mounted once opened, so the site doesn't reload (or log you out) when you switch tabs. */}
+      {workOpened && (
+        <View style={{ flex: 1, display: tab === 'work' ? 'flex' : 'none' }}>
+          <WorkScreen />
+        </View>
+      )}
+      {tab !== 'work' && (
+        <View style={{ flex: 1 }}>
+          <Screen />
+        </View>
+      )}
       <View
         style={{
           flexDirection: 'row',

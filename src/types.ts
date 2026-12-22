@@ -200,6 +200,8 @@ export type AppData = {
   reps: Record<string, RepsDay>; // date -> daily reps proof (screenshots read by AI)
   lockPending?: LockPending; // easier lock settings waiting for tomorrow (see lockGuard.ts)
   lockNotice?: { at: number; text: string }; // last message from the lock guard, shown once
+  workSite: string; // the one website the Work tab opens (https://…), '' = not set
+  workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
 };
 
 /** Settings that would make the phone locks easier. They wait until `from` (tomorrow) before applying. */
@@ -213,6 +215,7 @@ export type LockPending = {
   waterGoalMl?: number;
   allowedSelection?: string; // Screen Time picker selections (opaque tokens)
   lockedSelection?: string;
+  workSite?: string;
 };
 
 /** Screen Time locks: apps stay locked from a deadline until the task is logged (see locks.ts). */
@@ -268,6 +271,7 @@ export const DEFAULT_DATA: AppData = {
   shopChecked: {},
   shopExtras: {},
   shopPantry: {},
+  workSite: '',
   reminders: {
     meals: true,
     times: { breakfast: '07:30', lunch: '12:00', dinner: '18:00', snack: '15:00' },

@@ -26,6 +26,7 @@ export function applyDuePending(d: AppData, date = today()): AppData {
       ...(p.creatineTimes ? { creatineTimes: p.creatineTimes } : {}),
     },
     profile: { ...d.profile, ...(p.waterGoalMl ? { waterGoalMl: p.waterGoalMl } : {}) },
+    ...(p.workSite ? { workSite: p.workSite, workSiteUsed: true } : {}),
     // Picker selections need the native module: App.tsx applies these, then clears them.
     lockPending: allowedSelection || lockedSelection ? { from: p.from, allowedSelection, lockedSelection } : undefined,
   };
@@ -64,7 +65,7 @@ const stamp = (text: string) => ({ at: Date.now(), text });
 export function guardLocks(prevRaw: AppData, nextRaw: AppData, date = today()): AppData {
   const prev = applyDuePending(prevRaw, date);
   const next = applyDuePending(nextRaw, date);
-  if (!prev.locks.enabled) return next; // not committed yet: anything goes
+  if (!prev.locks.enabled) return { ...next, workSiteUsed: !!(next.workSiteUsed || prev.workSiteUsed || next.workSite) }; // not committed yet: anything goes
 
   const l = prev.locks;
   const { now, wait } = splitLocks(prev.locks, next.locks);
@@ -104,13 +105,24 @@ export function guardLocks(prevRaw: AppData, nextRaw: AppData, date = today()): 
     waterGoalMl = prev.profile.waterGoalMl;
   }
 
-  if (!Object.keys(pending).length) return next;
+  // Work site: removing it applies now. The very first one applies now too (unless a lock is on);
+  // after that a new site waits until tomorrow, so it can't be swapped for something else on impulse.
+  let workSite = next.workSite ?? '';
+  if (workSite && workSite !== (prev.workSite ?? '') && (prev.workSiteUsed || overdue(prev).length)) {
+    pending.workSite = workSite;
+    workSite = prev.workSite ?? '';
+  }
+  const workSiteUsed = !!(next.workSiteUsed || prev.workSiteUsed || workSite);
+
+  if (!Object.keys(pending).length) return { ...next, workSiteUsed };
 
   const held: AppData = {
     ...next,
     locks: { ...prev.locks, ...now },
     reminders,
     profile: { ...next.profile, waterGoalMl },
+    workSite,
+    workSiteUsed,
   };
   if (overdue(prev).length) {
     return { ...held, lockPending: prev.lockPending, lockNotice: stamp('A lock is on right now, so you can’t make the locks easier. Finish what’s due first.') };
@@ -144,5 +156,6 @@ export function pendingSummary(d: AppData): string[] {
   if (p.waterGoalMl) out.push('lower water goal');
   if (p.allowedSelection) out.push('new Always open apps');
   if (p.lockedSelection) out.push('fewer apps to lock');
+  if (p.workSite) out.push(`work site ${p.workSite.replace(/^https?:\/\//, '')}`);
   return out;
 }
