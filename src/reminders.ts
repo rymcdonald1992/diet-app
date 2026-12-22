@@ -214,11 +214,11 @@ export function buildRequests(data: AppData): Req[] {
     });
   }
 
-  // Tomorrow's to-do list: every 15 min from an hour before it's due until 30 min after, until it's emailed.
+  // Tomorrow’s to-do list: 8 reminders, every 15 min from an hour before it’s due (9:00–10:45 PM), until it’s emailed.
   if (r.todo) {
     const sent = !!data.todo[addDays(t, 1)]?.sentAt;
     const due = hmToMin(r.todoBy);
-    for (let m = -60; m <= 30; m += 15) {
+    for (let m = -60; m <= 45; m += 15) {
       const title = m < 0 ? '📝 Tomorrow’s to-do list' : m === 0 ? '📝 To-do list due now' : '📝 To-do list is late';
       const body =
         m <= 0
