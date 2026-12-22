@@ -46,13 +46,16 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     profile: { ...DEFAULT_DATA.profile, ...(saved.profile ?? {}) },
     locks: { ...DEFAULT_DATA.locks, ...(saved.locks ?? {}) },
     reps: saved.reps ?? {},
-      workSite: saved.workSite ?? '',
-      todo: saved.todo ?? {},
-      todoEmail: saved.todoEmail ?? '',
+    workSite: saved.workSite ?? '',
+    todo: saved.todo ?? {},
+    todoEmail: saved.todoEmail ?? '',
+    weighEvery30: true,
     health: { ...DEFAULT_DATA.health, ...(saved.health ?? {}), steps: saved.health?.steps ?? {}, active: saved.health?.active ?? {}, resting: saved.health?.resting ?? {}, sleep: saved.health?.sleep ?? {} },
     reminders: {
       ...DEFAULT_DATA.reminders,
       ...(saved.reminders ?? {}),
+      // One-time switch to every 30 min, to leave room for other reminders (iPhone allows 64).
+      ...(saved.weighEvery30 ? {} : { weighEvery: 30 }),
       times: { ...DEFAULT_DATA.reminders.times, ...(saved.reminders?.times ?? {}) },
     },
   };

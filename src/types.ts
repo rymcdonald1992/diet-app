@@ -205,6 +205,7 @@ export type AppData = {
   todo: Record<string, TodoDay>; // the day the list is FOR -> its items (written the evening before)
   todoEmail: string; // where the list is emailed
   workSite: string; // the one website the Work tab opens (https://…), '' = not set
+  weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
 };
 
@@ -290,7 +291,7 @@ export const DEFAULT_DATA: AppData = {
     weighNag: true,
     weighStart: '07:00',
     weighEnd: '10:00',
-    weighEvery: 10,
+    weighEvery: 30,
     water: true,
     waterTimes: ['08:00', '11:00', '14:00', '17:00', '20:00'],
     creatine: true,
