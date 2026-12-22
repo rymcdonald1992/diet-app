@@ -19,6 +19,7 @@ import { ShopScreen } from './src/screens/ShopScreen';
 import { RepsScreen } from './src/screens/RepsScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
+import { autoBackup } from './src/backup';
 import { logWeight, setTaskDone } from './src/tasks';
 import { setMealSkipped } from './src/actions';
 import { Meal } from './src/types';
@@ -58,6 +59,7 @@ function Root() {
   useReminderSync();
   useHealthSync();
   useLockSync();
+  useAutoBackup();
   useOtaUpdates();
   useNotificationTaps((key) => setTab(key));
 
@@ -133,6 +135,23 @@ function useHealthSync() {
 }
 
 /** Keeps Screen Time locks in step with water, weigh-ins and the lock settings (and re-checks on every app open). */
+/** Save today's backup once the data is loaded, and again whenever the app comes back if the day has changed. */
+function useAutoBackup() {
+  const { data } = useStore();
+  const latest = useRef(data);
+  useEffect(() => {
+    latest.current = data;
+  });
+  const ready = !!data?.onboarded;
+  useEffect(() => {
+    if (!ready) return;
+    const run = () => latest.current && autoBackup(latest.current);
+    run();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    return () => sub.remove();
+  }, [ready]);
+}
+
 function useLockSync() {
   const { data, update } = useStore();
   const latest = useRef(data);

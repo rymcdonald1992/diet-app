@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
-import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num } from '../calc';
+import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, prettyDate } from '../calc';
 import { WorkoutsCard } from '../components/WorkoutsCard';
 import { HealthCard } from '../components/HealthCard';
 import { BurnCompareCard } from '../components/BurnCompareCard';
@@ -11,6 +11,7 @@ import { checkForUpdateNow, restartIntoUpdate, updateDetails, versionLabel } fro
 import { clearApiKey, getApiKey, setApiKey } from '../ai';
 import { useStore } from '../store';
 import { DEFAULT_DATA } from '../types';
+import { autoBackup, BackupInfo, listBackups, readBackup, shareBackup } from '../backup';
 
 export function MeScreen() {
   const { data, update, replaceAll } = useStore();
@@ -214,9 +215,7 @@ export function MeScreen() {
 
       <Card>
         <H>💾 Your data</H>
-        <Sub style={{ marginBottom: 10 }}>
-          Everything is stored only on this phone. Export a backup now and then (save it to Notes or Files).
-        </Sub>
+        <BackupSection />
         <Sub style={{ marginBottom: 10 }}>{DB_CREDIT} Barcode data: Open Food Facts (openfoodfacts.org), ODbL.</Sub>
         <Sub>{versionLabel()}</Sub>
         {updateDetails() ? <Sub style={{ fontSize: 12 }}>{updateDetails()}</Sub> : null}
@@ -240,7 +239,6 @@ export function MeScreen() {
           />
         </Row>
         {updateStatus ? <Sub style={{ marginBottom: 10, fontSize: 12 }}>{updateStatus}</Sub> : null}
-        <Button kind="ghost" title="Export backup" onPress={() => Share.share({ message: JSON.stringify(data) })} />
         <Button
           kind="danger"
           title="Erase everything"
@@ -256,3 +254,67 @@ export function MeScreen() {
     </ScrollView>
   );
 }
+
+/** Automatic daily backups: when the last one was saved, save a copy to Files / iCloud Drive, restore an earlier day. */
+function BackupSection() {
+  const { data, replaceAll } = useStore();
+  const [list, setList] = useState<BackupInfo[]>(() => listBackups());
+  const [showAll, setShowAll] = useState(false);
+  const refresh = () => setList(listBackups());
+  const restore = (b: BackupInfo) => {
+    let d;
+    try {
+      d = readBackup(b);
+    } catch (e) {
+      Alert.alert('Couldn’t read that backup', e instanceof Error ? e.message : String(e));
+      return;
+    }
+    Alert.alert(
+      `Restore ${prettyDate(b.date)}?`,
+      'Everything goes back to how it was that day: logs, plans, foods and weigh-ins. (Phone lock settings that would make locks easier still wait until tomorrow.) Today’s data is backed up first.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restore',
+          style: 'destructive',
+          onPress: () => {
+            autoBackup(data, true);
+            replaceAll(d);
+            refresh();
+          },
+        },
+      ],
+    );
+  };
+  const last = list[0];
+  return (
+    <View style={{ marginBottom: 10 }}>
+      <Sub style={{ marginBottom: 6 }}>
+        Everything is stored on this phone. A backup is saved automatically every day and the last 30 days are kept; they’re included in
+        your iPhone’s iCloud Backup when that’s on (Settings → your name → iCloud → iCloud Backup).
+      </Sub>
+      <Text style={{ color: C.text, fontSize: 15, marginBottom: 6 }}>
+        {last ? `✅ Last backup: ${prettyDate(last.date)} · ${list.length} saved` : 'No backups yet: the first one saves today.'}
+      </Text>
+      <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+        <Button
+          small
+          kind="ghost"
+          title="📤 Save a copy to Files"
+          onPress={() => shareBackup(data).then(refresh, (e) => Alert.alert('Couldn’t save a copy', e instanceof Error ? e.message : String(e)))}
+        />
+        {list.length > 0 && <Button small kind="ghost" title={showAll ? 'Hide backups' : 'Restore…'} onPress={() => setShowAll((v) => !v)} />}
+      </Row>
+      {showAll &&
+        list.map((b) => (
+          <Row key={b.date} style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>
+              {prettyDate(b.date)} <Text style={{ color: C.sub, fontSize: 13 }}>· {Math.max(1, Math.round(b.size / 1024))} KB</Text>
+            </Text>
+            <Button small kind="ghost" title="Restore" onPress={() => restore(b)} />
+          </Row>
+        ))}
+    </View>
+  );
+}
+
