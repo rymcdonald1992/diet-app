@@ -48,6 +48,7 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     reps: saved.reps ?? {},
     workSite: saved.workSite ?? '',
     todo: saved.todo ?? {},
+    programLog: saved.programLog ?? {},
     todoEmail: saved.todoEmail ?? '',
     weighEvery30: true,
     health: { ...DEFAULT_DATA.health, ...(saved.health ?? {}), steps: saved.health?.steps ?? {}, active: saved.health?.active ?? {}, resting: saved.health?.resting ?? {}, sleep: saved.health?.sleep ?? {} },

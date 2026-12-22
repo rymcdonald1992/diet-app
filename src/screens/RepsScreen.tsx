@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { imageHash, pickRecipePhoto, scanReps, ScanError } from '../ai';
 import { addDays, fmtHM, prettyDate, today } from '../calc';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
+import { ProgramCard } from '../components/ProgramCard';
 import { lockCheckpoints } from '../locks';
 import { useStore } from '../store';
 import { AppData, RepsRead } from '../types';
@@ -120,6 +121,8 @@ export function RepsScreen() {
           )
         )}
       </Card>
+
+      <ProgramCard />
 
       <Card>
         <H>🔒 Locks</H>

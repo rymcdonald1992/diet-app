@@ -1,0 +1,155 @@
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
+import { pickPhotos, scanProgram, ScanError } from '../ai';
+import { prettyDate, today } from '../calc';
+import { dayKey, lastTime, mergeDays, programStatus } from '../program';
+import { useStore } from '../store';
+import { Bar, Button, C, Card, H, Row, Sub } from './ui';
+
+/** Your workout program: today's session, what you did last time, and progress through the weeks. */
+export function ProgramCard() {
+  const { data, update } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [weights, setWeights] = useState<Record<string, string[]>>({});
+  const date = today();
+  const st = programStatus(data, date);
+
+  const importPages = async (adding: boolean) => {
+    let images: string[];
+    try {
+      images = await pickPhotos(8);
+    } catch (e) {
+      Alert.alert('Couldn’t open your photos', e instanceof Error ? e.message : String(e));
+      return;
+    }
+    if (!images.length) return;
+    setBusy(true);
+    try {
+      const p = await scanProgram(images);
+      const days = p.days.map((d) => ({ week: d.week, day: d.day, title: d.title, exercises: d.exercises }));
+      update((x) => ({
+        ...x,
+        program:
+          adding && x.program
+            ? { ...x.program, days: mergeDays(x.program.days, days) }
+            : { name: p.name || 'My program', notes: p.notes, days: mergeDays([], days), startedOn: date },
+        programLog: adding ? x.programLog : {},
+      }));
+      const weeks = [...new Set(days.map((d) => d.week))].sort((a, b) => a - b);
+      Alert.alert(
+        `Read ${days.length} session${days.length === 1 ? '' : 's'}`,
+        `Weeks ${weeks[0]}${weeks.length > 1 ? `–${weeks[weeks.length - 1]}` : ''}. Add more pages with “📸 Add more pages” (up to 8 at a time).`,
+      );
+    } catch (e) {
+      Alert.alert('Couldn’t read the program', e instanceof ScanError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!st) {
+    return (
+      <Card>
+        <H>🏋️ Workout program</H>
+        <Sub style={{ marginBottom: 10 }}>
+          Screenshot your program’s pages and pick them here (up to 8 at a time). The AI reads every session, and the app shows you
+          today’s workout and what you lifted last time. Saved only on this phone.
+        </Sub>
+        {busy ? <ActivityIndicator style={{ marginVertical: 10 }} /> : <Button title="📸 Add program pages" onPress={() => importPages(false)} />}
+      </Card>
+    );
+  }
+
+  const { program, today: day, doneToday, done, total, weeks, finished } = st;
+  const key = day ? dayKey(day) : '';
+  const typed = weights[key] ?? data.programLog[key]?.weights ?? [];
+  const setW = (i: number, v: string) => setWeights((w) => ({ ...w, [key]: Object.assign([...typed], { [i]: v }) }));
+  const finish = () => {
+    if (!day) return;
+    update((x) => ({ ...x, programLog: { ...x.programLog, [key]: { date, weights: typed } } }));
+  };
+  const undo = () =>
+    update((x) => {
+      const programLog = { ...x.programLog };
+      delete programLog[key];
+      return { ...x, programLog };
+    });
+
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <H>🏋️ {program.name}</H>
+        <Text style={{ color: C.sub, fontSize: 13 }}>
+          {done} / {total}
+        </Text>
+      </Row>
+      <Bar value={done} max={total} color={C.primary} />
+      {finished ? (
+        <Sub style={{ marginTop: 10 }}>🎉 Program finished: all {total} sessions done.</Sub>
+      ) : day ? (
+        <View style={{ marginTop: 10 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>
+            {doneToday ? '✅ ' : ''}Week {day.week} of {weeks} · Day {day.day}
+            {day.title ? ` · ${day.title}` : ''}
+          </Text>
+          {program.notes ? <Sub style={{ marginTop: 2 }}>{program.notes}</Sub> : null}
+          {day.exercises.map((e, i) => {
+            const last = lastTime(data, e.name, day);
+            return (
+              <View key={i} style={{ paddingVertical: 8, borderBottomWidth: i < day.exercises.length - 1 ? 1 : 0, borderBottomColor: C.line }}>
+                <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>{e.name}</Text>
+                <Sub>{e.detail}</Sub>
+                {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}
+                <TextInput
+                  value={typed[i] ?? ''}
+                  onChangeText={(v) => setW(i, v)}
+                  editable={!doneToday}
+                  placeholder="Weight / reps / notes (optional)"
+                  placeholderTextColor={C.sub}
+                  style={{ marginTop: 6, borderWidth: 1, borderColor: C.line, borderRadius: 8, padding: 8, fontSize: 14, color: C.text }}
+                />
+              </View>
+            );
+          })}
+          {doneToday ? (
+            <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
+              <Sub>Done {prettyDate(date)}. Next session tomorrow.</Sub>
+              <Button small kind="ghost" title="Undo" onPress={undo} />
+            </Row>
+          ) : (
+            <Button title="✅ Done for today" onPress={finish} style={{ marginTop: 10 }} />
+          )}
+        </View>
+      ) : null}
+      {busy ? (
+        <ActivityIndicator style={{ marginTop: 10 }} />
+      ) : (
+        <Row style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+          <Button small kind="ghost" title="📸 Add more pages" onPress={() => importPages(true)} />
+          <Button
+            small
+            kind="ghost"
+            title="Start over"
+            onPress={() =>
+              Alert.alert('Start the program over?', 'Your logged sessions are cleared. The program itself stays.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Start over', style: 'destructive', onPress: () => update((x) => ({ ...x, programLog: {}, program: x.program && { ...x.program, startedOn: date } })) },
+              ])
+            }
+          />
+          <Button
+            small
+            kind="ghost"
+            title="Remove"
+            onPress={() =>
+              Alert.alert('Remove this program?', 'The program and your logged sessions are deleted.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Remove', style: 'destructive', onPress: () => update((x) => ({ ...x, program: undefined, programLog: {} })) },
+              ])
+            }
+          />
+        </Row>
+      )}
+    </Card>
+  );
+}

@@ -203,6 +203,8 @@ export type AppData = {
   reps: Record<string, RepsDay>; // date -> daily reps proof (screenshots read by AI)
   lockPending?: LockPending; // easier lock settings waiting for tomorrow (see lockGuard.ts)
   lockNotice?: { at: number; text: string }; // last message from the lock guard, shown once
+  program?: Program;
+  programLog: Record<string, ProgramLog>; // "week-day" -> when you did that session
   todo: Record<string, TodoDay>; // the day the list is FOR -> its items (written the evening before)
   todoEmail: string; // where the list is emailed
   workSite: string; // the one website the Work tab opens (https://…), '' = not set
@@ -211,6 +213,12 @@ export type AppData = {
 };
 
 /** Settings that would make the phone locks easier. They wait until `from` (tomorrow) before applying. */
+export type ProgramExercise = { name: string; detail: string }; // detail: sets, reps, time, rest… as the program says
+export type ProgramDay = { week: number; day: number; title: string; exercises: ProgramExercise[] };
+/** A workout program read from your own screenshots; stored only on this phone. */
+export type Program = { name: string; days: ProgramDay[]; notes: string; startedOn: string };
+export type ProgramLog = { date: string; weights: string[] }; // weights/notes per exercise, as typed
+
 export type TodoItem = { id: string; text: string; done: boolean };
 export type TodoDay = { items: TodoItem[]; sentAt?: number }; // sentAt: when you tapped Email it
 
@@ -282,6 +290,7 @@ export const DEFAULT_DATA: AppData = {
   shopPantry: {},
   workSite: '',
   todo: {},
+  programLog: {},
   todoEmail: '',
   reminders: {
     meals: true,

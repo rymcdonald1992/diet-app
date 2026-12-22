@@ -31,6 +31,22 @@ export async function clearApiKey(): Promise<void> {
 
 // ---------- Photo ----------
 /** Take or pick a photo and return it as a resized JPEG in base64 (null if cancelled). */
+/** Pick several screenshots at once (e.g. a program's pages), each shrunk for Claude. */
+export async function pickPhotos(max = 8): Promise<string[]> {
+  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: max, orderedSelection: true });
+  if (res.canceled || !res.assets?.length) return [];
+  const out: string[] = [];
+  for (const a of res.assets.slice(0, max)) {
+    const long = Math.max(a.width || 0, a.height || 0);
+    const ctx = ImageManipulator.manipulate(a.uri);
+    if (long > 1568) ctx.resize(a.width >= a.height ? { width: 1568 } : { height: 1568 });
+    const img = await ctx.renderAsync();
+    const saved = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.75, base64: true });
+    if (saved.base64) out.push(saved.base64);
+  }
+  return out;
+}
+
 export async function pickRecipePhoto(source: 'camera' | 'library'): Promise<string | null> {
   if (source === 'camera') {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -256,6 +272,65 @@ export function imageHash(base64: string): string {
   const step = Math.max(1, Math.floor(base64.length / 4000));
   for (let i = 0; i < base64.length; i += step) h = Math.imul(h ^ base64.charCodeAt(i), 16777619);
   return `${base64.length}:${(h >>> 0).toString(36)}`;
+}
+
+// ---------- Workout program ----------
+export type ScannedProgram = {
+  is_program: boolean;
+  name: string;
+  notes: string;
+  days: { week: number; day: number; title: string; exercises: { name: string; detail: string }[] }[];
+};
+const PROGRAM_SCHEMA = {
+  type: 'object',
+  properties: {
+    is_program: { type: 'boolean' },
+    name: { type: 'string' },
+    notes: { type: 'string' },
+    days: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          week: { type: 'integer' },
+          day: { type: 'integer' },
+          title: { type: 'string' },
+          exercises: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { name: { type: 'string' }, detail: { type: 'string' } },
+              required: ['name', 'detail'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['week', 'day', 'title', 'exercises'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['is_program', 'name', 'notes', 'days'],
+  additionalProperties: false,
+};
+const PROGRAM_PROMPT = `These are pages of the user's own workout program (screenshots or photos, in order). Read every workout session on them.
+- days: one entry per session, with its week number and day number within that week as the program numbers them (day 1 = the first session of that week). If the program repeats the same week, write out each week it covers.
+- title: the session's name if it has one (e.g. "Day 3 - Upper"), otherwise "".
+- exercises: in order. detail = everything the program says to do for it, short: sets × reps or time, load or effort, tempo, rest (e.g. "3 × 12, 60 s rest" or "5 min EMOM, 8 reps").
+- notes: one or two lines of general instructions that apply to every session (warm-up, how to progress), or "".
+- name: the program's name, or "My program".
+- is_program: false if these pages don't contain workout sessions.
+Only include what's on the pages; don't invent sessions.`;
+
+/** Read a workout program from its pages. */
+export async function scanProgram(images: string[]): Promise<ScannedProgram> {
+  const msg: Msg = {
+    role: 'user',
+    content: [...images.map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })), { type: 'text', text: PROGRAM_PROMPT }],
+  };
+  const out = await askClaudeMessages<ScannedProgram>([msg], PROGRAM_SCHEMA, 'medium');
+  if (!out.is_program || !out.days.length) throw new ScanError('No workouts found on those pages. Try clearer screenshots of the program’s sessions.');
+  return out;
 }
 
 // ---------- Sorting the grocery list ----------
