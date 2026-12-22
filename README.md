@@ -89,6 +89,7 @@ Reminders tab → **🔒 Phone locks** (needs a TestFlight build that includes i
 - **💪 Morning reps screenshot:** apps lock from the start of the weigh-in window until today's reps screenshot is added on the Reps tab.
 - **💪 Reps finished:** apps lock from 5 PM (adjustable) until a screenshot shows today's reps done.
 - **💊 Creatine:** apps lock at 10 AM and 7 PM (set in the Creatine card) until that 5 g dose is ticked off on Today or with ✅ Did it on its reminder.
+- **🌙 Bedtime:** everything but your Always open apps locks from 10:30 PM to 6:00 AM (adjustable). Nothing unlocks it early.
 
 **Can't loosen on impulse:** once Phone locks is on, anything that makes the locks easier (turning a lock off, a later lock or weigh-in time, fewer or later water times, a lower water goal, more Always open apps, fewer apps to lock) is refused while a lock is on and otherwise starts tomorrow. Stricter changes apply right away. For a hard lock, have someone else set a Screen Time passcode (Settings → Screen Time → Lock Screen Time Settings) and block deleting apps (Content & Privacy Restrictions → App Store Purchases → Deleting Apps → Don't Allow).
 

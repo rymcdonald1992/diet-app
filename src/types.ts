@@ -226,6 +226,9 @@ export type PhoneLocks = {
   repsEvening: boolean; // lock from repsEveningTime until a screenshot shows today's reps finished
   repsEveningTime: string;
   creatine: boolean; // lock at each creatine time until that dose is ticked off
+  bedtime: boolean; // lock everything from bedStart until bedEnd (overnight), nothing unlocks it early
+  bedStart: string;
+  bedEnd: string;
 };
 
 /** One exercise as read from a daily reps screenshot. target is 0 when the screenshot doesn't show one. */
@@ -296,6 +299,6 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, bedtime: true, bedStart: '22:30', bedEnd: '06:00' },
   reps: {},
 };

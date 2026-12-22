@@ -152,7 +152,7 @@ export default function PhoneLocksCard() {
       </Row>
       <Sub>
         {l.mode === 'all'
-          ? 'Add My Diet and Strengthside here (plus anything you need, like Messages or Maps). Phone calls and Settings always work.'
+          ? 'Add My Diet and Strengthside here (plus anything you need, like Messages, Maps or Clock for alarms). Phone calls and Settings always work.'
           : 'Apps you add here stay open even if they’re in a category you locked.'}
       </Sub>
 
@@ -176,6 +176,33 @@ export default function PhoneLocksCard() {
         <Switch value={l.weigh} onValueChange={(v) => set({ weigh: v })} trackColor={{ true: C.primary }} />
       </Row>
 
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>🌙 Bedtime</Text>
+          <Sub>Everything but your Always open apps, from {fmtHM(l.bedStart)} to {fmtHM(l.bedEnd)}. Nothing unlocks it early.</Sub>
+        </View>
+        <Switch value={l.bedtime} onValueChange={(v) => set({ bedtime: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {l.bedtime && (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 4 }}>
+            <Text style={{ color: C.text, fontSize: 14 }}>Locks at</Text>
+            <Stepper
+              label={fmtHM(l.bedStart)}
+              onMinus={() => hmToMin(l.bedStart) > 20 * 60 && set({ bedStart: shiftTime(l.bedStart, -30) })}
+              onPlus={() => hmToMin(l.bedStart) < 23 * 60 + 30 && set({ bedStart: shiftTime(l.bedStart, 30) })}
+            />
+          </Row>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 4 }}>
+            <Text style={{ color: C.text, fontSize: 14 }}>Unlocks at</Text>
+            <Stepper
+              label={fmtHM(l.bedEnd)}
+              onMinus={() => hmToMin(l.bedEnd) > 4 * 60 && set({ bedEnd: shiftTime(l.bedEnd, -30) })}
+              onPlus={() => hmToMin(l.bedEnd) < 9 * 60 && set({ bedEnd: shiftTime(l.bedEnd, 30) })}
+            />
+          </Row>
+        </>
+      )}
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>💊 Creatine</Text>

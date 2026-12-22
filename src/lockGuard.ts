@@ -47,6 +47,11 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('repsMorning', a.repsMorning && !b.repsMorning);
   put('repsEvening', a.repsEvening && !b.repsEvening);
   put('creatine', a.creatine && !b.creatine);
+  put('bedtime', a.bedtime && !b.bedtime);
+  // Bedtime times: a later start or an earlier end is easier. Times before noon count as after midnight.
+  const night = (t: string) => (hmToMin(t) < 720 ? hmToMin(t) + 1440 : hmToMin(t));
+  put('bedStart', night(b.bedStart) > night(a.bedStart));
+  put('bedEnd', night(b.bedEnd) < night(a.bedEnd));
   put('waterGraceMin', b.waterGraceMin > a.waterGraceMin);
   put('repsEveningTime', later(a.repsEveningTime, b.repsEveningTime));
   put('mode', a.mode === 'all' && b.mode === 'chosen');
@@ -126,6 +131,9 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.repsMorning === false) out.push('morning reps lock off');
   if (p.locks?.repsEvening === false) out.push('reps finished lock off');
   if (p.locks?.creatine === false) out.push('creatine lock off');
+  if (p.locks?.bedtime === false) out.push('bedtime lock off');
+  if (p.locks?.bedStart) out.push(`bedtime from ${p.locks.bedStart}`);
+  if (p.locks?.bedEnd) out.push(`bedtime until ${p.locks.bedEnd}`);
   if (p.creatineTimes) out.push('new creatine times');
   if (p.locks?.waterGraceMin !== undefined) out.push(`water grace ${p.locks.waterGraceMin} min`);
   if (p.locks?.repsEveningTime) out.push(`reps lock at ${p.locks.repsEveningTime}`);

@@ -7,7 +7,7 @@
 // ActivityMonitor extension, so the lock kicks in even when the app is closed. When a task is logged the
 // app unlocks right away and tells that schedule not to fire again before tomorrow.
 import { Platform } from 'react-native';
-import { addDays, hmToMin, shiftTime, today } from './calc';
+import { addDays, fmtHM, hmToMin, shiftTime, today } from './calc';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
 import { waterDrunk, waterServingMl } from './water';
@@ -26,6 +26,13 @@ export type Checkpoint = {
   shieldTitle: string; // what a locked app shows while this one is due
   shieldBody: string;
   open: string; // tab the shield's notification opens
+  end?: string; // a time window (e.g. bedtime) instead of "until done": locked from hm until end, across midnight
+};
+
+const inWindow = (c: Checkpoint, mins: number) => {
+  const s = hmToMin(c.hm);
+  const e = hmToMin(c.end!);
+  return s < e ? mins >= s && mins < e : mins >= s || mins < e;
 };
 
 /** Today's lock deadlines and whether each one's task is done. */
@@ -99,13 +106,26 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       shieldBody: 'Finish them in Strengthside, then add a screenshot showing they’re done on the Reps tab in My Diet.',
       open: 'reps',
     });
-  return out.sort((a, b) => hmToMin(a.hm) - hmToMin(b.hm));
+  out.sort((a, b) => hmToMin(a.hm) - hmToMin(b.hm));
+  if (l.bedtime)
+    out.push({
+      id: 'bedtime',
+      hm: l.bedStart,
+      end: l.bedEnd,
+      emoji: '🌙',
+      label: 'Bedtime',
+      done: false,
+      shieldTitle: '🌙 Bedtime',
+      shieldBody: `Your phone’s locked until ${fmtHM(l.bedEnd)}. Put it down and get some sleep.`,
+      open: 'today',
+    });
+  return out;
 }
 
-/** The checkpoints that are past their deadline and not done yet (what's locking the phone now). */
+/** The checkpoints that are past their deadline and not done yet, plus a time window you're in (what's locking the phone now). */
 export function overdue(data: AppData, now = new Date()): Checkpoint[] {
   const mins = now.getHours() * 60 + now.getMinutes();
-  return lockCheckpoints(data).filter((c) => !c.done && hmToMin(c.hm) <= mins);
+  return lockCheckpoints(data).filter((c) => (c.end ? inWindow(c, mins) : !c.done && hmToMin(c.hm) <= mins));
 }
 
 // ---- native side ---------------------------------------------------------------------------------
@@ -242,16 +262,19 @@ async function syncLocksInner(data: AppData): Promise<void> {
     });
     m.configureActions({ activityName: nameOf(c), callbackName: 'intervalDidEnd', actions: [off] });
   }
-  const sig = JSON.stringify([l.mode, checkpoints.map((c) => [c.id, c.hm])]);
+  // Daytime locks end at 23:59, or just before bedtime so their unlock can't undo the bedtime lock.
+  const bed = checkpoints.find((c) => c.end);
+  const endOf = (c: Checkpoint) => {
+    if (c.end) return c.end;
+    if (bed && hmToMin(c.hm) <= hmToMin(bed.hm) - 16) return shiftTime(bed.hm, -1);
+    return '23:59';
+  };
+  const hm = (t: string) => ({ hour: Math.floor(hmToMin(t) / 60), minute: hmToMin(t) % 60 });
+  const sig = JSON.stringify([l.mode, checkpoints.map((c) => [c.id, c.hm, endOf(c)])]);
   if (sig !== lastSig || stale.length || want.some((w) => !ours.includes(w))) {
     for (const c of checkpoints) {
-      const mins = hmToMin(c.hm);
       try {
-        await m.startMonitoring(
-          nameOf(c),
-          { intervalStart: { hour: Math.floor(mins / 60), minute: mins % 60 }, intervalEnd: { hour: 23, minute: 59 }, repeats: true },
-          [],
-        );
+        await m.startMonitoring(nameOf(c), { intervalStart: hm(c.hm), intervalEnd: hm(endOf(c)), repeats: true }, []);
       } catch {}
     }
     lastSig = sig;
