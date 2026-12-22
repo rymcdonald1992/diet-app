@@ -1,6 +1,6 @@
 // Daily report card: a grade for each part of the day, and an overall grade.
 import { isEaten, isSkipped, plannedFor } from './actions';
-import { addDays, fmtWater, hmToMin, macroTargets, sumMacros, today } from './calc';
+import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, sumMacros, toISODate, today } from './calc';
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
 import { weighedOn } from './tasks';
 import { AppData, MEAL_LABEL, MEALS } from './types';
@@ -174,6 +174,28 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     detail: habits.length ? `${done} / ${habits.length}${live ? ' (graded tonight)' : ''}` : 'No habits set',
     weight: 10,
   });
+
+  // Tomorrow's to-do list, emailed to yourself by the deadline (graded on the day you write it).
+  if (data.reminders.todo) {
+    const by = data.reminders.todoBy;
+    const sent = data.todo[addDays(date, 1)]?.sentAt;
+    const sentMin = sent ? new Date(sent).getHours() * 60 + new Date(sent).getMinutes() : 0;
+    const sentDay = sent ? toISODate(new Date(sent)) : '';
+    const onTime = !!sent && (sentDay < date || (sentDay === date && sentMin <= hmToMin(by)));
+    const stillTime = date === today() && nowMin < hmToMin(by);
+    items.push({
+      key: 'todo',
+      emoji: '📝',
+      label: 'To-do list',
+      score: sent ? (onTime ? 100 : 60) : stillTime ? null : 0,
+      detail: sent
+        ? `Emailed ${new Date(sent).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${onTime ? ' ✓' : ' (late)'}`
+        : stillTime
+          ? `Due by ${fmtHM(by)}`
+          : 'Not sent',
+      weight: 10,
+    });
+  }
 
   // Days before you started using the app aren't graded.
   if (date < firstDataDate(data)) for (const x of items) x.score = null;

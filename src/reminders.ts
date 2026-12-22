@@ -214,6 +214,19 @@ export function buildRequests(data: AppData): Req[] {
     });
   }
 
+  // Tomorrow's to-do list: 30 min before it's due, and at the deadline, until it's emailed.
+  if (r.todo) {
+    const sent = !!data.todo[addDays(t, 1)]?.sentAt;
+    const content = (title: string) => ({
+      title,
+      body: `Write tomorrow’s to-do list and email it to yourself by ${fmtHM(r.todoBy)} (Today tab).`,
+      sound: true,
+      data: { open: 'today' },
+    });
+    out.push(...repeating(content('📝 Tomorrow’s to-do list'), shiftTime(r.todoBy, -30), [1, 2, 3, 4, 5, 6, 7], sent, now));
+    out.push(...repeating(content('📝 To-do list due now'), r.todoBy, [1, 2, 3, 4, 5, 6, 7], sent, now));
+  }
+
   // Bedtime: a wind-down alert, then bedtime and "still up?" every 15 min until you tap I'm in bed.
   if (r.bed) {
     const inBed = !!data.bedLog[t];

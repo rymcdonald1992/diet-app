@@ -139,6 +139,7 @@ export function RemindersScreen() {
       <PhoneLocksCard />
 
       <CreatineCard />
+      <TodoReminderCard />
 
       <ReportReminderCard />
 
@@ -523,6 +524,29 @@ function CreatineCard() {
             <Stepper label={fmtHM(hm)} onMinus={() => setTime(n, shiftTime(hm, -30))} onPlus={() => setTime(n, shiftTime(hm, 30))} />
           </Row>
         ))}
+    </Card>
+  );
+}
+
+function TodoReminderCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>📝 Tomorrow’s to-do list</Text>
+          <Sub>Write it on the Today tab and email it to yourself. Graded on your report card, with a reminder 30 min before it’s due.</Sub>
+        </View>
+        <Switch value={r.todo} onValueChange={(v) => set({ todo: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.todo && (
+        <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>Email it by</Text>
+          <Stepper label={fmtHM(r.todoBy)} onMinus={() => set({ todoBy: shiftTime(r.todoBy, -30) })} onPlus={() => set({ todoBy: shiftTime(r.todoBy, 30) })} />
+        </Row>
+      )}
     </Card>
   );
 }

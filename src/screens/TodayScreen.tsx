@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { isEaten, isSkipped, plannedFor, removeEntry, setMealSkipped, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
+import { TodoCard } from '../components/TodoCard';
 import { DidItCard } from '../components/DidItCard';
 import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
 import { RecipeView } from '../components/RecipeView';
@@ -72,6 +73,7 @@ export function TodayScreen() {
       </Row>
 
       <DidItCard date={date} />
+      <TodoCard date={date} />
 
       <Card>
         <Row style={{ gap: 16 }}>

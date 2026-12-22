@@ -146,6 +146,8 @@ export type Reminders = {
   reportTime: string; // "HH:MM"
   creatine: boolean; // creatine doses on the checklist, with a reminder before each
   creatineTimes: string[]; // "HH:MM" each 5 g dose is due by
+  todo: boolean; // tomorrow's to-do list: graded on the report card, with a reminder before it's due
+  todoBy: string; // "HH:MM" the list should be emailed by
 };
 
 /** A reminder you create yourself: any text, any times, chosen days or a single date. */
@@ -200,11 +202,16 @@ export type AppData = {
   reps: Record<string, RepsDay>; // date -> daily reps proof (screenshots read by AI)
   lockPending?: LockPending; // easier lock settings waiting for tomorrow (see lockGuard.ts)
   lockNotice?: { at: number; text: string }; // last message from the lock guard, shown once
+  todo: Record<string, TodoDay>; // the day the list is FOR -> its items (written the evening before)
+  todoEmail: string; // where the list is emailed
   workSite: string; // the one website the Work tab opens (https://…), '' = not set
   workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
 };
 
 /** Settings that would make the phone locks easier. They wait until `from` (tomorrow) before applying. */
+export type TodoItem = { id: string; text: string; done: boolean };
+export type TodoDay = { items: TodoItem[]; sentAt?: number }; // sentAt: when you tapped Email it
+
 export type LockPending = {
   from: string; // YYYY-MM-DD
   locks?: Partial<PhoneLocks>;
@@ -272,6 +279,8 @@ export const DEFAULT_DATA: AppData = {
   shopExtras: {},
   shopPantry: {},
   workSite: '',
+  todo: {},
+  todoEmail: '',
   reminders: {
     meals: true,
     times: { breakfast: '07:30', lunch: '12:00', dinner: '18:00', snack: '15:00' },
@@ -286,6 +295,8 @@ export const DEFAULT_DATA: AppData = {
     waterTimes: ['08:00', '11:00', '14:00', '17:00', '20:00'],
     creatine: true,
     creatineTimes: ['10:00', '19:00'],
+    todo: true,
+    todoBy: '22:00',
     waterFollowUps: 3,
     waterFollowEvery: 15,
     report: true,
