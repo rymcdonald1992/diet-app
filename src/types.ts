@@ -140,7 +140,8 @@ export type Reminders = {
   waterFollowEvery: number; // minutes between follow-ups
   report: boolean; // evening "your report card is ready" alert
   bed: boolean; // bedtime routine: wind-down + bedtime alerts until "I'm in bed"
-  bedTime: string; // "HH:MM" target bedtime
+  bedTime: string; // "HH:MM" target bedtime (for the "I'm in bed" tap)
+  sleepBy: string; // "HH:MM" fall asleep by this (Apple Health / watch sleep), for the report card
   bedWindDown: number; // minutes before bedtime for the wind-down alert (0 = off)
   bedFollowUps: number; // extra "still up?" alerts after bedtime, every 15 min
   reportTime: string; // "HH:MM"
@@ -318,6 +319,7 @@ export const DEFAULT_DATA: AppData = {
     report: true,
     bed: true,
     bedTime: '22:30',
+    sleepBy: '23:00',
     bedWindDown: 30,
     bedFollowUps: 3,
     reportTime: '21:30',

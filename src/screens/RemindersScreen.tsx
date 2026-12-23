@@ -595,6 +595,13 @@ function BedtimeCard() {
             <Text style={{ color: C.text, fontSize: 15 }}>In bed by</Text>
             <Stepper label={fmtHM(r.bedTime)} onMinus={() => set({ bedTime: shiftTime(r.bedTime, -15) })} onPlus={() => set({ bedTime: shiftTime(r.bedTime, 15) })} />
           </Row>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>Asleep by</Text>
+              <Sub>Report card uses your watch’s sleep first</Sub>
+            </View>
+            <Stepper label={fmtHM(r.sleepBy)} onMinus={() => set({ sleepBy: shiftTime(r.sleepBy, -15) })} onPlus={() => set({ sleepBy: shiftTime(r.sleepBy, 15) })} />
+          </Row>
           <Text style={{ color: C.text, fontSize: 15, marginTop: 4, marginBottom: 6 }}>Wind-down alert before bed</Text>
           <Segmented
             options={[0, 15, 30, 60].map((m) => ({ value: m, label: m ? `${m} min` : 'Off' }))}

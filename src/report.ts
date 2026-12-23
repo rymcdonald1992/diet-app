@@ -155,10 +155,10 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
       key: 'bed',
       emoji: '🛏️',
       label: 'Bedtime',
-      score: b ? bedScore(late) : night < firstDataDate(data) ? null : 0,
+      score: b ? bedScore(late, b.grace) : night < firstDataDate(data) ? null : 0,
       detail: b
-        ? `${when}${late > 10 ? ` (${late} min late)` : ' ✓'}${b.sleepMin ? ` · ${fmtDuration(b.sleepMin)} sleep` : ''}`
-        : 'Not logged last night',
+        ? `${b.source === 'health' ? 'Asleep' : 'In bed'} ${when}${late > b.grace ? ` (${late} min after ${fmtHM(b.target)})` : ' ✓'}${b.sleepMin ? ` · ${fmtDuration(b.sleepMin)} sleep` : ''}`
+        : 'No sleep data or “I’m in bed” last night',
       weight: 15,
     });
   }
