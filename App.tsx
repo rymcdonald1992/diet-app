@@ -21,6 +21,7 @@ import { TodayScreen } from './src/screens/TodayScreen';
 import { StoreProvider, useStore } from './src/store';
 import { autoBackup } from './src/backup';
 import { WorkScreen } from './src/screens/WorkScreen';
+import { FifteenScreen } from './src/screens/FifteenScreen';
 import { logWeight, setTaskDone } from './src/tasks';
 import { setMealSkipped } from './src/actions';
 import { Meal } from './src/types';
@@ -33,13 +34,14 @@ const TABS = [
   { key: 'foods', label: 'Foods', icon: '⭐', Screen: FoodsScreen },
   { key: 'shop', label: 'Shop', icon: '🛒', Screen: ShopScreen },
   { key: 'reps', label: 'Reps', icon: '💪', Screen: RepsScreen },
+  { key: 'fifteen', label: '15', icon: '⏱️', Screen: FifteenScreen },
   { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
   { key: 'work', label: 'Work', icon: '💼', Screen: WorkScreen },
   { key: 'me', label: 'Me', icon: '⚙️', Screen: MeScreen },
 ] as const;
 
-// More than 6 tabs don't fit on one row, so the bar wraps onto two rows (9 tabs → 5 + 4, centred).
+// More than 6 tabs don't fit on one row, so the bar wraps onto two rows (10 tabs → 5 + 5).
 const TABS_PER_ROW = TABS.length > 6 ? Math.ceil(TABS.length / 2) : TABS.length;
 const TAB_WIDTH = `${100 / TABS_PER_ROW}%` as const;
 
