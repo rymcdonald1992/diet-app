@@ -3,6 +3,7 @@ import { Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'r
 import { isEaten, isSkipped, plannedFor, removeEntry, setMealSkipped, togglePlanEaten } from '../actions';
 import { AddFoodModal } from '../components/AddFoodModal';
 import { TodoCard } from '../components/TodoCard';
+import { LockBanner } from '../components/LockBanner';
 import { ExtraExercise } from '../components/ExtraExercise';
 import { DidItCard } from '../components/DidItCard';
 import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
@@ -64,6 +65,7 @@ export function TodayScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+      <LockBanner />
       <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
         <Pressable onPress={() => setDate(addDays(date, -1))} hitSlop={12}>
           <Text style={{ fontSize: 22, color: C.primary }}>‹</Text>
