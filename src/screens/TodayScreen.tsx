@@ -23,6 +23,7 @@ export function TodayScreen() {
   const [date, setDate] = useState(today());
   const [adding, setAdding] = useState<Meal | null>(null);
   const [snapping, setSnapping] = useState<Meal | null>(null);
+  const [typing, setTyping] = useState<Meal | null>(null);
   // Recipe being viewed, and the planned item it came from (to tick it off from the recipe).
   const [viewing, setViewing] = useState<{ foodId: string; meal?: Meal; planId?: string } | null>(null);
 
@@ -164,6 +165,22 @@ export function TodayScreen() {
       >
         <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>📸 Snap a meal</Text>
         <Text style={{ color: '#E7F8EE', fontSize: 13, marginTop: 2 }}>AI estimates the calories from a photo</Text>
+      </Pressable>
+      <Pressable
+        onPress={() => setTyping(mealForNow())}
+        style={({ pressed }) => ({
+          borderWidth: 2,
+          borderColor: C.primary,
+          borderRadius: 14,
+          paddingVertical: 12,
+          alignItems: 'center',
+          marginTop: -4,
+          marginBottom: 12,
+          opacity: pressed ? 0.7 : 1,
+        })}
+      >
+        <Text style={{ color: C.primary, fontSize: 16, fontWeight: '700' }}>🍔 Fast food or eating out</Text>
+        <Text style={{ color: C.sub, fontSize: 13, marginTop: 2 }}>Type what you got; AI looks it up and rounds up</Text>
       </Pressable>
 
       {MEALS.map((meal) => {
@@ -333,6 +350,19 @@ export function TodayScreen() {
           onLog={(es) => {
             update((d) => ({ ...d, entries: [...d.entries, ...es] }));
             setSnapping(null);
+          }}
+        />
+      )}
+      {typing !== null && (
+        <MealPhotoModal
+          visible
+          textOnly
+          date={date}
+          meal={typing}
+          onClose={() => setTyping(null)}
+          onLog={(es) => {
+            update((d) => ({ ...d, entries: [...d.entries, ...es] }));
+            setTyping(null);
           }}
         />
       )}

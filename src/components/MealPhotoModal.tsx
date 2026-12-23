@@ -13,6 +13,8 @@ type Props = {
   meal: Meal;
   onClose: () => void;
   onLog: (entries: FoodEntry[]) => void;
+  /** Type it instead of a photo: fast food or eating out, searched by name. */
+  textOnly?: boolean;
 };
 
 /** Breakfast before 10:30, lunch before 3, dinner 5–9, otherwise snacks. */
@@ -41,9 +43,9 @@ function toEntries(items: (MealItem & { amount: number })[], date: string, meal:
 }
 
 /** 📸 Snap a meal: photo → AI itemized estimate → answer its questions → log. */
-export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLog }: Props) {
+export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLog, textOnly }: Props) {
   const [meal, setMeal] = useState<Meal>(initialMeal);
-  const [where, setWhere] = useState<MealWhere>('restaurant');
+  const [where, setWhere] = useState<MealWhere>(textOnly ? 'fast_food' : 'restaurant');
   const [place, setPlace] = useState('');
   const [notes, setNotes] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
@@ -126,7 +128,7 @@ export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLo
       <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Row style={{ justifyContent: 'space-between', padding: 16, paddingBottom: 8 }}>
-            <Text style={{ fontSize: 20, fontWeight: '700', color: C.text }}>📸 Snap a meal</Text>
+            <Text style={{ fontSize: 20, fontWeight: '700', color: C.text }}>{textOnly ? '🍔 Fast food / eating out' : '📸 Snap a meal'}</Text>
             <Pressable onPress={close} hitSlop={12}>
               <Text style={{ color: C.primary, fontSize: 16, fontWeight: '600' }}>Cancel</Text>
             </Pressable>
@@ -152,14 +154,27 @@ export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLo
                     <Field label="Restaurant (optional)" value={place} onChangeText={setPlace} placeholder="e.g. Chipotle, Boston Pizza" style={{ marginTop: 12 }} />
                   ) : null}
                   <Field
-                    label="Describe it, or what the photo won’t show"
+                    label={textOnly ? 'What did you get?' : 'Describe it, or what the photo won’t show'}
                     value={notes}
                     onChangeText={setNotes}
-                    placeholder="e.g. 200 g raw 96/4 ground turkey, 4 corn tortillas · or: cooked in butter, just the turkey"
+                    placeholder={
+                      textOnly
+                        ? 'e.g. Big Mac meal, large fries, Coke Zero · or: 10 pc nuggets with BBQ sauce'
+                        : 'e.g. 200 g raw 96/4 ground turkey, 4 corn tortillas · or: cooked in butter, just the turkey'
+                    }
                     multiline
                     style={where === 'home' ? { marginTop: 12 } : undefined}
                   />
                 </Card>
+                {textOnly ? (
+                  <>
+                    <Button title="🔎 Estimate" disabled={!notes.trim()} onPress={() => run(null)} />
+                    <Sub style={{ marginTop: 10, textAlign: 'center' }}>
+                      Uses the chain’s published nutrition when it knows the item, then rounds up 10–15% (eating out always leans high). About 5¢ of Claude credit.
+                    </Sub>
+                  </>
+                ) : (
+                  <>
                 <Button title="📷 Take photo" onPress={() => take('camera')} />
                 <Button kind="ghost" title="Choose a photo or screenshot" onPress={() => take('library')} style={{ marginTop: 8 }} />
                 <Button
@@ -175,6 +190,8 @@ export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLo
                 <Sub style={{ marginTop: 10, textAlign: 'center' }}>
                   A photo of the plate, a menu, a nutrition label or a screenshot (e.g. a nutrition table from a chat) all work, or just describe it. About 5–10¢ of Claude credit per estimate.
                 </Sub>
+                  </>
+                )}
               </>
             ) : (
               <>
