@@ -37,7 +37,7 @@ export function TodayScreen() {
   const added = (data.extraSteps[date] ?? []).reduce((n, x) => n + x.steps, 0);
   const totalSteps = watchSteps + added;
   const burn = bal.burned;
-  const deficit = Math.round(burn - eaten.calories);
+  const deficit = bal.deficit; // same rounding as the report card (burned and eaten each rounded first)
   // Green only when you're both in a deficit (so far) and within your target.
   const good = left >= 0 && deficit >= 0;
   const water = data.water[date] ?? 0;
