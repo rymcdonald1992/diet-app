@@ -73,7 +73,7 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
   // Skipped meals aren't held against you: their planned (uneaten) calories and protein come off the day's targets.
   const skippedMeals = MEALS.filter((m) => isSkipped(data, date, m));
   const skippedFood = sumMacros(skippedMeals.flatMap((m) => plannedFor(data, date, m).filter((x) => !isEaten(data, date, x.id))));
-  const full = macroTargets(data);
+  const full = macroTargets(data, date);
   const target = {
     ...full,
     calories: Math.max(0, Math.round(full.calories - skippedFood.calories)),

@@ -126,16 +126,32 @@ export function dailyBurn(data: AppData): { kcal: number; fromHealth: boolean } 
   return { kcal: tdee(p, currentWeightKg(data)), fromHealth: false };
 }
 
-export function calorieTarget(data: AppData): number {
+/**
+ * One day's whole burn for its calorie target: the full day's resting burn (that day's weight) + that day's steps
+ * (Apple Health + exercise logged without your watch). Today that's steps so far, so the target grows as you move.
+ * Without Apple Health, the activity-level estimate.
+ */
+export function dayTargetBurn(data: AppData, date: string): number {
+  const d = dayBurn(data, date);
+  if (!data.health.connected) return tdee(data.profile, d.kg);
+  return d.bmr + (d.active ?? 0);
+}
+
+/**
+ * Calorie target. With a date: that day's own burn minus your weekly-loss deficit (so active days earn more food).
+ * Without one (planning ahead): your 7-day average burn minus the deficit.
+ */
+export function calorieTarget(data: AppData, date?: string): number {
   const p = data.profile;
   if (p.calorieOverride && p.calorieOverride > 0) return Math.round(p.calorieOverride);
   const deficit = (p.weeklyLossKg * KCAL_PER_KG_FAT) / 7;
   const floor = p.sex === 'male' ? 1500 : 1200;
-  return Math.round(Math.max(floor, dailyBurn(data).kcal - deficit) / 10) * 10;
+  const burn = date ? dayTargetBurn(data, date) : dailyBurn(data).kcal;
+  return Math.round(Math.max(floor, burn - deficit) / 10) * 10;
 }
 
-export function macroTargets(data: AppData): Macros {
-  const cals = calorieTarget(data);
+export function macroTargets(data: AppData, date?: string): Macros {
+  const cals = calorieTarget(data, date);
   const { protein, carbs, fat } = data.profile.macroPct;
   // Protein: your % of calories, but never below your minimum (150 g by default).
   const proteinG = Math.max(Math.round((cals * protein) / 100 / 4), data.profile.proteinMinG ?? 0);

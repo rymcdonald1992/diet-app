@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
-import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, prettyDate } from '../calc';
+import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, prettyDate, today } from '../calc';
 import { WorkoutsCard } from '../components/WorkoutsCard';
 import { HealthCard } from '../components/HealthCard';
 import { BurnCompareCard } from '../components/BurnCompareCard';
@@ -16,7 +16,8 @@ import { autoBackup, BackupInfo, listBackups, readBackup, shareBackup } from '..
 export function MeScreen() {
   const { data, update, replaceAll } = useStore();
   const p = data.profile;
-  const target = macroTargets(data);
+  const target = macroTargets(data, today());
+  const typical = calorieTarget(data);
   const [editProfile, setEditProfile] = useState(false);
   const [newHabit, setNewHabit] = useState('');
   const [hasKey, setHasKey] = useState(false);
@@ -36,13 +37,18 @@ export function MeScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <Card>
-        <H>🎯 Daily targets</H>
+        <H>🎯 Today’s targets</H>
         <Text style={{ fontSize: 30, fontWeight: '800', color: C.text }}>{target.calories} cal</Text>
         <Sub>
           Protein {target.protein}g · Carbs {target.carbs}g · Fat {target.fat}g
         </Sub>
         <Sub style={{ marginTop: 6 }}>
-          You burn about {Math.round(dailyBurn(data).kcal)} cal/day{dailyBurn(data).fromHealth ? ' (resting + your step-based active calories)' : ' (estimated from your activity level)'}.
+          {p.calorieOverride
+            ? ''
+            : data.health.connected
+              ? `Today’s burn so far (full-day resting + today’s steps) minus your weekly-loss goal, so it goes up as you move. A typical day lately: ${typical} cal. `
+              : ''}
+          You burn about {Math.round(dailyBurn(data).kcal)} cal/day on average{dailyBurn(data).fromHealth ? ' (resting + your step-based active calories)' : ' (estimated from your activity level)'}.
           {p.calorieOverride ? ' Using your custom target.' : ''}
         </Sub>
         <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>

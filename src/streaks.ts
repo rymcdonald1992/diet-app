@@ -19,14 +19,14 @@ export const STREAKS: { kind: StreakKind; label: string; emoji: string; hint: st
 
 export type Streak = { current: number; best: number; todayDone: boolean };
 
-export function dayMet(data: AppData, kind: StreakKind, date: string, target: number): boolean {
+export function dayMet(data: AppData, kind: StreakKind, date: string): boolean {
   switch (kind) {
     case 'logged':
       return data.entries.some((e) => e.date === date);
     case 'target': {
       const items = data.entries.filter((e) => e.date === date);
       if (!items.length) return false;
-      return sumMacros(items).calories <= target;
+      return sumMacros(items).calories <= calorieTarget(data, date);
     }
     case 'water':
       return (data.water[date] ?? 0) >= waterGoalMl(data);
@@ -64,13 +64,12 @@ function earliestDate(data: AppData): string | null {
 
 export function computeStreak(data: AppData, kind: StreakKind): Streak {
   const t = today();
-  const target = calorieTarget(data);
-  const todayDone = dayMet(data, kind, t, target);
+  const todayDone = dayMet(data, kind, t);
 
   // Current: today counts if done; otherwise the streak is still alive from yesterday.
   let current = 0;
   let d = todayDone ? t : addDays(t, -1);
-  while (dayMet(data, kind, d, target)) {
+  while (dayMet(data, kind, d)) {
     current++;
     d = addDays(d, -1);
   }
@@ -80,7 +79,7 @@ export function computeStreak(data: AppData, kind: StreakKind): Streak {
   if (start) {
     let run = 0;
     for (let x = start; x <= t; x = addDays(x, 1)) {
-      if (dayMet(data, kind, x, target)) {
+      if (dayMet(data, kind, x)) {
         run++;
         if (run > best) best = run;
       } else {
@@ -93,10 +92,9 @@ export function computeStreak(data: AppData, kind: StreakKind): Streak {
 
 /** Last `n` days (oldest first) for a mini calendar strip. */
 export function recentDays(data: AppData, kind: StreakKind, n: number): { date: string; met: boolean }[] {
-  const target = calorieTarget(data);
   const t = today();
   return Array.from({ length: n }, (_, i) => {
     const date = addDays(t, i - n + 1);
-    return { date, met: dayMet(data, kind, date, target) };
+    return { date, met: dayMet(data, kind, date) };
   });
 }

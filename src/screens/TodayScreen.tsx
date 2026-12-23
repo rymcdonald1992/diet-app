@@ -29,7 +29,7 @@ export function TodayScreen() {
 
   const entries = data.entries.filter((e) => e.date === date);
   const eaten = sumMacros(entries);
-  const target = macroTargets(data);
+  const target = macroTargets(data, date);
   const left = target.calories - eaten.calories;
   // Deficit = that day's burn (formula resting + steps) minus what you've eaten. Green while within target, red once over.
   const bal = dayBalance(data, date);
