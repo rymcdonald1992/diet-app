@@ -24,6 +24,9 @@ export function applyDuePending(d: AppData, date = today()): AppData {
       ...(p.weighEnd ? { weighEnd: p.weighEnd } : {}),
       ...(p.waterTimes ? { waterTimes: p.waterTimes } : {}),
       ...(p.creatineTimes ? { creatineTimes: p.creatineTimes } : {}),
+      ...(p.rxTime ? { rxTime: p.rxTime } : {}),
+      ...(p.rxStart ? { rxStart: p.rxStart } : {}),
+      ...(p.rxOff ? { rx: false } : {}),
     },
     profile: { ...d.profile, ...(p.waterGoalMl ? { waterGoalMl: p.waterGoalMl } : {}) },
     ...(p.workSite ? { workSite: p.workSite, workSiteUsed: true } : {}),
@@ -48,6 +51,7 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('repsMorning', a.repsMorning && !b.repsMorning);
   put('repsEvening', a.repsEvening && !b.repsEvening);
   put('creatine', a.creatine && !b.creatine);
+  put('rx', a.rx && !b.rx);
   put('bedtime', a.bedtime && !b.bedtime);
   // Bedtime times: a later start or an earlier end is easier. Times before noon count as after midnight.
   const night = (t: string) => (hmToMin(t) < 720 ? hmToMin(t) + 1440 : hmToMin(t));
@@ -99,6 +103,20 @@ export function guardLocks(prevRaw: AppData, nextRaw: AppData, date = today()): 
       reminders.creatineTimes = r0.creatineTimes;
     }
   }
+  if (l.rx && r0.rx) {
+    if (!r1.rx) {
+      pending.rxOff = true;
+      reminders.rx = true;
+    }
+    if (r1.rxTime !== r0.rxTime && later(r0.rxTime, r1.rxTime)) {
+      pending.rxTime = r1.rxTime;
+      reminders.rxTime = r0.rxTime;
+    }
+    if (r1.rxStart !== r0.rxStart) {
+      pending.rxStart = r1.rxStart;
+      reminders.rxStart = r0.rxStart;
+    }
+  }
   let waterGoalMl = next.profile.waterGoalMl;
   if (l.water && waterGoalMl < prev.profile.waterGoalMl) {
     pending.waterGoalMl = waterGoalMl;
@@ -147,6 +165,10 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.bedStart) out.push(`bedtime from ${p.locks.bedStart}`);
   if (p.locks?.bedEnd) out.push(`bedtime until ${p.locks.bedEnd}`);
   if (p.creatineTimes) out.push('new creatine times');
+  if (p.locks?.rx === false) out.push('prescription lock off');
+  if (p.rxOff) out.push('prescription off');
+  if (p.rxTime) out.push(`prescription at ${p.rxTime}`);
+  if (p.rxStart) out.push('new prescription days');
   if (p.locks?.waterGraceMin !== undefined) out.push(`water grace ${p.locks.waterGraceMin} min`);
   if (p.locks?.repsEveningTime) out.push(`reps lock at ${p.locks.repsEveningTime}`);
   if (p.locks?.mode) out.push('lock only apps I pick');

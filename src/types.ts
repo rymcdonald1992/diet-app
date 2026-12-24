@@ -147,6 +147,9 @@ export type Reminders = {
   reportTime: string; // "HH:MM"
   creatine: boolean; // creatine doses on the checklist, with a reminder before each
   creatineTimes: string[]; // "HH:MM" each 5 g dose is due by
+  rx: boolean; // prescription every other weekday, on the checklist with reminders
+  rxStart: string; // YYYY-MM-DD of the first dose (a weekday)
+  rxTime: string; // "HH:MM" take it by
   todo: boolean; // tomorrow's to-do list: graded on the report card, with a reminder before it's due
   todoBy: string; // "HH:MM" the list should be emailed by
 };
@@ -234,6 +237,9 @@ export type LockPending = {
   weighEnd?: string;
   waterTimes?: string[];
   creatineTimes?: string[];
+  rxTime?: string;
+  rxStart?: string;
+  rxOff?: boolean;
   waterGoalMl?: number;
   allowedSelection?: string; // Screen Time picker selections (opaque tokens)
   lockedSelection?: string;
@@ -251,6 +257,7 @@ export type PhoneLocks = {
   repsEvening: boolean; // lock from repsEveningTime until a screenshot shows today's reps finished
   repsEveningTime: string;
   creatine: boolean; // lock at each creatine time until that dose is ticked off
+  rx: boolean; // lock at the prescription time on prescription days until it's ticked off
   bedtime: boolean; // lock everything from bedStart until bedEnd (overnight), nothing unlocks it early
   bedStart: string;
   bedEnd: string;
@@ -314,6 +321,9 @@ export const DEFAULT_DATA: AppData = {
     creatineTimes: ['10:00', '19:00'],
     todo: true,
     todoBy: '22:00',
+    rx: true,
+    rxStart: '2026-12-28',
+    rxTime: '13:00',
     waterFollowUps: 3,
     waterFollowEvery: 15,
     report: true,
@@ -330,6 +340,6 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, bedtime: true, bedStart: '22:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, bedtime: true, bedStart: '22:30', bedEnd: '06:00' },
   reps: {},
 };

@@ -5,6 +5,7 @@ import { creatineKey, isTaskDone, MEAL_EMOJI, weighedOn } from './tasks';
 import { waterDrunk, waterServingMl } from './water';
 import { recipeFor } from './recipes';
 import { isPantryName } from './shopping';
+import { rxDays } from './rx';
 import { amountSuffix } from './portions';
 import { AppData, CustomReminder, MEAL_LABEL, MEALS } from './types';
 
@@ -212,6 +213,27 @@ export function buildRequests(data: AppData): Req[] {
       };
       out.push(...repeating(content, shiftTime(hm, -30), [1, 2, 3, 4, 5, 6, 7], isTaskDone(data, t, key), now));
     });
+  }
+
+  // Prescription (every other weekday): 15 min before and at the time, for the next few doses, until it's ticked off.
+  if (r.rx) {
+    for (const d of rxDays(data, t, 5)) {
+      if (d === t && isTaskDone(data, t, 'rx')) continue;
+      for (const [m, title] of [[-15, '💊 Prescription in 15 min'], [0, '💊 Take your prescription']] as const) {
+        const when = at(d, shiftTime(r.rxTime, m));
+        if (when.getTime() <= now) continue;
+        out.push({
+          content: {
+            title,
+            body: `Take it by ${fmtHM(r.rxTime)}, then tap ✅ Did it.`,
+            sound: true,
+            categoryIdentifier: CATEGORY.didIt,
+            data: { task: 'rx', open: 'today' },
+          },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },
+        });
+      }
+    }
   }
 
   // Tomorrow’s to-do list: 8 reminders, every 15 min from an hour before it’s due (9:00–10:45 PM), until it’s emailed.

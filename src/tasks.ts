@@ -6,8 +6,9 @@ import { fmtHM, fmtWater, weekdayOf } from './calc';
 import { logBed, nightOf, unlogBed } from './bed';
 import { AppData, Meal, MEAL_LABEL, MEALS } from './types';
 import { addWater, waterDrunk, waterGoalMl, waterServingMl, workoutsOn } from './water';
+import { isRxDay } from './rx';
 
-export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout' | 'bed' | 'creatine';
+export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout' | 'bed' | 'creatine' | 'rx';
 
 export type Task = {
   key: string; // 'weigh' | 'meal:<meal>' | 'shop-today' | 'shop-tomorrow' | 'custom:<id>' | 'water' | 'workout:<id>'
@@ -112,6 +113,7 @@ export function tasksFor(data: AppData, date: string): Task[] {
     });
   }
 
+  if (isRxDay(data, date)) out.push({ key: 'rx', kind: 'rx', emoji: '💊', title: 'Prescription', detail: `By ${fmtHM(r.rxTime)}`, time: r.rxTime, done: isTaskDone(data, date, 'rx') });
   if (r.creatine) {
     const times = [...r.creatineTimes].sort();
     times.forEach((hm, n) => {

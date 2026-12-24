@@ -8,6 +8,7 @@
 // app unlocks right away and tells that schedule not to fire again before tomorrow.
 import { Platform } from 'react-native';
 import { addDays, fmtHM, hmToMin, shiftTime, today } from './calc';
+import { isRxDay, nextRxDay } from './rx';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
 import { waterDrunk, waterServingMl } from './water';
@@ -26,6 +27,7 @@ export type Checkpoint = {
   shieldTitle: string; // what a locked app shows while this one is due
   shieldBody: string;
   open: string; // tab the shield's notification opens
+  nextDue?: string; // YYYY-MM-DD it's next due, when that isn't simply tomorrow (e.g. every other weekday)
   end?: string; // a time window (e.g. bedtime) instead of "until done": locked from hm until end, across midnight
 };
 
@@ -82,6 +84,21 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         open: 'today',
       }),
     );
+  }
+  // Prescription: always scheduled when on, so the daily background schedule exists; days it isn't due count as done.
+  if (l.rx && data.reminders.rx) {
+    const due = isRxDay(data, date);
+    out.push({
+      id: 'rx',
+      hm: data.reminders.rxTime,
+      emoji: '💊',
+      label: 'Prescription',
+      done: !due || isTaskDone(data, date, 'rx'),
+      nextDue: nextRxDay(data, date) ?? undefined,
+      shieldTitle: '💊 Take your prescription',
+      shieldBody: 'Take it, then tick off Prescription on the Today tab in My Diet (or tap ✅ Did it on the reminder).',
+      open: 'today',
+    });
   }
   const reps = data.reps?.[date];
   if (l.repsMorning)
@@ -149,6 +166,12 @@ export function screenTime(): RNDA | null {
 export const isApproved = () => {
   const m = screenTime();
   return !!m && m.getAuthorizationStatus() === 2;
+};
+
+/** Midnight at the start of a date. */
+const startOf = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d);
 };
 
 const startOfTomorrow = () => {
@@ -258,7 +281,7 @@ async function syncLocksInner(data: AppData): Promise<void> {
       activityName: nameOf(c),
       callbackName: 'intervalDidStart',
       // Done today → don't lock again until tomorrow's deadline.
-      actions: [{ ...on, shieldId, ...(c.done ? { neverTriggerBefore: tomorrow } : {}) }],
+      actions: [{ ...on, shieldId, ...(c.done ? { neverTriggerBefore: c.nextDue ? startOf(c.nextDue) : tomorrow } : {}) }],
     });
     m.configureActions({ activityName: nameOf(c), callbackName: 'intervalDidEnd', actions: [off] });
   }

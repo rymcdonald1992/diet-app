@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, C, Card, Field, H, Row, Segmented, Stepper, Sub } from '../components/ui';
 import { addDays, fmtHM, fmtWater, hmToMin, prettyDate, shiftTime, today, uid, WEEKDAYS } from '../calc';
+import { rxDays } from '../rx';
 import {
   buildRequests,
   ensurePermission,
@@ -139,6 +140,7 @@ export function RemindersScreen() {
       <PhoneLocksCard />
 
       <CreatineCard />
+      <RxCard />
       <TodoReminderCard />
 
       <ReportReminderCard />
@@ -524,6 +526,33 @@ function CreatineCard() {
             <Stepper label={fmtHM(hm)} onMinus={() => setTime(n, shiftTime(hm, -30))} onPlus={() => setTime(n, shiftTime(hm, 30))} />
           </Row>
         ))}
+    </Card>
+  );
+}
+
+function RxCard() {
+  const { data, update } = useStore();
+  const r = data.reminders;
+  const set = (p: Partial<typeof r>) => update((d) => ({ ...d, reminders: { ...d.reminders, ...p } }));
+  const next = rxDays(data, today(), 4);
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>💊 Prescription</Text>
+          <Sub>Every other weekday (weekends don’t count). On Today’s checklist, with reminders at 15 min before and on time.</Sub>
+        </View>
+        <Switch value={r.rx} onValueChange={(v) => set({ rx: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {r.rx && (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>Take it by</Text>
+            <Stepper label={fmtHM(r.rxTime)} onMinus={() => set({ rxTime: shiftTime(r.rxTime, -15) })} onPlus={() => set({ rxTime: shiftTime(r.rxTime, 15) })} />
+          </Row>
+          <Sub>Next: {next.map((d) => prettyDate(d)).join(' · ') || '—'}</Sub>
+        </>
+      )}
     </Card>
   );
 }

@@ -214,6 +214,13 @@ export default function PhoneLocksCard() {
       </Row>
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>💊 Prescription</Text>
+          <Sub>At {fmtHM(data.reminders.rxTime)} on prescription days (every other weekday) until it’s ticked off</Sub>
+        </View>
+        <Switch value={l.rx} onValueChange={(v) => set({ rx: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>💪 Morning reps screenshot</Text>
           <Sub>From {fmtHM(data.reminders.weighStart)} (when weigh-ins start) until it’s added on the Reps tab</Sub>
         </View>
