@@ -16,6 +16,7 @@ import {
   weightUnit,
 } from '../calc';
 import { useStore } from '../store';
+import { dayNum, trendSummary, weightTrend } from '../trend';
 import { ReportCard, ReportHistory } from '../components/ReportCard';
 
 export function ProgressScreen() {
@@ -30,6 +31,8 @@ export function ProgressScreen() {
   const goal = data.profile.goalWeightKg;
   const lost = start - cur;
   const eta = goalEta(data);
+  const tr = trendSummary(sorted, goal, today());
+  const perWeek = (kg: number) => fmtWeight(Math.abs(kg), units);
 
   const save = () => {
     const v = num(input);
@@ -61,6 +64,30 @@ export function ProgressScreen() {
           <Stat label={lost >= 0 ? 'Lost' : 'Gained'} value={fmtWeight(Math.abs(lost), units)} />
           <Stat label="To goal" value={fmtWeight(Math.max(0, cur - goal), units)} />
         </Row>
+        {tr && sorted.length >= 2 ? (
+          <View style={{ backgroundColor: C.bg, borderRadius: 10, padding: 10, marginBottom: 12 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>
+              📉 Trend: {fmtWeight(tr.trendKg, units)}
+              {tr.weeklyKg !== null
+                ? Math.abs(tr.weeklyKg) < 0.05
+                  ? ' · holding steady'
+                  : tr.weeklyKg < 0
+                    ? ` · losing ${perWeek(tr.weeklyKg)}/week`
+                    : ` · gaining ${perWeek(tr.weeklyKg)}/week`
+                : ''}
+            </Text>
+            <Sub style={{ marginTop: 2 }}>
+              {tr.goalDate
+                ? `At this rate you’ll reach ${fmtWeight(goal, units)} around ${prettyDate(tr.goalDate)}.`
+                : tr.weeklyKg === null
+                  ? 'Weigh in a few more times over 10+ days to see your weekly rate and goal date.'
+                  : tr.trendKg <= goal
+                    ? 'You’re at your goal. 🎉'
+                    : 'Not trending down right now, so there’s no goal date yet.'}{' '}
+              The trend smooths out daily water swings, so one salty day won’t move it much.
+            </Sub>
+          </View>
+        ) : null}
         {eta && <Sub style={{ marginBottom: 12 }}>At your planned pace you’ll hit {fmtWeight(goal, units)} around {eta}.</Sub>}
         <WeightChart points={sorted.slice(-60)} goalKg={goal} units={units} />
         <Row style={{ gap: 8, marginTop: 12, alignItems: 'flex-end' }}>
@@ -130,7 +157,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 function WeightChart({ points, goalKg, units }: { points: { date: string; kg: number }[]; goalKg: number; units: 'imperial' | 'metric' }) {
   const { width } = useWindowDimensions();
   const W = width - 64;
-  const H = 160;
+  const H = 170;
   const pad = 24;
   if (points.length < 2) {
     return (
@@ -139,25 +166,32 @@ function WeightChart({ points, goalKg, units }: { points: { date: string; kg: nu
       </View>
     );
   }
-  const vals = points.map((p) => kgToDisplay(p.kg, units));
+  const t = weightTrend(points);
+  const vals = t.map((p) => kgToDisplay(p.kg, units));
+  const trend = t.map((p) => kgToDisplay(p.trend, units));
   const g = kgToDisplay(goalKg, units);
-  const lo = Math.min(...vals, g) - 1;
-  const hi = Math.max(...vals, g) + 1;
-  const x = (i: number) => pad + (i / (points.length - 1)) * (W - pad * 2);
-  const y = (v: number) => pad / 2 + (1 - (v - lo) / (hi - lo)) * (H - pad);
+  const lo = Math.min(...vals, ...trend, g) - 1;
+  const hi = Math.max(...vals, ...trend, g) + 1;
+  const d0 = dayNum(t[0].date);
+  const span = Math.max(1, dayNum(t[t.length - 1].date) - d0);
+  const x = (i: number) => pad + ((dayNum(t[i].date) - d0) / span) * (W - pad * 2);
+  const y = (v: number) => pad / 2 + (1 - (v - lo) / (hi - lo)) * (H - pad - 8);
   return (
-    <Svg width={W} height={H}>
-      <Line x1={pad} x2={W - pad} y1={y(g)} y2={y(g)} stroke={C.primary} strokeDasharray="4 4" strokeWidth={1} />
-      <SvgText x={W - pad} y={y(g) - 4} fontSize={10} fill={C.primary} textAnchor="end">
-        goal
-      </SvgText>
-      <Polyline points={vals.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={C.text} strokeWidth={2} />
-      {vals.map((v, i) => (
-        <Circle key={i} cx={x(i)} cy={y(v)} r={3} fill={C.text} />
-      ))}
-      <SvgText x={pad} y={H - 2} fontSize={10} fill={C.sub}>
-        {hi.toFixed(0)}–{lo.toFixed(0)} {weightUnit(units)}
-      </SvgText>
-    </Svg>
+    <View>
+      <Svg width={W} height={H}>
+        <Line x1={pad} x2={W - pad} y1={y(g)} y2={y(g)} stroke={C.primary} strokeDasharray="4 4" strokeWidth={1} />
+        <SvgText x={W - pad} y={y(g) - 4} fontSize={10} fill={C.primary} textAnchor="end">
+          goal
+        </SvgText>
+        {vals.map((v, i) => (
+          <Circle key={i} cx={x(i)} cy={y(v)} r={3} fill={C.sub} opacity={0.5} />
+        ))}
+        <Polyline points={trend.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={C.primary} strokeWidth={3} strokeLinejoin="round" />
+        <SvgText x={pad} y={H - 2} fontSize={10} fill={C.sub}>
+          {hi.toFixed(0)}–{lo.toFixed(0)} {weightUnit(units)}
+        </SvgText>
+      </Svg>
+      <Sub style={{ fontSize: 12, textAlign: 'center' }}>● weigh-ins · ━ trend</Sub>
+    </View>
   );
 }
