@@ -50,10 +50,11 @@ export function TodayScreen() {
   const addWater = (ml: number) => update((d) => addWaterTo(d, date, ml));
   const imperial = data.profile.units === 'imperial';
   const [otherWater, setOtherWater] = useState('');
+  const [otherUnit, setOtherUnit] = useState<'oz' | 'ml'>(imperial ? 'oz' : 'ml');
   const logOther = (sign: 1 | -1) => {
     const v = num(otherWater);
     if (!(v > 0)) return;
-    addWater(sign * (imperial ? v * ML_PER_OZ : v));
+    addWater(sign * (otherUnit === 'oz' ? v * ML_PER_OZ : v));
     setOtherWater('');
     Keyboard.dismiss();
   };
@@ -321,11 +322,37 @@ export function TodayScreen() {
               returnKeyType="done"
               style={s.input}
             />
-            <Text style={s.suffix}>{imperial ? 'oz' : 'ml'}</Text>
+            {/* Tap to switch: type it in whichever unit the bottle shows */}
+            <Pressable onPress={() => setOtherUnit((u) => (u === 'oz' ? 'ml' : 'oz'))} hitSlop={8} style={{ flexDirection: 'row', gap: 4 }}>
+              {(['oz', 'ml'] as const).map((u) => (
+                <Text
+                  key={u}
+                  style={{
+                    fontSize: 13,
+                    fontWeight: '700',
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                    color: otherUnit === u ? '#fff' : C.sub,
+                    backgroundColor: otherUnit === u ? C.water : 'transparent',
+                  }}
+                >
+                  {u}
+                </Text>
+              ))}
+            </Pressable>
           </View>
           <Button small kind="ghost" title="− Remove" disabled={!(num(otherWater) > 0)} onPress={() => logOther(-1)} />
           <Button small title="+ Add" disabled={!(num(otherWater) > 0)} onPress={() => logOther(1)} />
         </Row>
+        {num(otherWater) > 0 ? (
+          <Sub style={{ marginTop: 6 }}>
+            {otherUnit === 'ml'
+              ? `${Math.round(num(otherWater))} ml = ${(num(otherWater) / ML_PER_OZ).toFixed(1)} oz`
+              : `${num(otherWater)} oz = ${Math.round(num(otherWater) * ML_PER_OZ)} ml`}
+          </Sub>
+        ) : null}
       </Card>
 
       {data.profile.habits.length > 0 && (
