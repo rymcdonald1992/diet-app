@@ -199,7 +199,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl]);
+  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();

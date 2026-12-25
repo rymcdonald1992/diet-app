@@ -258,6 +258,11 @@ export type PhoneLocks = {
   repsEveningTime: string;
   creatine: boolean; // lock at each creatine time until that dose is ticked off
   rx: boolean; // lock at the prescription time on prescription days until it's ticked off
+  fifteen: boolean; // lock until today's 15-minute workout is done (needs a program loaded)
+  fifteenEarly: string; // "HH:MM" on the early days
+  fifteenEarlyDays: number[]; // weekdays (0 = Sunday) that use the early time
+  fifteenLate: string; // "HH:MM" on the other days
+  fifteenFrom: string; // YYYY-MM-DD the lock starts
   bedtime: boolean; // lock everything from bedStart until bedEnd (overnight), nothing unlocks it early
   bedStart: string;
   bedEnd: string;
@@ -340,6 +345,6 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, bedtime: true, bedStart: '22:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-26', bedtime: true, bedStart: '22:30', bedEnd: '06:00' },
   reps: {},
 };

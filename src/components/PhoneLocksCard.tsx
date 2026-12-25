@@ -1,7 +1,7 @@
 // Phone locks settings (Reminders tab): Screen Time permission, which apps lock, which stay open, and what unlocks them.
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
-import { addDays, fmtHM, fmtWater, hmToMin, shiftTime, today } from '../calc';
+import { addDays, fmtHM, fmtWater, hmToMin, shiftTime, today, WEEKDAYS } from '../calc';
 import { ALLOWED_APPS, applyAllowedApps, draftSelection, dropSelection, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, selectionIsEasier, syncLocks } from '../locks';
 import { pendingSummary } from '../lockGuard';
 import { waterDrunk, waterServingMl } from '../water';
@@ -211,6 +211,16 @@ export default function PhoneLocksCard() {
           </Sub>
         </View>
         <Switch value={l.creatine} onValueChange={(v) => set({ creatine: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>⏱️ 15-minute workout</Text>
+          <Sub>
+            {fmtHM(l.fifteenEarly)} on {(l.fifteenEarlyDays ?? []).slice().sort().map((d) => WEEKDAYS[d].slice(0, 3)).join(', ') || 'no days'}, {fmtHM(l.fifteenLate)} on the other days, until you tap Done for today on the 15 tab
+            {data.program ? '' : ' (starts once your program is loaded)'}
+          </Sub>
+        </View>
+        <Switch value={l.fifteen} onValueChange={(v) => set({ fifteen: v })} trackColor={{ true: C.primary }} />
       </Row>
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>

@@ -52,6 +52,12 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('repsEvening', a.repsEvening && !b.repsEvening);
   put('creatine', a.creatine && !b.creatine);
   put('rx', a.rx && !b.rx);
+  put('fifteen', a.fifteen && !b.fifteen);
+  put('fifteenEarly', later(a.fifteenEarly, b.fifteenEarly));
+  put('fifteenLate', later(a.fifteenLate, b.fifteenLate));
+  put('fifteenFrom', b.fifteenFrom > a.fifteenFrom);
+  // Moving a day from the late time to the early one is stricter; the other way round is easier.
+  put('fifteenEarlyDays', a.fifteenEarlyDays.some((d) => !b.fifteenEarlyDays.includes(d)));
   put('bedtime', a.bedtime && !b.bedtime);
   // Bedtime times: a later start or an earlier end is easier. Times before noon count as after midnight.
   const night = (t: string) => (hmToMin(t) < 720 ? hmToMin(t) + 1440 : hmToMin(t));
@@ -166,6 +172,8 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.bedEnd) out.push(`bedtime until ${p.locks.bedEnd}`);
   if (p.creatineTimes) out.push('new creatine times');
   if (p.locks?.rx === false) out.push('prescription lock off');
+  if (p.locks?.fifteen === false) out.push('15-minute workout lock off');
+  if (p.locks?.fifteenEarly || p.locks?.fifteenLate || p.locks?.fifteenEarlyDays) out.push('later 15-minute workout lock');
   if (p.rxOff) out.push('prescription off');
   if (p.rxTime) out.push(`prescription at ${p.rxTime}`);
   if (p.rxStart) out.push('new prescription days');

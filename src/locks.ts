@@ -7,8 +7,9 @@
 // ActivityMonitor extension, so the lock kicks in even when the app is closed. When a task is logged the
 // app unlocks right away and tells that schedule not to fire again before tomorrow.
 import { Platform } from 'react-native';
-import { addDays, fmtHM, hmToMin, shiftTime, today } from './calc';
+import { addDays, fmtHM, hmToMin, shiftTime, today, weekdayOf } from './calc';
 import { isRxDay, nextRxDay } from './rx';
+import { programStatus } from './program';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
 import { waterDrunk, waterServingMl } from './water';
@@ -84,6 +85,32 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         open: 'today',
       }),
     );
+  }
+  // 15-minute workout: an early time on some weekdays and a later one on the rest. Each is its own daily
+  // background schedule; on days it doesn't apply it counts as done until its next day.
+  const prog = programStatus(data, date);
+  if (l.fifteen && prog && !prog.finished && date >= (l.fifteenFrom ?? '')) {
+    const early = l.fifteenEarlyDays ?? [];
+    const applies = (d: string, isEarly: boolean) => d >= (l.fifteenFrom ?? '') && early.includes(weekdayOf(d)) === isEarly;
+    const next = (isEarly: boolean) => {
+      for (let d = addDays(date, 1), i = 0; i < 8; d = addDays(d, 1), i++) if (applies(d, isEarly)) return d;
+      return undefined;
+    };
+    for (const isEarly of [true, false]) {
+      if (isEarly && !early.length) continue;
+      if (!isEarly && early.length === 7) continue;
+      out.push({
+        id: isEarly ? 'fifteenam' : 'fifteenpm',
+        hm: isEarly ? l.fifteenEarly : l.fifteenLate,
+        emoji: '⏱️',
+        label: '15-minute workout',
+        done: !applies(date, isEarly) || prog.doneToday,
+        nextDue: next(isEarly),
+        shieldTitle: '⏱️ Do your 15 minutes first',
+        shieldBody: 'Do today’s session, then tap ✅ Done for today on the 15 tab in My Diet.',
+        open: 'fifteen',
+      });
+    }
   }
   // Prescription: always scheduled when on, so the daily background schedule exists; days it isn't due count as done.
   if (l.rx && data.reminders.rx) {
