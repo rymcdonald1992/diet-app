@@ -223,7 +223,7 @@ export type ProgramExercise = { name: string; detail: string }; // detail: sets,
 export type ProgramDay = { week: number; day: number; title: string; exercises: ProgramExercise[] };
 /** A workout program read from your own screenshots; stored only on this phone. */
 export type Program = { name: string; days: ProgramDay[]; notes: string; startedOn: string };
-export type ProgramLog = { date: string; weights: string[] }; // weights/notes per exercise, as typed
+export type ProgramLog = { date: string; weights: string[]; reps?: string[] }; // per exercise, as typed (weight in your units)
 
 export type ExtraExercise = { id: string; text: string; name: string; minutes: number; steps: number; at: number };
 

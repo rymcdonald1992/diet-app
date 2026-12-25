@@ -42,8 +42,16 @@ export function programStatus(data: AppData, date: string): ProgramStatus | null
   };
 }
 
-/** What you wrote for an exercise the last time it came up (before this session). */
-export function lastTime(data: AppData, exercise: string, before: ProgramDay): string | null {
+/** "25 lb × 12", "25 lb", "× 12", or '' from what was typed (older free-text notes are shown as they are). */
+export function fmtSet(weight: string | undefined, reps: string | undefined, unit: string): string {
+  const w = (weight ?? '').trim();
+  const r = (reps ?? '').trim();
+  const wTxt = w ? (/^[\d.,]+$/.test(w) ? `${w} ${unit}` : w) : '';
+  return [wTxt, r ? `× ${r}` : ''].filter(Boolean).join(' ');
+}
+
+/** What you did for an exercise the last time it came up (before this session). */
+export function lastTime(data: AppData, exercise: string, before: ProgramDay, unit: string): string | null {
   const p = data.program;
   if (!p) return null;
   const name = exercise.trim().toLowerCase();
@@ -52,7 +60,28 @@ export function lastTime(data: AppData, exercise: string, before: ProgramDay): s
     const l = data.programLog[dayKey(d)];
     if (!l) continue;
     const i = d.exercises.findIndex((e) => e.name.trim().toLowerCase() === name);
-    if (i >= 0 && l.weights[i]?.trim()) return l.weights[i].trim();
+    const txt = i >= 0 ? fmtSet(l.weights[i], l.reps?.[i], unit) : '';
+    if (txt) return txt;
   }
   return null;
+}
+
+export type ExerciseHistory = { name: string; entries: { date: string; week: number; day: number; weight: string; reps: string }[] };
+
+/** Every exercise in the program (A–Z) with what you logged for it, newest first. */
+export function exerciseHistory(data: AppData): ExerciseHistory[] {
+  const p = data.program;
+  if (!p) return [];
+  const map = new Map<string, ExerciseHistory>();
+  for (const d of sortDays(p.days)) {
+    const l = data.programLog[dayKey(d)];
+    d.exercises.forEach((e, i) => {
+      const key = e.name.trim().toLowerCase();
+      const h = map.get(key) ?? { name: e.name.trim(), entries: [] };
+      if (l && ((l.weights[i] ?? '').trim() || (l.reps?.[i] ?? '').trim()))
+        h.entries.push({ date: l.date, week: d.week, day: d.day, weight: l.weights[i] ?? '', reps: l.reps?.[i] ?? '' });
+      map.set(key, h);
+    });
+  }
+  return [...map.values()].map((h) => ({ ...h, entries: h.entries.reverse() })).sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
-import { prettyDate, today } from '../calc';
+import { prettyDate, today, weightUnit } from '../calc';
 import { dayKey, lastTime, mergeDays, programStatus } from '../program';
 import { useStore } from '../store';
-import { Bar, Button, C, Card, H, Row, Sub } from './ui';
+import { Bar, Button, C, Card, H, Row, s, Sub } from './ui';
 
 /** Your workout program: today's session, what you did last time, and progress through the weeks. */
 export function ProgramCard() {
   const { data, update } = useStore();
   const [busy, setBusy] = useState(false);
   const [weights, setWeights] = useState<Record<string, string[]>>({});
+  const [repsTyped, setRepsTyped] = useState<Record<string, string[]>>({});
+  const unit = weightUnit(data.profile.units);
   const date = today();
   const st = programStatus(data, date);
 
@@ -73,10 +75,12 @@ export function ProgramCard() {
   const { program, today: day, doneToday, done, total, weeks, finished } = st;
   const key = day ? dayKey(day) : '';
   const typed = weights[key] ?? data.programLog[key]?.weights ?? [];
+  const typedReps = repsTyped[key] ?? data.programLog[key]?.reps ?? [];
   const setW = (i: number, v: string) => setWeights((w) => ({ ...w, [key]: Object.assign([...typed], { [i]: v }) }));
+  const setR = (i: number, v: string) => setRepsTyped((w) => ({ ...w, [key]: Object.assign([...typedReps], { [i]: v }) }));
   const finish = () => {
     if (!day) return;
-    update((x) => ({ ...x, programLog: { ...x.programLog, [key]: { date, weights: typed } } }));
+    update((x) => ({ ...x, programLog: { ...x.programLog, [key]: { date, weights: typed, reps: typedReps } } }));
   };
   const undo = () =>
     update((x) => {
@@ -104,20 +108,38 @@ export function ProgramCard() {
           </Text>
           {program.notes ? <Sub style={{ marginTop: 2 }}>{program.notes}</Sub> : null}
           {day.exercises.map((e, i) => {
-            const last = lastTime(data, e.name, day);
+            const last = lastTime(data, e.name, day, unit);
             return (
               <View key={i} style={{ paddingVertical: 8, borderBottomWidth: i < day.exercises.length - 1 ? 1 : 0, borderBottomColor: C.line }}>
                 <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>{e.name}</Text>
                 <Sub>{e.detail}</Sub>
                 {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}
-                <TextInput
-                  value={typed[i] ?? ''}
-                  onChangeText={(v) => setW(i, v)}
-                  editable={!doneToday}
-                  placeholder="Weight / reps / notes (optional)"
-                  placeholderTextColor={C.sub}
-                  style={{ marginTop: 6, borderWidth: 1, borderColor: C.line, borderRadius: 8, padding: 8, fontSize: 14, color: C.text }}
-                />
+                <Row style={{ gap: 8, marginTop: 6 }}>
+                  <View style={[s.inputWrap, { flex: 1 }]}>
+                    <TextInput
+                      value={typed[i] ?? ''}
+                      onChangeText={(v) => setW(i, v)}
+                      editable={!doneToday}
+                      placeholder="Weight"
+                      placeholderTextColor={C.sub}
+                      keyboardType="decimal-pad"
+                      style={s.input}
+                    />
+                    <Text style={s.suffix}>{unit}</Text>
+                  </View>
+                  <View style={[s.inputWrap, { flex: 1 }]}>
+                    <TextInput
+                      value={typedReps[i] ?? ''}
+                      onChangeText={(v) => setR(i, v)}
+                      editable={!doneToday}
+                      placeholder="Reps"
+                      placeholderTextColor={C.sub}
+                      keyboardType="number-pad"
+                      style={s.input}
+                    />
+                    <Text style={s.suffix}>reps</Text>
+                  </View>
+                </Row>
               </View>
             );
           })}
