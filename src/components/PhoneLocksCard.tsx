@@ -216,7 +216,7 @@ export default function PhoneLocksCard() {
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>⏱️ 15-minute workout</Text>
           <Sub>
-            {fmtHM(l.fifteenEarly)} on {(l.fifteenEarlyDays ?? []).slice().sort().map((d) => WEEKDAYS[d].slice(0, 3)).join(', ') || 'no days'}, {fmtHM(l.fifteenLate)} on the other days, until you tap Done for today on the 15 tab
+            {fmtHM(l.fifteenEarly)} on {(l.fifteenEarlyDays ?? []).slice().sort().map((d) => WEEKDAYS[d].slice(0, 3)).join(', ') || 'no days'}, {fmtHM(l.fifteenLate)} on the other days, until every set has its weight and reps filled in and you tap Done for today on the 15 tab
             {data.program ? '' : ' (starts once your program is loaded)'}
           </Sub>
         </View>

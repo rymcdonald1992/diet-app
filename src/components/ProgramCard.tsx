@@ -82,9 +82,14 @@ export function ProgramCard() {
   const addSet = (i: number) =>
     // A new set starts with the weight of the one before it (most sets repeat the weight).
     change(sets.map((ex, j) => (j !== i ? ex : [...ex, { w: ex[ex.length - 1]?.w ?? '', r: '' }])));
-  const removeSet = (i: number) => change(sets.map((ex, j) => (j !== i || ex.length <= 1 ? ex : ex.slice(0, -1))));
+  // Never fewer sets than the program asks for: every one of them has to be filled in.
+  const minSets = (i: number) => (day ? plannedSets(day.exercises[i]?.detail ?? '') : 1);
+  const removeSet = (i: number) => change(sets.map((ex, j) => (j !== i || ex.length <= minSets(i) ? ex : ex.slice(0, -1))));
+  // Done for today needs a number in every weight and reps box (0 is fine for bodyweight).
+  const isNum = (v: string) => /^\d+(?:[.,]\d+)?$/.test(v.trim());
+  const missing = sets.reduce((n, ex) => n + ex.reduce((m, x) => m + (isNum(x.w) ? 0 : 1) + (isNum(x.r) ? 0 : 1), 0), 0);
   const finish = () => {
-    if (!day) return;
+    if (!day || missing) return;
     const clean = sets.map((ex) => ex.map((x) => ({ w: x.w.trim(), r: x.r.trim() })));
     update((x) => ({
       ...x,
@@ -155,7 +160,7 @@ export function ProgramCard() {
                 {!doneToday ? (
                   <Row style={{ gap: 8, marginTop: 6 }}>
                     <Button small kind="ghost" title="+ Set" onPress={() => addSet(i)} />
-                    {(sets[i]?.length ?? 0) > 1 ? <Button small kind="ghost" title="− Set" onPress={() => removeSet(i)} /> : null}
+                    {(sets[i]?.length ?? 0) > minSets(i) ? <Button small kind="ghost" title="− Set" onPress={() => removeSet(i)} /> : null}
                   </Row>
                 ) : null}
               </View>
@@ -167,7 +172,14 @@ export function ProgramCard() {
               <Button small kind="ghost" title="Undo" onPress={undo} />
             </Row>
           ) : (
-            <Button title="✅ Done for today" onPress={finish} style={{ marginTop: 10 }} />
+            <>
+              <Button title="✅ Done for today" onPress={finish} disabled={missing > 0} style={{ marginTop: 10 }} />
+              {missing ? (
+                <Sub style={{ marginTop: 6, textAlign: 'center' }}>
+                  Fill in a number for weight and reps on every set first ({missing} box{missing === 1 ? '' : 'es'} left). Use 0 for bodyweight.
+                </Sub>
+              ) : null}
+            </>
           )}
         </View>
       ) : null}

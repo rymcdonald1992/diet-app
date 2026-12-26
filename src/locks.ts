@@ -107,7 +107,7 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         done: !applies(date, isEarly) || prog.doneToday,
         nextDue: next(isEarly),
         shieldTitle: '⏱️ Do your 15 minutes first',
-        shieldBody: 'Do today’s session, then tap ✅ Done for today on the 15 tab in My Diet.',
+        shieldBody: 'Do today’s session, fill in weight and reps for every set on the 15 tab in My Diet, then tap ✅ Done for today.',
         open: 'fifteen',
       });
     }
