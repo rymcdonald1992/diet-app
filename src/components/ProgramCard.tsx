@@ -2,16 +2,17 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today, weightUnit } from '../calc';
-import { dayKey, lastTime, mergeDays, programStatus } from '../program';
+import { dayKey, lastTime, mergeDays, plannedSets, programStatus, targetReps } from '../program';
 import { useStore } from '../store';
+import { ProgramDay, ProgramLog, ProgramSet } from '../types';
 import { Bar, Button, C, Card, H, Row, s, Sub } from './ui';
 
 /** Your workout program: today's session, what you did last time, and progress through the weeks. */
 export function ProgramCard() {
   const { data, update } = useStore();
   const [busy, setBusy] = useState(false);
-  const [weights, setWeights] = useState<Record<string, string[]>>({});
-  const [repsTyped, setRepsTyped] = useState<Record<string, string[]>>({});
+  // What's typed for the session shown: per exercise, one weight + reps per set.
+  const [typedSets, setTypedSets] = useState<Record<string, ProgramSet[][]>>({});
   const unit = weightUnit(data.profile.units);
   const date = today();
   const st = programStatus(data, date);
@@ -74,13 +75,21 @@ export function ProgramCard() {
 
   const { program, today: day, doneToday, done, total, weeks, finished } = st;
   const key = day ? dayKey(day) : '';
-  const typed = weights[key] ?? data.programLog[key]?.weights ?? [];
-  const typedReps = repsTyped[key] ?? data.programLog[key]?.reps ?? [];
-  const setW = (i: number, v: string) => setWeights((w) => ({ ...w, [key]: Object.assign([...typed], { [i]: v }) }));
-  const setR = (i: number, v: string) => setRepsTyped((w) => ({ ...w, [key]: Object.assign([...typedReps], { [i]: v }) }));
+  const sets = typedSets[key] ?? (day ? startingSets(day, data.programLog[key]) : []);
+  const change = (next: ProgramSet[][]) => setTypedSets((t) => ({ ...t, [key]: next }));
+  const setField = (i: number, k: number, f: 'w' | 'r', v: string) =>
+    change(sets.map((ex, j) => (j !== i ? ex : ex.map((x, m) => (m === k ? { ...x, [f]: v } : x)))));
+  const addSet = (i: number) =>
+    // A new set starts with the weight of the one before it (most sets repeat the weight).
+    change(sets.map((ex, j) => (j !== i ? ex : [...ex, { w: ex[ex.length - 1]?.w ?? '', r: '' }])));
+  const removeSet = (i: number) => change(sets.map((ex, j) => (j !== i || ex.length <= 1 ? ex : ex.slice(0, -1))));
   const finish = () => {
     if (!day) return;
-    update((x) => ({ ...x, programLog: { ...x.programLog, [key]: { date, weights: typed, reps: typedReps } } }));
+    const clean = sets.map((ex) => ex.map((x) => ({ w: x.w.trim(), r: x.r.trim() })));
+    update((x) => ({
+      ...x,
+      programLog: { ...x.programLog, [key]: { date, sets: clean, weights: clean.map((ex) => ex[0]?.w ?? ''), reps: clean.map((ex) => ex[0]?.r ?? '') } },
+    }));
   };
   const undo = () =>
     update((x) => {
@@ -114,32 +123,41 @@ export function ProgramCard() {
                 <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>{e.name}</Text>
                 <Sub>{e.detail}</Sub>
                 {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}
-                <Row style={{ gap: 8, marginTop: 6 }}>
-                  <View style={[s.inputWrap, { flex: 1 }]}>
-                    <TextInput
-                      value={typed[i] ?? ''}
-                      onChangeText={(v) => setW(i, v)}
-                      editable={!doneToday}
-                      placeholder="Weight"
-                      placeholderTextColor={C.sub}
-                      keyboardType="decimal-pad"
-                      style={s.input}
-                    />
-                    <Text style={s.suffix}>{unit}</Text>
-                  </View>
-                  <View style={[s.inputWrap, { flex: 1 }]}>
-                    <TextInput
-                      value={typedReps[i] ?? ''}
-                      onChangeText={(v) => setR(i, v)}
-                      editable={!doneToday}
-                      placeholder="Reps"
-                      placeholderTextColor={C.sub}
-                      keyboardType="number-pad"
-                      style={s.input}
-                    />
-                    <Text style={s.suffix}>reps</Text>
-                  </View>
-                </Row>
+                {(sets[i] ?? []).map((x, k) => (
+                  <Row key={k} style={{ gap: 8, marginTop: 6 }}>
+                    <Text style={{ width: 44, color: C.sub, fontSize: 13, fontWeight: '600' }}>Set {k + 1}</Text>
+                    <View style={[s.inputWrap, { flex: 1 }]}>
+                      <TextInput
+                        value={x.w}
+                        onChangeText={(v) => setField(i, k, 'w', v)}
+                        editable={!doneToday}
+                        placeholder="Weight"
+                        placeholderTextColor={C.sub}
+                        keyboardType="decimal-pad"
+                        style={s.input}
+                      />
+                      <Text style={s.suffix}>{unit}</Text>
+                    </View>
+                    <View style={[s.inputWrap, { flex: 1 }]}>
+                      <TextInput
+                        value={x.r}
+                        onChangeText={(v) => setField(i, k, 'r', v)}
+                        editable={!doneToday}
+                        placeholder={targetReps(e.detail) ? `Reps (${targetReps(e.detail)})` : 'Reps'}
+                        placeholderTextColor={C.sub}
+                        keyboardType="number-pad"
+                        style={s.input}
+                      />
+                      <Text style={s.suffix}>reps</Text>
+                    </View>
+                  </Row>
+                ))}
+                {!doneToday ? (
+                  <Row style={{ gap: 8, marginTop: 6 }}>
+                    <Button small kind="ghost" title="+ Set" onPress={() => addSet(i)} />
+                    {(sets[i]?.length ?? 0) > 1 ? <Button small kind="ghost" title="− Set" onPress={() => removeSet(i)} /> : null}
+                  </Row>
+                ) : null}
               </View>
             );
           })}
@@ -185,4 +203,13 @@ export function ProgramCard() {
       )}
     </Card>
   );
+}
+
+/** The set lines for a session: what was logged (older one-line logs become set 1), else as many empty sets as the program says. */
+function startingSets(day: ProgramDay, log: ProgramLog | undefined): ProgramSet[][] {
+  return day.exercises.map((e, i) => {
+    const logged = log?.sets?.[i] ?? (log && (log.weights[i] || log.reps?.[i]) ? [{ w: log.weights[i] ?? '', r: log.reps?.[i] ?? '' }] : null);
+    if (logged?.length) return logged;
+    return Array.from({ length: plannedSets(e.detail) }, () => ({ w: '', r: '' }));
+  });
 }

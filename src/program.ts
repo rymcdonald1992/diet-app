@@ -1,6 +1,6 @@
 // Your workout program: sessions in order (week 1 day 1, week 1 day 2, …). The next session is the first one
 // you haven't done, so a missed day just moves everything along instead of skipping a workout.
-import { AppData, Program, ProgramDay } from './types';
+import { AppData, Program, ProgramDay, ProgramLog, ProgramSet } from './types';
 
 export const dayKey = (d: Pick<ProgramDay, 'week' | 'day'>) => `${d.week}-${d.day}`;
 
@@ -50,23 +50,59 @@ export function fmtSet(weight: string | undefined, reps: string | undefined, uni
   return [wTxt, r ? `× ${r}` : ''].filter(Boolean).join(' ');
 }
 
+const filled = (x: ProgramSet) => !!(x.w.trim() || x.r.trim());
+
+/** Every set logged for exercise `i` (sessions logged before sets existed count as one set). */
+export function setsOf(l: ProgramLog | undefined, i: number): ProgramSet[] {
+  if (!l) return [];
+  const sets = l.sets?.[i] ?? [{ w: l.weights[i] ?? '', r: l.reps?.[i] ?? '' }];
+  return sets.filter(filled);
+}
+
+/** "25 lb × 12, 25 lb × 12, 30 lb × 10"; identical sets are grouped: "3 sets of 25 lb × 12". */
+export function fmtSets(sets: ProgramSet[], unit: string): string {
+  const parts = sets.map((x) => fmtSet(x.w, x.r, unit)).filter(Boolean);
+  if (parts.length > 1 && parts.every((x) => x === parts[0])) return `${parts.length} sets of ${parts[0]}`;
+  return parts.join(', ');
+}
+
+/** How many sets the program asks for: "3 × 12" → 3, "4 sets of 8" → 4; otherwise 1. */
+export function plannedSets(detail: string): number {
+  const m = detail.match(/(\d+)\s*(?:sets?\b|rounds?\b|[x×](?=\s*\d))/i);
+  const n = m ? parseInt(m[1], 10) : 1;
+  return Math.min(10, Math.max(1, n || 1));
+}
+
+/** Target reps from the program, for the reps box hint: "3 × 12" → "12", "3 x 8-10" → "8-10". */
+export function targetReps(detail: string): string {
+  const m =
+    detail.match(/\d+\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?)/i) ??
+    detail.match(/sets?\s+of\s+(\d+(?:\s*[-–]\s*\d+)?)/i) ??
+    detail.match(/(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i);
+  return m ? m[1].replace(/\s/g, '') : '';
+}
+
 /** What you did for an exercise the last time it came up (before this session). */
-export function lastTime(data: AppData, exercise: string, before: ProgramDay, unit: string): string | null {
+export function lastSets(data: AppData, exercise: string, before: ProgramDay): ProgramSet[] {
   const p = data.program;
-  if (!p) return null;
+  if (!p) return [];
   const name = exercise.trim().toLowerCase();
   const days = sortDays(p.days).filter((d) => d.week < before.week || (d.week === before.week && d.day < before.day));
   for (const d of days.reverse()) {
     const l = data.programLog[dayKey(d)];
     if (!l) continue;
     const i = d.exercises.findIndex((e) => e.name.trim().toLowerCase() === name);
-    const txt = i >= 0 ? fmtSet(l.weights[i], l.reps?.[i], unit) : '';
-    if (txt) return txt;
+    const sets = i >= 0 ? setsOf(l, i) : [];
+    if (sets.length) return sets;
   }
-  return null;
+  return [];
 }
 
-export type ExerciseHistory = { name: string; entries: { date: string; week: number; day: number; weight: string; reps: string }[] };
+export function lastTime(data: AppData, exercise: string, before: ProgramDay, unit: string): string | null {
+  return fmtSets(lastSets(data, exercise, before), unit) || null;
+}
+
+export type ExerciseHistory = { name: string; entries: { date: string; week: number; day: number; sets: ProgramSet[] }[] };
 
 /** Every exercise in the program (A–Z) with what you logged for it, newest first. */
 export function exerciseHistory(data: AppData): ExerciseHistory[] {
@@ -78,8 +114,8 @@ export function exerciseHistory(data: AppData): ExerciseHistory[] {
     d.exercises.forEach((e, i) => {
       const key = e.name.trim().toLowerCase();
       const h = map.get(key) ?? { name: e.name.trim(), entries: [] };
-      if (l && ((l.weights[i] ?? '').trim() || (l.reps?.[i] ?? '').trim()))
-        h.entries.push({ date: l.date, week: d.week, day: d.day, weight: l.weights[i] ?? '', reps: l.reps?.[i] ?? '' });
+      const sets = setsOf(l, i);
+      if (l && sets.length) h.entries.push({ date: l.date, week: d.week, day: d.day, sets });
       map.set(key, h);
     });
   }
