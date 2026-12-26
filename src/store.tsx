@@ -49,6 +49,8 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
       ...(saved.locks ?? {}),
       // The 15-minute workout lock was set to start Dec 26; it now starts Dec 25 (an earlier start is stricter).
       ...(saved.locks?.fifteenFrom === '2026-12-26' ? { fifteenFrom: '2026-12-25' } : {}),
+      // One-time: the bedtime lock starts at 9:30 PM to wind down (only moved earlier, never later).
+      ...(!saved.bed930 && saved.locks?.bedStart && saved.locks.bedStart > '21:30' ? { bedStart: '21:30' } : {}),
     },
     reps: saved.reps ?? {},
     workSite: saved.workSite ?? '',
@@ -60,6 +62,7 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     noSoccer: true,
     todoEmail: saved.todoEmail ?? '',
     weighEvery30: true,
+    bed930: true,
     health: { ...DEFAULT_DATA.health, ...(saved.health ?? {}), steps: saved.health?.steps ?? {}, active: saved.health?.active ?? {}, resting: saved.health?.resting ?? {}, sleep: saved.health?.sleep ?? {} },
     reminders: {
       ...DEFAULT_DATA.reminders,
