@@ -1,10 +1,9 @@
 // Daily report card: a grade for each part of the day, and an overall grade.
 import { isEaten, isSkipped, plannedFor } from './actions';
-import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, toISODate, today } from './calc';
+import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, today } from './calc';
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
 import { programStatus } from './program';
-import { creatineKey, isTaskDone, weighedOn } from './tasks';
-import { isFastFood, isSweet } from './treats';
+import { creatineKey, isTaskDone, ruleBroken, weighedOn } from './tasks';
 import { AppData, MEAL_LABEL, MEALS } from './types';
 import { waterDrunk, waterGoalMl } from './water';
 
@@ -106,21 +105,24 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     weight: 5,
   });
 
-  // No fast food / no candy or desserts: A if none, F if any. A day with nothing logged isn't a free pass.
-  const rule = (key: string, emoji: string, label: string, bad: typeof entries) => ({
-    key,
-    emoji,
-    label,
-    score: bad.length ? 0 : entries.length ? 100 : live ? null : 0,
-    detail: bad.length
-      ? bad.map((e) => e.name.replace(/ \([^()]*\)$/, '')).slice(0, 2).join(', ') + (bad.length > 2 ? ` +${bad.length - 2}` : '')
-      : entries.length
-        ? live ? 'None so far ✓' : 'None ✓'
-        : live ? 'Nothing logged yet' : 'Nothing logged',
-    weight: 15,
-  });
-  items.push(rule('fastfood', '🍔', 'No fast food', entries.filter(isFastFood)));
-  items.push(rule('sweets', '🍬', 'No candy/desserts', entries.filter(isSweet)));
+  // No fast food / no candy or desserts: ticked on the Today checklist = A; logging one = F; not ticked by the end of the day = F.
+  for (const [key, emoji, label] of [
+    ['nofastfood', '🍔', 'No fast food'],
+    ['nosweets', '🍬', 'No candy/desserts'],
+  ] as const) {
+    const broke = ruleBroken(data, date, key);
+    const ticked = isTaskDone(data, date, key);
+    items.push({
+      key,
+      emoji,
+      label,
+      score: broke.length ? 0 : ticked ? 100 : live ? null : 0,
+      detail: broke.length
+        ? broke.slice(0, 2).join(', ') + (broke.length > 2 ? ` +${broke.length - 2}` : '')
+        : ticked ? 'Ticked ✓' : live ? 'Tick it on Today tonight' : 'Not ticked',
+      weight: 15,
+    });
+  }
 
   // Water
   const goal = waterGoalMl(data);
@@ -225,21 +227,18 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     weight: 5,
   });
 
-  // Tomorrow's to-do list, emailed to yourself by the deadline (graded on the day you write it).
+  // Tomorrow's to-do list: emailed to yourself = A, whenever you send it (graded on the day you write it).
   if (data.reminders.todo) {
     const by = data.reminders.todoBy;
     const sent = data.todo[addDays(date, 1)]?.sentAt;
-    const sentMin = sent ? new Date(sent).getHours() * 60 + new Date(sent).getMinutes() : 0;
-    const sentDay = sent ? toISODate(new Date(sent)) : '';
-    const onTime = !!sent && (sentDay < date || (sentDay === date && sentMin <= hmToMin(by)));
     const stillTime = date === today() && nowMin < hmToMin(by);
     items.push({
       key: 'todo',
       emoji: '📝',
       label: 'To-do list',
-      score: sent ? (onTime ? 100 : 60) : stillTime ? null : 0,
+      score: sent ? 100 : stillTime ? null : 0, // sent at all = A
       detail: sent
-        ? `Emailed ${new Date(sent).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${onTime ? ' ✓' : ' (late)'}`
+        ? `Emailed ${new Date(sent).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ✓`
         : stillTime
           ? `Due by ${fmtHM(by)}`
           : 'Not sent',

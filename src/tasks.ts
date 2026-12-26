@@ -7,8 +7,9 @@ import { logBed, nightOf, unlogBed } from './bed';
 import { AppData, Meal, MEAL_LABEL, MEALS } from './types';
 import { addWater, waterDrunk, waterGoalMl, waterServingMl, workoutsOn } from './water';
 import { isRxDay } from './rx';
+import { isFastFood, isSweet } from './treats';
 
-export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout' | 'bed' | 'creatine' | 'rx';
+export type TaskKind = 'weigh' | 'meal' | 'shop' | 'custom' | 'water' | 'workout' | 'bed' | 'creatine' | 'rx' | 'rule';
 
 export type Task = {
   key: string; // 'weigh' | 'meal:<meal>' | 'shop-today' | 'shop-tomorrow' | 'custom:<id>' | 'water' | 'workout:<id>'
@@ -26,6 +27,20 @@ export const MEAL_EMOJI: Record<Meal, string> = { breakfast: '🍳', lunch: '�
 export const creatineKey = (n: number) => `creatine${n + 1}`;
 
 export const weighedOn = (data: AppData, date: string) => data.weighIns.some((w) => w.date === date);
+
+/** Daily rules ticked off on the checklist: no fast food, no candy/desserts. */
+export const RULES = [
+  { key: 'nofastfood', emoji: '🍔', title: 'No fast food today', test: isFastFood },
+  { key: 'nosweets', emoji: '🍬', title: 'No candy or desserts today', test: isSweet },
+] as const;
+export const RULE_TIME = '21:00';
+
+/** Foods logged on `date` that break a rule (they make it an F, ticked or not). */
+export function ruleBroken(data: AppData, date: string, key: string): string[] {
+  const rule = RULES.find((r) => r.key === key);
+  if (!rule) return [];
+  return data.entries.filter((e) => e.date === date && rule.test(e)).map((e) => e.name.replace(/ \([^()]*\)$/, ''));
+}
 
 /** Was a tick-only task ('shop-today', 'custom:<id>', …) marked done on this date? */
 export const isTaskDone = (data: AppData, date: string, key: string) => (data.tasksDone[date] ?? []).includes(key);
@@ -135,6 +150,19 @@ export function tasksFor(data: AppData, date: string): Task[] {
     });
   }
 
+  for (const rule of RULES) {
+    const broke = ruleBroken(data, date, rule.key);
+    out.push({
+      key: rule.key,
+      kind: 'rule',
+      emoji: rule.emoji,
+      title: rule.title,
+      detail: broke.length ? `You logged ${list(broke)}: counts as an F` : 'Tick it once the day’s done and you stuck to it',
+      time: RULE_TIME,
+      done: !broke.length && isTaskDone(data, date, rule.key),
+    });
+  }
+
   const iosWeekday = weekdayOf(date) + 1;
   for (const c of data.customReminders) {
     if (!c.enabled || !c.times.length) continue;
@@ -170,6 +198,7 @@ export function setTaskDone(d: AppData, date: string, key: string, on: boolean):
     return logBed(d, now);
   }
   if (key === 'water') return on ? addWater(d, date, waterServingMl(d)) : d; // done once the goal is reached
+  if (on && ruleBroken(d, date, key).length) return d; // logged fast food / a dessert: can't tick the rule
   if (key.startsWith('meal:')) {
     const meal = key.slice(5) as Meal;
     // A skipped meal shows as done: unticking it just un-skips; ticking it means you ate it after all.
