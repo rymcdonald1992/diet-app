@@ -44,7 +44,12 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     ...rest,
     ...migrated,
     profile: { ...DEFAULT_DATA.profile, ...(saved.profile ?? {}) },
-    locks: { ...DEFAULT_DATA.locks, ...(saved.locks ?? {}) },
+    locks: {
+      ...DEFAULT_DATA.locks,
+      ...(saved.locks ?? {}),
+      // The 15-minute workout lock was set to start Dec 26; it now starts Dec 25 (an earlier start is stricter).
+      ...(saved.locks?.fifteenFrom === '2026-12-26' ? { fifteenFrom: '2026-12-25' } : {}),
+    },
     reps: saved.reps ?? {},
     workSite: saved.workSite ?? '',
     todo: saved.todo ?? {},
