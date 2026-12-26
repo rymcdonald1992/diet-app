@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { prettyDate, weightUnit } from '../calc';
-import { exerciseHistory, fmtSet, fmtSets } from '../program';
+import { prettyDate, today, weightUnit } from '../calc';
+import { exerciseHistory, fmtSet, fmtSets, programStatus } from '../program';
 import { useStore } from '../store';
 import { C, Card, H, Row, Sub } from './ui';
 
@@ -9,15 +9,25 @@ import { C, Card, H, Row, Sub } from './ui';
 export function ProgramHistory() {
   const { data } = useStore();
   const [open, setOpen] = useState<string | null>(null);
-  const list = exerciseHistory(data);
-  if (!list.length) return null;
+  const all = exerciseHistory(data);
+  if (!all.length) return null;
+  // Today's session first, in the order you do them; then everything else A–Z.
+  const todays = (programStatus(data, today())?.today?.exercises ?? []).map((e) => e.name.trim().toLowerCase());
+  const isToday = new Set(todays);
+  const list = [
+    ...todays.filter((n, i) => todays.indexOf(n) === i).map((n) => all.find((h) => h.name.toLowerCase() === n)).filter((h) => !!h),
+    ...all.filter((h) => !isToday.has(h.name.toLowerCase())),
+  ];
+  const nToday = list.length - all.filter((h) => !isToday.has(h.name.toLowerCase())).length;
   const unit = weightUnit(data.profile.units);
   return (
     <Card>
       <H>📈 History</H>
       <Sub style={{ marginBottom: 6 }}>Tap an exercise to see every set you’ve logged for it.</Sub>
-      {list.map((h) => {
+      {list.map((h, idx) => {
         const isOpen = open === h.name;
+        const header =
+          idx === 0 && nToday ? 'Today’s session' : idx === nToday && nToday ? 'Everything else' : null;
         const best = h.entries.reduce<number | null>((m, e) => {
           for (const x of e.sets) {
             const w = parseFloat(x.w);
@@ -26,7 +36,12 @@ export function ProgramHistory() {
           return m;
         }, null);
         return (
-          <View key={h.name} style={{ borderTopWidth: 1, borderTopColor: C.line }}>
+          <View key={h.name} style={{ borderTopWidth: header ? 0 : 1, borderTopColor: C.line }}>
+            {header ? (
+              <Text style={{ fontSize: 12, fontWeight: '700', color: idx === 0 ? C.primary : C.sub, textTransform: 'uppercase', marginTop: idx ? 12 : 4, marginBottom: 2 }}>
+                {header}
+              </Text>
+            ) : null}
             <Pressable onPress={() => setOpen(isOpen ? null : h.name)} style={{ paddingVertical: 10 }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Text style={{ fontSize: 15, fontWeight: '600', color: C.text, flex: 1 }}>{h.name}</Text>
