@@ -205,6 +205,7 @@ export type AppData = {
   customReminders: CustomReminder[];
   workouts: Workout[];
   sports: SportsCal; // sports read from Apple Calendar
+  wake: WakeAlarm; // wake-up alarm that repeats until you're up
   barcodeCache: Record<string, ScannedProduct>;
   health: HealthSync;
   bedLog: Record<string, string>; // night (evening date) -> ISO time you tapped "I'm in bed"
@@ -257,6 +258,15 @@ export type LockPending = {
 };
 
 /** Screen Time locks: apps stay locked from a deadline until the task is logged (see locks.ts). */
+/** Wake-up alarm: rings at time, then every few minutes for an hour, until today's weigh-in or steps >= steps. */
+export type WakeAlarm = {
+  on: boolean;
+  allowed: boolean; // you've allowed My Diet to set alarms
+  time: string; // "HH:MM"
+  steps: number;
+  ids: Record<string, string[]>; // "YYYY-MM-DD@HH:MM" -> scheduled alarm ids
+};
+
 /** Apple Calendar sports: every event in calendarId (optionally only titles containing one of words) is a sport that day. */
 export type SportsCal = {
   calendarId: string;
@@ -366,6 +376,7 @@ export const DEFAULT_DATA: AppData = {
   },
   customReminders: [],
   sports: { calendarId: '', calendarName: '', words: '', days: {}, syncedAt: 0, noneWeeks: [] },
+  wake: { on: false, allowed: false, time: '07:00', steps: 300, ids: {} },
   workouts: [
   ],
   barcodeCache: {},

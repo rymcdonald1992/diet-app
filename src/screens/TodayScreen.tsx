@@ -4,6 +4,7 @@ import { isEaten, isSkipped, plannedFor, removeEntry, setMealSkipped, togglePlan
 import { AddFoodModal } from '../components/AddFoodModal';
 import { TodoCard } from '../components/TodoCard';
 import { LockBanner } from '../components/LockBanner';
+import { WakeBanner } from '../components/WakeCard';
 import { ExtraExercise } from '../components/ExtraExercise';
 import { DidItCard } from '../components/DidItCard';
 import { MealPhotoModal, mealForNow } from '../components/MealPhotoModal';
@@ -67,6 +68,7 @@ export function TodayScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+      <WakeBanner />
       <LockBanner />
       <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
         <Pressable onPress={() => setDate(addDays(date, -1))} hitSlop={12}>

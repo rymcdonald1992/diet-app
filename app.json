@@ -9,8 +9,10 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.personal.mydiet",
+      "deploymentTarget": "26.1",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAlarmKitUsageDescription": "My Diet sets your wake-up alarm and keeps it ringing until you weigh in or walk 300 steps."
       }
     },
     "android": {

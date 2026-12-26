@@ -1,0 +1,116 @@
+// Wake-up alarm (iOS 26 AlarmKit, through expo-alarm-kit): real alarms that ring like the Clock app, through
+// silent mode. Each morning a chain rings every few minutes from wake.time for an hour, and the rest of the chain
+// is cancelled once you're up: today's weigh-in is logged or today's steps reach wake.steps.
+import { Platform } from 'react-native';
+import { addDays, hmToMin, stepsOn, today } from './calc';
+import { weighedOn } from './tasks';
+import type { AppData } from './types';
+
+type Kit = typeof import('expo-alarm-kit');
+
+export const WAKE_EVERY_MIN = 3;
+export const WAKE_FOR_MIN = 60;
+
+let kit: Kit | null | undefined;
+async function mod(): Promise<Kit | null> {
+  if (kit !== undefined) return kit;
+  kit = null;
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const k = await import('expo-alarm-kit');
+    const Application = await import('expo-application');
+    // The App Group the phone locks already use (see app.config.js).
+    if (Application.applicationId && k.configure(`group.${Application.applicationId}`)) kit = k;
+  } catch {
+    kit = null; // not in this build of the app
+  }
+  return kit;
+}
+
+/** You're up today: weighed in, or walked enough steps. */
+export function upOn(data: AppData, date: string): boolean {
+  return weighedOn(data, date) || (stepsOn(data, date) ?? 0) >= data.wake.steps;
+}
+
+/** Ringing now (or due to): it's wake time today, you're not up yet, and the hour of repeats isn't over. */
+export function wakePending(data: AppData, now = new Date()): boolean {
+  if (!data.wake.on) return false;
+  const mins = now.getHours() * 60 + now.getMinutes();
+  const start = hmToMin(data.wake.time);
+  return mins >= start && mins < start + WAKE_FOR_MIN && !upOn(data, today());
+}
+
+/** Asks once for permission to set alarms (shows Apple's prompt the first time). */
+export async function allowAlarms(): Promise<'authorized' | 'denied' | 'notDetermined' | 'unavailable'> {
+  const k = await mod();
+  if (!k) return 'unavailable';
+  try {
+    return await k.requestAuthorization();
+  } catch {
+    return 'unavailable';
+  }
+}
+
+const at = (date: string, mins: number) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d, Math.floor(mins / 60), mins % 60, 0);
+};
+
+let known: Record<string, string[]> | null = null; // "YYYY-MM-DD@HH:MM" -> alarm ids, the source of truth once loaded
+let running: Promise<unknown> = Promise.resolve();
+
+/**
+ * Makes the phone's alarms match: a chain for today (if you're not up) and for tomorrow, at the current wake time,
+ * and nothing else. Resolves to the alarm ids by "date@time", to keep in data.wake.ids across restarts.
+ * Does nothing until alarms are allowed (data.wake.allowed).
+ */
+export function syncWake(data: AppData): Promise<Record<string, string[]>> {
+  const go = async (): Promise<Record<string, string[]>> => {
+    known ??= { ...data.wake.ids };
+    const ids = known;
+    const k = data.wake.allowed ? await mod() : null;
+    if (!k) return { ...ids };
+    if ((await k.requestAuthorization().catch(() => 'denied')) !== 'authorized') return { ...ids };
+    const t = today();
+    const start = hmToMin(data.wake.time);
+    const want = new Set<string>();
+    if (data.wake.on) for (const d of [t, addDays(t, 1)]) if (!upOn(data, d)) want.add(`${d}@${data.wake.time}`);
+    // Cancel chains that aren't wanted any more: you're up, it's off, the time changed, or the day's gone.
+    for (const key of Object.keys(ids)) {
+      if (want.has(key)) continue;
+      for (const id of ids[key]) await k.cancelAlarm(id).catch(() => false);
+      delete ids[key];
+    }
+    // Schedule the missing ones, skipping times already past.
+    const now = Date.now();
+    for (const key of want) {
+      if (ids[key]) continue;
+      const d = key.slice(0, 10);
+      const list: string[] = [];
+      for (let m = 0; m < WAKE_FOR_MIN; m += WAKE_EVERY_MIN) {
+        const when = at(d, start + m);
+        if (when.getTime() <= now + 30_000) continue;
+        const id = k.generateUUID();
+        const ok = await k
+          .scheduleAlarm({
+            id,
+            date: when,
+            title: m === 0 ? '⏰ Time to get up' : `⏰ Still in bed? Weigh in or walk ${data.wake.steps} steps`,
+            launchAppOnDismiss: true,
+            stopButtonLabel: 'I’m up',
+            snoozeButtonLabel: 'Snooze',
+            snoozeDuration: WAKE_EVERY_MIN * 60,
+            tintColor: '#16A34A',
+          })
+          .catch(() => false);
+        if (ok) list.push(id);
+      }
+      ids[key] = list;
+    }
+    return { ...ids };
+  };
+  // One at a time, so two quick changes can't schedule the same chain twice.
+  const next = running.then(go, go);
+  running = next.catch(() => {});
+  return next;
+}

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { WakeCard } from '../components/WakeCard';
 import {
   Alert,
   AppState,
@@ -130,6 +131,8 @@ export function RemindersScreen() {
           ))}
         </View>
       </Card>
+
+      <WakeCard />
 
       <BedtimeCard />
 

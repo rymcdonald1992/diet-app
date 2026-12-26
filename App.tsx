@@ -8,6 +8,7 @@ import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
 import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy } from './src/health';
 import { applySportsDays, readSportsDays } from './src/sportsCalendar';
+import { syncWake } from './src/wake';
 import { applyPendingSelections, syncLocks } from './src/locks';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
@@ -69,6 +70,7 @@ function Root() {
   useReminderSync();
   useHealthSync();
   useSportsSync();
+  useWakeSync();
   useLockSync();
   useAutoBackup();
   useOtaUpdates();
@@ -134,6 +136,29 @@ function Root() {
 }
 
 /** Refreshes Apple Health numbers on launch, whenever the app comes back to the foreground, and every 5 minutes while it’s open. */
+/** Keeps the phone's wake-up alarms in step: on start, coming back, and whenever the settings, weigh-ins or steps change. */
+function useWakeSync() {
+  const { data, update } = useStore();
+  const latest = useRef(data);
+  useEffect(() => {
+    latest.current = data;
+  });
+  const go = data.onboarded && (data.wake.on || Object.keys(data.wake.ids).length > 0);
+  useEffect(() => {
+    if (!go) return;
+    const run = () =>
+      syncWake(latest.current)
+        .then((ids) => update((d) => (JSON.stringify(ids) === JSON.stringify(d.wake.ids) ? d : { ...d, wake: { ...d.wake, ids } })))
+        .catch(() => {});
+    const t = setTimeout(run, 300);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    return () => {
+      clearTimeout(t);
+      sub.remove();
+    };
+  }, [go, data.wake.on, data.wake.allowed, data.wake.time, data.wake.steps, data.weighIns, data.health.steps, data.extraSteps, update]);
+}
+
 /** Re-reads the Apple Calendar sports on start, whenever the app comes back, and every few minutes while it's open. */
 function useSportsSync() {
   const { data, update } = useStore();
