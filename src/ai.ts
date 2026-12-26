@@ -532,7 +532,7 @@ export const MEAL_WHERE: { value: MealWhere; label: string }[] = [
 ];
 export const eatenOut = (w: MealWhere) => w !== 'home';
 
-export type MealItem = { name: string; portion: string; calories: number; protein: number; carbs: number; fat: number };
+export type MealItem = { name: string; portion: string; calories: number; protein: number; carbs: number; fat: number; sweet?: boolean };
 export type MealQuestion = { question: string; options: string[] };
 export type MealEstimate = { meal_name: string; items: MealItem[]; questions: MealQuestion[]; note: string };
 /** Keeps the conversation so answers to follow-up questions refine the same estimate. */
@@ -550,8 +550,8 @@ const MEAL_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['name', 'portion', 'calories', 'protein', 'carbs', 'fat'],
-        properties: { name: { type: 'string' }, portion: { type: 'string' }, calories: num, protein: num, carbs: num, fat: num },
+        required: ['name', 'portion', 'calories', 'protein', 'carbs', 'fat', 'sweet'],
+        properties: { name: { type: 'string' }, portion: { type: 'string' }, calories: num, protein: num, carbs: num, fat: num, sweet: { type: 'boolean' } },
       },
     },
     questions: {
@@ -594,6 +594,7 @@ Break the meal into its separate items (e.g. burger, fries, ketchup, drink). If 
 - calories, and protein, carbs and fat in grams, for that whole portion.
 
 Count what's easy to miss: cooking oil and butter, dressings, sauces and dips, cheese, bread on the side, and sugary drinks. Don't add items I didn't mention or that the image doesn't show, though.
+- sweet: true if the item is candy or a dessert (chocolate bars, candy, cookies, cake, pastries, donuts, ice cream, milkshakes, pie, sweet desserts). false for everything else, including protein bars, protein shakes, fruit and sweetened coffee.
 ${
   out
     ? `This food is from ${WHERE_TEXT[where]}. Restaurant and takeout food usually has bigger portions and more oil, butter, sugar and salt than the same dish made at home. Estimate on the HIGH side: use the upper end of what's plausible for each item, roughly 20–30% above a typical home-cooked version. If it's a chain menu item, look up its published nutrition for that exact item and size from what you know (e.g. a McDonald's Big Mac, a Tim Hortons medium double-double), assume it comes the standard way with its usual sauces and toppings unless I say otherwise, and then add 10–15% on top, since real portions vary and run bigger. A combo or meal means the main plus its default side and drink (medium size unless I say). If you're not sure which item I mean, pick the higher-calorie likely one and ask. Don't inflate numbers that come from a label or nutrition table I gave you.`
@@ -613,7 +614,7 @@ function cleanEstimate(raw: MealEstimate): MealEstimate {
     meal_name: raw.meal_name?.trim() || 'Meal',
     note: raw.note?.trim() || '',
     questions: (raw.questions || []).filter((q) => q.question && q.options?.length).slice(0, 3),
-    items: (raw.items || []).map((i) => ({ name: i.name, portion: i.portion, calories: Math.round(i.calories || 0), protein: r1(i.protein), carbs: r1(i.carbs), fat: r1(i.fat) })),
+    items: (raw.items || []).map((i) => ({ name: i.name, portion: i.portion, calories: Math.round(i.calories || 0), protein: r1(i.protein), carbs: r1(i.carbs), fat: r1(i.fat), sweet: !!i.sweet })),
   };
 }
 

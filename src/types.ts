@@ -61,6 +61,10 @@ export type FoodEntry = Macros & {
   savedFoodId?: string;
   /** A one-off (e.g. an AI meal-photo estimate): never offered again as a recent food. */
   oneOff?: boolean;
+  /** Where it was from, when logged with Snap a meal / Fast food or eating out ('home' is left out). */
+  out?: 'restaurant' | 'fast_food' | 'takeout';
+  /** The AI said it's candy or a dessert (graded on the report card). */
+  sweet?: boolean;
 };
 
 export type WeighIn = { date: string; kg: number };

@@ -2,7 +2,9 @@
 import { isEaten, isSkipped, plannedFor } from './actions';
 import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, toISODate, today } from './calc';
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
-import { weighedOn } from './tasks';
+import { programStatus } from './program';
+import { creatineKey, isTaskDone, weighedOn } from './tasks';
+import { isFastFood, isSweet } from './treats';
 import { AppData, MEAL_LABEL, MEALS } from './types';
 import { waterDrunk, waterGoalMl } from './water';
 
@@ -101,8 +103,24 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     label: 'Protein',
     score: allSkipped || target.protein === 0 ? null : entries.length ? paced(eaten.protein, target.protein) : live ? null : 0,
     detail: `${n(eaten.protein)} / ${n(target.protein)} g${skipNote}`,
-    weight: 10,
+    weight: 5,
   });
+
+  // No fast food / no candy or desserts: A if none, F if any. A day with nothing logged isn't a free pass.
+  const rule = (key: string, emoji: string, label: string, bad: typeof entries) => ({
+    key,
+    emoji,
+    label,
+    score: bad.length ? 0 : entries.length ? 100 : live ? null : 0,
+    detail: bad.length
+      ? bad.map((e) => e.name.replace(/ \([^()]*\)$/, '')).slice(0, 2).join(', ') + (bad.length > 2 ? ` +${bad.length - 2}` : '')
+      : entries.length
+        ? live ? 'None so far ✓' : 'None ✓'
+        : live ? 'Nothing logged yet' : 'Nothing logged',
+    weight: 15,
+  });
+  items.push(rule('fastfood', '🍔', 'No fast food', entries.filter(isFastFood)));
+  items.push(rule('sweets', '🍬', 'No candy/desserts', entries.filter(isSweet)));
 
   // Water
   const goal = waterGoalMl(data);
@@ -117,7 +135,7 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     label: 'Steps',
     score: data.health.connected && steps ? paced(steps, data.profile.stepGoal) : null,
     detail: !data.health.connected ? 'Connect Apple Health' : steps ? `${n(steps)} / ${n(data.profile.stepGoal)}` : 'No step data',
-    weight: 15,
+    weight: 10,
   });
 
   // Weigh-in
@@ -129,19 +147,6 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     label: 'Weigh-in',
     score: weighed ? 100 : stillTime ? null : 0,
     detail: weighed ? 'Logged' : stillTime ? 'Not yet' : 'Missed',
-    weight: 10,
-  });
-
-  // Meal plan
-  // Skipped meals don't count: only meals you meant to eat are graded.
-  const planned = MEALS.filter((m) => !isSkipped(data, date, m)).flatMap((m) => plannedFor(data, date, m));
-  const ate = planned.filter((x) => isEaten(data, date, x.id)).length;
-  items.push({
-    key: 'plan',
-    emoji: '📅',
-    label: 'Meal plan',
-    score: planned.length ? paced(ate, planned.length) : null,
-    detail: planned.length ? `${ate} / ${planned.length} planned foods${skipNote}` : skippedMeals.length ? `Meals skipped${skipNote}` : 'Nothing planned',
     weight: 10,
   });
 
@@ -163,6 +168,51 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     });
   }
 
+  // Creatine: each dose counts once its time has come (both = A, one of two = half).
+  const cTimes = [...(data.reminders.creatineTimes ?? [])].sort();
+  if (cTimes.length) {
+    const doses = cTimes.map((hm, k) => ({ due: !live || nowMin >= hmToMin(hm), done: isTaskDone(data, date, creatineKey(k)) }));
+    const taken = doses.filter((d) => d.done).length;
+    const due = doses.filter((d) => d.due || d.done).length;
+    items.push({
+      key: 'creatine',
+      emoji: '💊',
+      label: 'Creatine',
+      score: due ? pct(taken, due) : null,
+      detail: `${taken} / ${cTimes.length} doses`,
+      weight: 10,
+    });
+  }
+
+  // 15-minute workout: Done for today on the 15 tab (every set filled in).
+  const prog = programStatus(data, date);
+  if (prog && data.program && date >= data.program.startedOn) {
+    const did = Object.values(data.programLog).some((l) => l.date === date);
+    items.push({
+      key: 'fifteen',
+      emoji: '⏱️',
+      label: '15 workout',
+      score: did ? 100 : prog.finished || live ? null : 0,
+      detail: did ? 'Done ✓' : prog.finished ? 'Program finished' : live ? 'Not done yet' : 'Missed',
+      weight: 15,
+    });
+  }
+
+  // Daily reps (Strengthside): the morning screenshot, then one showing them finished.
+  if (data.locks.repsMorning || data.locks.repsEvening) {
+    const r = data.reps?.[date];
+    const fin = !!r?.finished;
+    const am = !!(r?.morning || fin);
+    items.push({
+      key: 'reps',
+      emoji: '💪',
+      label: 'Daily reps',
+      score: fin ? 100 : live ? (am || nowMin < hmToMin(data.reminders.weighStart) ? null : 0) : am ? 50 : 0,
+      detail: fin ? 'Finished ✓' : am ? (live ? 'Started, not finished yet' : 'Started, not finished') : live ? 'Not started' : 'Missed',
+      weight: 15,
+    });
+  }
+
   // Habits
   const habits = data.profile.habits;
   const done = (data.habitsDone[date] ?? []).filter((h) => habits.includes(h)).length;
@@ -172,7 +222,7 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     label: 'Habits',
     score: habits.length ? (live ? null : pct(done, habits.length)) : null,
     detail: habits.length ? `${done} / ${habits.length}${live ? ' (graded tonight)' : ''}` : 'No habits set',
-    weight: 10,
+    weight: 5,
   });
 
   // Tomorrow's to-do list, emailed to yourself by the deadline (graded on the day you write it).
