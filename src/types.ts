@@ -67,7 +67,7 @@ export type FoodEntry = Macros & {
   sweet?: boolean;
 };
 
-export type WeighIn = { date: string; kg: number };
+export type WeighIn = { date: string; kg: number; at?: number }; // at: when it was logged (ms)
 
 export type Sex = 'male' | 'female';
 export type Units = 'imperial' | 'metric';
@@ -265,6 +265,7 @@ export type WakeAlarm = {
   time: string; // "HH:MM"
   steps: number;
   ids: Record<string, string[]>; // "YYYY-MM-DD@HH:MM" -> scheduled alarm ids
+  morning?: { date: string; from: string; steps: number }; // steps since `from` (30 min before the alarm) on `date`
 };
 
 /** Apple Calendar sports: every event in calendarId (optionally only titles containing one of words) is a sport that day. */

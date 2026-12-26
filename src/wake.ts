@@ -2,8 +2,7 @@
 // silent mode. Each morning a chain rings every few minutes from wake.time for an hour, and the rest of the chain
 // is cancelled once you're up: today's weigh-in is logged or today's steps reach wake.steps.
 import { Platform } from 'react-native';
-import { addDays, hmToMin, stepsOn, today } from './calc';
-import { weighedOn } from './tasks';
+import { addDays, hmToMin, shiftTime, today } from './calc';
 import type { AppData } from './types';
 
 type Kit = typeof import('expo-alarm-kit');
@@ -27,9 +26,25 @@ async function mod(): Promise<Kit | null> {
   return kit;
 }
 
-/** You're up today: weighed in, or walked enough steps. */
+/** When the morning counts from: 30 minutes before the alarm. Steps and weigh-ins before then don't count. */
+export const wakeFrom = (data: AppData) => shiftTime(data.wake.time, -30);
+
+const fromMs = (date: string, hm: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d, Math.floor(hmToMin(hm) / 60), hmToMin(hm) % 60).getTime();
+};
+
+/** Steps walked since the wake-up window opened on that day (0 if none yet, or not read yet). */
+export function morningSteps(data: AppData, date: string): number {
+  const m = data.wake.morning;
+  return m && m.date === date && m.from === wakeFrom(data) ? m.steps : 0;
+}
+
+/** You're up that day: weighed in, or walked enough steps, since the wake-up window opened. */
 export function upOn(data: AppData, date: string): boolean {
-  return weighedOn(data, date) || (stepsOn(data, date) ?? 0) >= data.wake.steps;
+  const from = fromMs(date, wakeFrom(data));
+  const weighed = data.weighIns.some((w) => w.date === date && (w.at ?? 0) >= from);
+  return weighed || morningSteps(data, date) >= data.wake.steps;
 }
 
 /** Ringing now (or due to): it's wake time today, you're not up yet, and the hour of repeats isn't over. */

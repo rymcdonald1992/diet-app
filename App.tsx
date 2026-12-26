@@ -6,9 +6,9 @@ import { Alert, AppState, Pressable, ScrollView, Text, View } from 'react-native
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
-import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy } from './src/health';
+import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy, setMorningFrom } from './src/health';
 import { applySportsDays, readSportsDays } from './src/sportsCalendar';
-import { syncWake } from './src/wake';
+import { syncWake, wakeFrom } from './src/wake';
 import { applyPendingSelections, syncLocks } from './src/locks';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
@@ -144,6 +144,7 @@ function useWakeSync() {
     latest.current = data;
   });
   const go = data.onboarded && (data.wake.on || Object.keys(data.wake.ids).length > 0);
+  setMorningFrom(data.wake.on ? wakeFrom(data) : null);
   useEffect(() => {
     if (!go) return;
     const run = () =>
@@ -156,7 +157,7 @@ function useWakeSync() {
       clearTimeout(t);
       sub.remove();
     };
-  }, [go, data.wake.on, data.wake.allowed, data.wake.time, data.wake.steps, data.weighIns, data.health.steps, data.extraSteps, update]);
+  }, [go, data.wake.on, data.wake.allowed, data.wake.time, data.wake.steps, data.weighIns, data.wake.morning, update]);
 }
 
 /** Re-reads the Apple Calendar sports on start, whenever the app comes back, and every few minutes while it's open. */

@@ -50,7 +50,7 @@ export function WeightCalendar() {
   const change = inMonth.length >= 2 ? kgToDisplay(inMonth[inMonth.length - 1].kg - inMonth[0].kg, units) : null;
 
   const setWeight = (date: string, v: number) =>
-    update((x) => ({ ...x, weighIns: [...x.weighIns.filter((w) => w.date !== date), { date, kg: displayToKg(v, units) }] }));
+    update((x) => ({ ...x, weighIns: [...x.weighIns.filter((w) => w.date !== date), { date, kg: displayToKg(v, units), at: Date.now() }] }));
   const remove = (date: string) => update((x) => ({ ...x, weighIns: x.weighIns.filter((w) => w.date !== date) }));
 
   const edit = (date: string) => {

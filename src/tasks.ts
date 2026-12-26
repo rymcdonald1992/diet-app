@@ -222,5 +222,5 @@ export function setTaskDone(d: AppData, date: string, key: string, on: boolean):
 }
 
 export function logWeight(d: AppData, date: string, kg: number): AppData {
-  return { ...d, weighIns: [...d.weighIns.filter((w) => w.date !== date), { date, kg }] };
+  return { ...d, weighIns: [...d.weighIns.filter((w) => w.date !== date), { date, kg, at: Date.now() }] };
 }

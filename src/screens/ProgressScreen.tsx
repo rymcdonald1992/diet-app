@@ -39,7 +39,7 @@ export function ProgressScreen() {
     if (v <= 0) return;
     const kg = displayToKg(v, units);
     const d = today();
-    update((x) => ({ ...x, weighIns: [...x.weighIns.filter((w) => w.date !== d), { date: d, kg }] }));
+    update((x) => ({ ...x, weighIns: [...x.weighIns.filter((w) => w.date !== d), { date: d, kg, at: Date.now() }] }));
     setInput('');
   };
 

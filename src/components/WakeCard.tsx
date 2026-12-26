@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
-import { fmtHM, shiftTime, stepsOn, today } from '../calc';
+import { fmtHM, shiftTime, today } from '../calc';
 import { applyHealthReading, readActiveEnergy } from '../health';
 import { useStore } from '../store';
 import { WakeAlarm } from '../types';
-import { allowAlarms, upOn, WAKE_EVERY_MIN, WAKE_FOR_MIN, wakePending } from '../wake';
+import { allowAlarms, morningSteps, upOn, WAKE_EVERY_MIN, WAKE_FOR_MIN, wakeFrom, wakePending } from '../wake';
 import { Button, C, Card, Row, Stepper, Sub } from './ui';
 
 /** Reminders tab: the wake-up alarm's settings. */
@@ -50,7 +50,7 @@ export function WakeCard() {
             />
           </Row>
           <Sub>
-            {upOn(data, today()) ? '✅ You’re up today: the rest of today’s alarms are cancelled.' : `Today: ${(stepsOn(data, today()) ?? 0).toLocaleString()} steps so far.`} Tip: put your phone
+            {upOn(data, today()) ? '✅ You’re up today: the rest of today’s alarms are cancelled.' : `Steps since ${fmtHM(wakeFrom(data))}: ${morningSteps(data, today()).toLocaleString()}. Steps and weigh-ins before then don’t count.`} Tip: put your phone
             across the room. Last alarm {fmtHM(shiftTime(w.time, WAKE_FOR_MIN - WAKE_EVERY_MIN))}.
           </Sub>
         </>
@@ -64,12 +64,12 @@ export function WakeBanner() {
   const { data, update } = useStore();
   const [checking, setChecking] = useState(false);
   if (!wakePending(data)) return null;
-  const steps = stepsOn(data, today()) ?? 0;
+  const steps = morningSteps(data, today());
   return (
     <View style={{ backgroundColor: '#F59E0B', borderRadius: 14, padding: 14, marginBottom: 12 }}>
       <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }}>⏰ Up yet?</Text>
       <Text style={{ color: '#FFFBEB', fontSize: 14, marginTop: 2 }}>
-        The alarm keeps going every {WAKE_EVERY_MIN} min until you weigh in (Today checklist) or walk {data.wake.steps} steps ({steps.toLocaleString()} so far).
+        The alarm keeps going every {WAKE_EVERY_MIN} min until you weigh in (Today checklist) or walk {data.wake.steps} steps ({steps.toLocaleString()} since {fmtHM(wakeFrom(data))}).
       </Text>
       {checking ? (
         <ActivityIndicator color="#fff" style={{ marginTop: 8, alignSelf: 'flex-start' }} />
