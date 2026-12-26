@@ -58,6 +58,9 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('fifteenFrom', b.fifteenFrom > a.fifteenFrom);
   // Moving a day from the late time to the early one is stricter; the other way round is easier.
   put('fifteenEarlyDays', a.fifteenEarlyDays.some((d) => !b.fifteenEarlyDays.includes(d)));
+  put('walk', !!a.walk && !b.walk);
+  put('walkTime', later(a.walkTime ?? '14:00', b.walkTime ?? '14:00'));
+  put('walkSteps', (b.walkSteps ?? 5000) < (a.walkSteps ?? 5000));
   put('bedtime', a.bedtime && !b.bedtime);
   // Bedtime times: a later start or an earlier end is easier. Times before noon count as after midnight.
   const night = (t: string) => (hmToMin(t) < 720 ? hmToMin(t) + 1440 : hmToMin(t));
@@ -168,6 +171,9 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.repsEvening === false) out.push('reps finished lock off');
   if (p.locks?.creatine === false) out.push('creatine lock off');
   if (p.locks?.bedtime === false) out.push('bedtime lock off');
+  if (p.locks?.walk === false) out.push('walk lock off');
+  if (p.locks?.walkTime) out.push(`walk lock at ${p.locks.walkTime}`);
+  if (p.locks?.walkSteps !== undefined) out.push(`walk lock at ${p.locks.walkSteps.toLocaleString()} steps`);
   if (p.locks?.bedStart) out.push(`bedtime from ${p.locks.bedStart}`);
   if (p.locks?.bedEnd) out.push(`bedtime until ${p.locks.bedEnd}`);
   if (p.creatineTimes) out.push('new creatine times');

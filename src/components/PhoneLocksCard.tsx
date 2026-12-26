@@ -224,6 +224,35 @@ export default function PhoneLocksCard() {
       </Row>
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>🚶 Walk</Text>
+          <Sub>
+            On days with no sport in your Workouts: at {fmtHM(l.walkTime ?? '14:00')}, until you’re at {(l.walkSteps ?? 5000).toLocaleString()} steps for the day
+          </Sub>
+        </View>
+        <Switch value={!!l.walk} onValueChange={(v) => set({ walk: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {l.walk ? (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 4, paddingLeft: 12 }}>
+            <Text style={{ color: C.text, fontSize: 14 }}>Locks at</Text>
+            <Stepper
+              label={fmtHM(l.walkTime ?? '14:00')}
+              onMinus={() => hmToMin(l.walkTime ?? '14:00') > 10 * 60 && set({ walkTime: shiftTime(l.walkTime ?? '14:00', -30) })}
+              onPlus={() => hmToMin(l.walkTime ?? '14:00') < 19 * 60 && set({ walkTime: shiftTime(l.walkTime ?? '14:00', 30) })}
+            />
+          </Row>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 4, paddingLeft: 12 }}>
+            <Text style={{ color: C.text, fontSize: 14 }}>Steps to unlock</Text>
+            <Stepper
+              label={(l.walkSteps ?? 5000).toLocaleString()}
+              onMinus={() => (l.walkSteps ?? 5000) > 1000 && set({ walkSteps: (l.walkSteps ?? 5000) - 500 })}
+              onPlus={() => (l.walkSteps ?? 5000) < 20000 && set({ walkSteps: (l.walkSteps ?? 5000) + 500 })}
+            />
+          </Row>
+        </>
+      ) : null}
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>💊 Prescription</Text>
           <Sub>At {fmtHM(data.reminders.rxTime)} on prescription days (every other weekday) until it’s ticked off</Sub>
         </View>

@@ -7,12 +7,12 @@
 // ActivityMonitor extension, so the lock kicks in even when the app is closed. When a task is logged the
 // app unlocks right away and tells that schedule not to fire again before tomorrow.
 import { Platform } from 'react-native';
-import { addDays, fmtHM, hmToMin, shiftTime, today, weekdayOf } from './calc';
+import { addDays, fmtHM, hmToMin, shiftTime, stepsOn, today, weekdayOf } from './calc';
 import { isRxDay, nextRxDay } from './rx';
 import { programStatus } from './program';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
-import { waterDrunk, waterServingMl } from './water';
+import { waterDrunk, waterServingMl, workoutsOn } from './water';
 
 export const LOCKED_APPS = 'locked_apps'; // picker selection: apps to lock ('chosen' mode)
 export const ALLOWED_APPS = 'allowed_apps'; // picker selection: apps that always stay open
@@ -111,6 +111,30 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         open: 'fifteen',
       });
     }
+  }
+  // Walk: on days with no sport planned, from walkTime until today's steps (Apple Health + exercise added
+  // without the watch) reach walkSteps. Sport days count as done, and the schedule skips ahead to the next day without one.
+  if (l.walk) {
+    const goal = l.walkSteps ?? 5000;
+    const sport = (d: string) => workoutsOn(data, d).length > 0;
+    const steps = stepsOn(data, date) ?? 0;
+    let nextDue: string | undefined;
+    for (let d = addDays(date, 1), i = 0; i < 8; d = addDays(d, 1), i++)
+      if (!sport(d)) {
+        nextDue = d;
+        break;
+      }
+    out.push({
+      id: 'walk',
+      hm: l.walkTime ?? '14:00',
+      emoji: '🚶',
+      label: `Walk to ${goal.toLocaleString()} steps`,
+      done: sport(date) || steps >= goal,
+      nextDue: nextDue === addDays(date, 1) ? undefined : nextDue,
+      shieldTitle: '🚶 Go for a walk',
+      shieldBody: `No sport today, so walk until you’re at ${goal.toLocaleString()} steps (${steps.toLocaleString()} so far), then open My Diet to check.`,
+      open: 'today',
+    });
   }
   // Prescription: always scheduled when on, so the daily background schedule exists; days it isn't due count as done.
   if (l.rx && data.reminders.rx) {

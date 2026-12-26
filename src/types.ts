@@ -272,6 +272,9 @@ export type PhoneLocks = {
   fifteenEarlyDays: number[]; // weekdays (0 = Sunday) that use the early time
   fifteenLate: string; // "HH:MM" on the other days
   fifteenFrom: string; // YYYY-MM-DD the lock starts
+  walk?: boolean; // on days with no sport planned: lock from walkTime until today's steps reach walkSteps
+  walkTime?: string;
+  walkSteps?: number;
   bedtime: boolean; // lock everything from bedStart until bedEnd (overnight), nothing unlocks it early
   bedStart: string;
   bedEnd: string;
@@ -354,6 +357,6 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
   reps: {},
 };
