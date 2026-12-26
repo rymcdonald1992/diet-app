@@ -11,8 +11,6 @@ import { Bar, Button, C, Card, H, Row, s, Sub } from './ui';
 export function ProgramCard() {
   const { data, update } = useStore();
   const [busy, setBusy] = useState(false);
-  // What's typed for the session shown: per exercise, one weight + reps per set.
-  const [typedSets, setTypedSets] = useState<Record<string, ProgramSet[][]>>({});
   const unit = weightUnit(data.profile.units);
   const date = today();
   const st = programStatus(data, date);
@@ -75,8 +73,9 @@ export function ProgramCard() {
 
   const { program, today: day, doneToday, done, total, weeks, finished } = st;
   const key = day ? dayKey(day) : '';
-  const sets = typedSets[key] ?? (day ? startingSets(day, data.programLog[key]) : []);
-  const change = (next: ProgramSet[][]) => setTypedSets((t) => ({ ...t, [key]: next }));
+  // Every set is saved on the phone as you type it, so leaving the tab or closing the app loses nothing.
+  const sets = data.programDraft?.[key] ?? (day ? startingSets(day, data.programLog[key]) : []);
+  const change = (next: ProgramSet[][]) => update((x) => ({ ...x, programDraft: { ...(x.programDraft ?? {}), [key]: next } }));
   const setField = (i: number, k: number, f: 'w' | 'r', v: string) =>
     change(sets.map((ex, j) => (j !== i ? ex : ex.map((x, m) => (m === k ? { ...x, [f]: v } : x)))));
   const addSet = (i: number) =>
@@ -91,16 +90,22 @@ export function ProgramCard() {
   const finish = () => {
     if (!day || missing) return;
     const clean = sets.map((ex) => ex.map((x) => ({ w: x.w.trim(), r: x.r.trim() })));
-    update((x) => ({
-      ...x,
-      programLog: { ...x.programLog, [key]: { date, sets: clean, weights: clean.map((ex) => ex[0]?.w ?? ''), reps: clean.map((ex) => ex[0]?.r ?? '') } },
-    }));
+    update((x) => {
+      const programDraft = { ...(x.programDraft ?? {}) };
+      delete programDraft[key];
+      return {
+        ...x,
+        programDraft,
+        programLog: { ...x.programLog, [key]: { date, sets: clean, weights: clean.map((ex) => ex[0]?.w ?? ''), reps: clean.map((ex) => ex[0]?.r ?? '') } },
+      };
+    });
   };
+  // Undo keeps what you typed (back as saved sets) so you can fix a number and tap Done again.
   const undo = () =>
     update((x) => {
       const programLog = { ...x.programLog };
       delete programLog[key];
-      return { ...x, programLog };
+      return { ...x, programLog, programDraft: { ...(x.programDraft ?? {}), [key]: sets } };
     });
 
   return (
@@ -130,7 +135,9 @@ export function ProgramCard() {
                 {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}
                 {(sets[i] ?? []).map((x, k) => (
                   <Row key={k} style={{ gap: 8, marginTop: 6 }}>
-                    <Text style={{ width: 44, color: C.sub, fontSize: 13, fontWeight: '600' }}>Set {k + 1}</Text>
+                    <Text style={{ width: 50, color: isNum(x.w) && isNum(x.r) ? C.primary : C.sub, fontSize: 13, fontWeight: '700' }}>
+                      {isNum(x.w) && isNum(x.r) ? '✓ ' : ''}Set {k + 1}
+                    </Text>
                     <View style={[s.inputWrap, { flex: 1 }]}>
                       <TextInput
                         value={x.w}
@@ -196,7 +203,7 @@ export function ProgramCard() {
             onPress={() =>
               Alert.alert('Start the program over?', 'Your logged sessions are cleared. The program itself stays.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Start over', style: 'destructive', onPress: () => update((x) => ({ ...x, programLog: {}, program: x.program && { ...x.program, startedOn: date } })) },
+                { text: 'Start over', style: 'destructive', onPress: () => update((x) => ({ ...x, programLog: {}, programDraft: {}, program: x.program && { ...x.program, startedOn: date } })) },
               ])
             }
           />
@@ -207,7 +214,7 @@ export function ProgramCard() {
             onPress={() =>
               Alert.alert('Remove this program?', 'The program and your logged sessions are deleted.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Remove', style: 'destructive', onPress: () => update((x) => ({ ...x, program: undefined, programLog: {} })) },
+                { text: 'Remove', style: 'destructive', onPress: () => update((x) => ({ ...x, program: undefined, programLog: {}, programDraft: {} })) },
               ])
             }
           />
