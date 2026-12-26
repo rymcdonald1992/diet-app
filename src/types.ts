@@ -204,6 +204,7 @@ export type AppData = {
   reminders: Reminders;
   customReminders: CustomReminder[];
   workouts: Workout[];
+  sports: SportsCal; // sports read from Apple Calendar
   barcodeCache: Record<string, ScannedProduct>;
   health: HealthSync;
   bedLog: Record<string, string>; // night (evening date) -> ISO time you tapped "I'm in bed"
@@ -256,6 +257,16 @@ export type LockPending = {
 };
 
 /** Screen Time locks: apps stay locked from a deadline until the task is logged (see locks.ts). */
+/** Apple Calendar sports: every event in calendarId (optionally only titles containing one of words) is a sport that day. */
+export type SportsCal = {
+  calendarId: string;
+  calendarName: string;
+  words: string; // comma-separated; empty = every event in the calendar
+  days: Record<string, string[]>; // YYYY-MM-DD -> event titles
+  syncedAt: number;
+  noneWeeks: string[]; // Mondays of weeks you said have no sports
+};
+
 export type PhoneLocks = {
   enabled: boolean;
   mode: 'all' | 'chosen'; // lock every app except the allowed ones, or only the apps you picked
@@ -272,6 +283,8 @@ export type PhoneLocks = {
   fifteenEarlyDays: number[]; // weekdays (0 = Sunday) that use the early time
   fifteenLate: string; // "HH:MM" on the other days
   fifteenFrom: string; // YYYY-MM-DD the lock starts
+  sportsWeek?: boolean; // Mondays at sportsWeekTime: lock until this week's sports are in your calendar (or you say there are none)
+  sportsWeekTime?: string;
   walk?: boolean; // on days with no sport planned: lock from walkTime until today's steps reach walkSteps
   walkTime?: string;
   walkSteps?: number;
@@ -352,11 +365,12 @@ export const DEFAULT_DATA: AppData = {
     reportTime: '21:30',
   },
   customReminders: [],
+  sports: { calendarId: '', calendarName: '', words: '', days: {}, syncedAt: 0, noneWeeks: [] },
   workouts: [
   ],
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', sportsWeek: true, sportsWeekTime: '08:00', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
   reps: {},
 };

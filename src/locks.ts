@@ -12,7 +12,8 @@ import { isRxDay, nextRxDay } from './rx';
 import { programStatus } from './program';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
-import { waterDrunk, waterServingMl, workoutsOn } from './water';
+import { waterDrunk, waterServingMl } from './water';
+import { mondayOf, sportsOn, weekPlanned } from './sportsCalendar';
 
 export const LOCKED_APPS = 'locked_apps'; // picker selection: apps to lock ('chosen' mode)
 export const ALLOWED_APPS = 'allowed_apps'; // picker selection: apps that always stay open
@@ -112,11 +113,29 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       });
     }
   }
-  // Walk: on days with no sport planned, from walkTime until today's steps (Apple Health + exercise added
-  // without the watch) reach walkSteps. Sport days count as done, and the schedule skips ahead to the next day without one.
+  // Mondays: put this week's sports in Apple Calendar (or say there are none). Other days count as done until next Monday.
+  if (l.sportsWeek) {
+    const monday = weekdayOf(date) === 1;
+    const nextMon = addDays(mondayOf(date), 7);
+    out.push({
+      id: 'sportsweek',
+      hm: l.sportsWeekTime ?? '08:00',
+      emoji: '📅',
+      label: 'This week’s sports in your calendar',
+      done: !monday || weekPlanned(data, date),
+      nextDue: nextMon === addDays(date, 1) ? undefined : nextMon,
+      shieldTitle: '📅 Plan this week’s sports',
+      shieldBody: data.sports.calendarId
+        ? `Put this week’s sports in your “${data.sports.calendarName || 'Sports'}” calendar, then open My Diet to check (or tap No sports this week).`
+        : 'Open My Diet and connect Apple Calendar (Me tab, Sports calendar), then put this week’s sports in it.',
+      open: 'me',
+    });
+  }
+  // Walk: on days with no sport planned (Apple Calendar or the Workouts list), from walkTime until today's steps
+  // (Apple Health + exercise added without the watch) reach walkSteps. Sport days count as done, and the schedule skips ahead to the next day without one.
   if (l.walk) {
     const goal = l.walkSteps ?? 5000;
-    const sport = (d: string) => workoutsOn(data, d).length > 0;
+    const sport = (d: string) => sportsOn(data, d).length > 0;
     const steps = stepsOn(data, date) ?? 0;
     let nextDue: string | undefined;
     for (let d = addDays(date, 1), i = 0; i < 8; d = addDays(d, 1), i++)

@@ -7,6 +7,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
 import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy } from './src/health';
+import { applySportsDays, readSportsDays } from './src/sportsCalendar';
 import { applyPendingSelections, syncLocks } from './src/locks';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
@@ -67,6 +68,7 @@ function Root() {
   };
   useReminderSync();
   useHealthSync();
+  useSportsSync();
   useLockSync();
   useAutoBackup();
   useOtaUpdates();
@@ -132,6 +134,28 @@ function Root() {
 }
 
 /** Refreshes Apple Health numbers on launch, whenever the app comes back to the foreground, and every 5 minutes while it’s open. */
+/** Re-reads the Apple Calendar sports on start, whenever the app comes back, and every few minutes while it's open. */
+function useSportsSync() {
+  const { data, update } = useStore();
+  const latest = useRef(data.sports);
+  latest.current = data.sports;
+  const on = data.onboarded && !!data.sports.calendarId;
+  useEffect(() => {
+    if (!on) return;
+    const run = () =>
+      readSportsDays(latest.current)
+        .then((days) => days && update((d) => applySportsDays(d, days)))
+        .catch(() => {});
+    run();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    const timer = setInterval(() => AppState.currentState === 'active' && run(), HEALTH_REFRESH_MS);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [on, update]);
+}
+
 function useHealthSync() {
   const { data, update } = useStore();
   const connected = data.onboarded && data.health.connected;
@@ -199,7 +223,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts]);
+  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();

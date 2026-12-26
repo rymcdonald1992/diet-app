@@ -4,6 +4,7 @@ import { ProfileForm } from '../components/ProfileForm';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
 import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, prettyDate, today } from '../calc';
 import { WorkoutsCard } from '../components/WorkoutsCard';
+import { SportsCalendarCard } from '../components/SportsCalendarCard';
 import { HealthCard } from '../components/HealthCard';
 import { BurnCompareCard } from '../components/BurnCompareCard';
 import { DB_CREDIT } from '../foodDb';
@@ -130,6 +131,8 @@ export function MeScreen() {
           />
         )}
       </Card>
+
+      <SportsCalendarCard />
 
       <WorkoutsCard />
 

@@ -49,6 +49,13 @@
         }
       ],
       [
+        "expo-calendar",
+        {
+          "calendarPermission": "My Diet reads your Sports calendar to know which days you have a game or practice, for your walk and weekly planning locks.",
+          "remindersPermission": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Pick a photo or screenshot of a recipe or nutrition label so the app can read it.",

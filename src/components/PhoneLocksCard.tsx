@@ -224,9 +224,26 @@ export default function PhoneLocksCard() {
       </Row>
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>📅 Monday sports plan</Text>
+          <Sub>Mondays at {fmtHM(l.sportsWeekTime ?? '08:00')}, until this week’s sports are in your Sports calendar (Me tab) or you tap No sports this week</Sub>
+        </View>
+        <Switch value={!!l.sportsWeek} onValueChange={(v) => set({ sportsWeek: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {l.sportsWeek ? (
+        <Row style={{ justifyContent: 'space-between', paddingVertical: 4, paddingLeft: 12 }}>
+          <Text style={{ color: C.text, fontSize: 14 }}>Locks at</Text>
+          <Stepper
+            label={fmtHM(l.sportsWeekTime ?? '08:00')}
+            onMinus={() => hmToMin(l.sportsWeekTime ?? '08:00') > 5 * 60 && set({ sportsWeekTime: shiftTime(l.sportsWeekTime ?? '08:00', -30) })}
+            onPlus={() => hmToMin(l.sportsWeekTime ?? '08:00') < 20 * 60 && set({ sportsWeekTime: shiftTime(l.sportsWeekTime ?? '08:00', 30) })}
+          />
+        </Row>
+      ) : null}
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>🚶 Walk</Text>
           <Sub>
-            On days with no sport in your Workouts: at {fmtHM(l.walkTime ?? '14:00')}, until you’re at {(l.walkSteps ?? 5000).toLocaleString()} steps for the day
+            On days with no sport in your Sports calendar or Workouts: at {fmtHM(l.walkTime ?? '14:00')}, until you’re at {(l.walkSteps ?? 5000).toLocaleString()} steps for the day
           </Sub>
         </View>
         <Switch value={!!l.walk} onValueChange={(v) => set({ walk: v })} trackColor={{ true: C.primary }} />
