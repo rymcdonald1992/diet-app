@@ -54,6 +54,11 @@ export function SportsCalendarCard() {
     calendarAccess().then(setAccess);
   }, []);
 
+  // Show your calendars straight away when there's one to pick.
+  useEffect(() => {
+    if (access === 'granted' && (picking || !s.calendarId) && !cals) listCalendars().then(setCals, () => setCals([]));
+  }, [access, picking, s.calendarId, cals]);
+
   const loadCals = async () => {
     const list = await listCalendars().catch(() => []);
     setCals(list);
@@ -65,10 +70,9 @@ export function SportsCalendarCard() {
     const a = await calendarAccess(true);
     setAccess(a);
     if (a === 'granted') {
-      const list = await loadCals();
-      const sports = list.find((c) => c.title.trim().toLowerCase() === 'sports');
-      if (sports && !s.calendarId) choose(sports);
-      else setPicking(true);
+      // Always let you pick: iPhone only offers access to every calendar, but only the one you pick is read.
+      await loadCals();
+      setPicking(true);
     } else if (a === 'denied') {
       Alert.alert('Calendar access is off', 'Turn it on in the Settings app: Privacy & Security, Calendars, My Diet, Full Access.');
     }
@@ -107,7 +111,7 @@ export function SportsCalendarCard() {
     <Card>
       <H>📅 Sports calendar</H>
       <Sub style={{ marginBottom: 8 }}>
-        Every event in this Apple Calendar counts as a sport that day: no walk lock that day. On Mondays the phone locks until this week’s sports are in it.
+        Pick the Apple Calendar your sports are in. Every event in it counts as a sport that day: no walk lock that day. On Mondays the phone locks until this week’s sports are in it.
       </Sub>
 
       {access === 'unavailable' ? (
@@ -122,6 +126,8 @@ export function SportsCalendarCard() {
           </Row>
           {picking || !s.calendarId ? (
             <View style={{ marginVertical: 6 }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>Which calendar has your sports?</Text>
+              <Sub style={{ marginBottom: 4 }}>Tap it. My Diet only reads that one, so work meetings in your other calendars are ignored.</Sub>
               {(cals ?? []).map((c) => (
                 <Pressable key={c.id} onPress={() => choose(c)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }}>
                   <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: c.color }} />
