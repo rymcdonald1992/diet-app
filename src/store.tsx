@@ -63,12 +63,15 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     todoEmail: saved.todoEmail ?? '',
     weighEvery30: true,
     bed930: true,
+    todo915: true,
     health: { ...DEFAULT_DATA.health, ...(saved.health ?? {}), steps: saved.health?.steps ?? {}, active: saved.health?.active ?? {}, resting: saved.health?.resting ?? {}, sleep: saved.health?.sleep ?? {} },
     reminders: {
       ...DEFAULT_DATA.reminders,
       ...(saved.reminders ?? {}),
       // One-time switch to every 30 min, to leave room for other reminders (iPhone allows 64).
       ...(saved.weighEvery30 ? {} : { weighEvery: 30 }),
+      // One-time: the to-do list is due by 9:15 PM so it's sent before the 9:30 PM bedtime lock.
+      ...(!saved.todo915 && (saved.reminders?.todoBy ?? '') > '21:15' ? { todoBy: '21:15' } : {}),
       times: { ...DEFAULT_DATA.reminders.times, ...(saved.reminders?.times ?? {}) },
     },
   };

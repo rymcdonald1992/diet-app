@@ -221,6 +221,7 @@ export type AppData = {
   workSite: string; // the one website the Work tab opens (https://…), '' = not set
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)
+  todo915?: boolean; // one-time move of the to-do list deadline to 9:15 PM, before the bedtime lock (done)
   workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
 };
 
@@ -333,7 +334,7 @@ export const DEFAULT_DATA: AppData = {
     creatine: true,
     creatineTimes: ['10:00', '19:00'],
     todo: true,
-    todoBy: '22:00',
+    todoBy: '21:15',
     rx: true,
     rxStart: '2026-12-28',
     rxTime: '13:00',
