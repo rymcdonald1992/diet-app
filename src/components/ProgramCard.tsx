@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today, weightUnit } from '../calc';
 import { dayKey, lastTime, mergeDays, plannedSets, programStatus, targetReps } from '../program';
@@ -11,6 +11,7 @@ import { Bar, Button, C, Card, H, Row, s, Sub } from './ui';
 export function ProgramCard() {
   const { data, update } = useStore();
   const [busy, setBusy] = useState(false);
+  const [peek, setPeek] = useState(false);
   const unit = weightUnit(data.profile.units);
   const date = today();
   const st = programStatus(data, date);
@@ -71,7 +72,7 @@ export function ProgramCard() {
     );
   }
 
-  const { program, today: day, doneToday, done, total, weeks, finished } = st;
+  const { program, today: day, next, doneToday, done, total, weeks, finished } = st;
   const key = day ? dayKey(day) : '';
   // Every set is saved on the phone as you type it, so leaving the tab or closing the app loses nothing.
   const sets = data.programDraft?.[key] ?? (day ? startingSets(day, data.programLog[key]) : []);
@@ -188,6 +189,31 @@ export function ProgramCard() {
               ) : null}
             </>
           )}
+          {doneToday && next ? (
+            <View style={{ marginTop: 10, backgroundColor: C.bg, borderRadius: 12, padding: 12 }}>
+              <Pressable onPress={() => setPeek(!peek)} hitSlop={8}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, flex: 1 }}>
+                    👀 Tomorrow: Week {next.week} · Day {next.day}
+                    {next.title ? ` · ${next.title}` : ''}
+                  </Text>
+                  <Text style={{ color: C.primary, fontWeight: '600' }}>{peek ? 'Hide' : 'Show'}</Text>
+                </Row>
+              </Pressable>
+              {peek
+                ? next.exercises.map((e, i) => {
+                    const last = lastTime(data, e.name, next, unit);
+                    return (
+                      <View key={i} style={{ paddingTop: 8 }}>
+                        <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>{e.name}</Text>
+                        <Sub>{e.detail}</Sub>
+                        {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}
+                      </View>
+                    );
+                  })
+                : null}
+            </View>
+          ) : null}
         </View>
       ) : null}
       {busy ? (

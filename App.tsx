@@ -138,7 +138,9 @@ function Root() {
 function useSportsSync() {
   const { data, update } = useStore();
   const latest = useRef(data.sports);
-  latest.current = data.sports;
+  useEffect(() => {
+    latest.current = data.sports;
+  }, [data.sports]);
   const on = data.onboarded && !!data.sports.calendarId;
   useEffect(() => {
     if (!on) return;

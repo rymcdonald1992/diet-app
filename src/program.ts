@@ -16,6 +16,7 @@ export function mergeDays(old: ProgramDay[], add: ProgramDay[]): ProgramDay[] {
 export type ProgramStatus = {
   program: Program;
   today: ProgramDay | null; // done today (shown as done), else the next session
+  next: ProgramDay | null; // the next session not done yet (tomorrow's, once today's is done)
   doneToday: boolean;
   done: number;
   total: number;
@@ -34,6 +35,7 @@ export function programStatus(data: AppData, date: string): ProgramStatus | null
   return {
     program: p,
     today: doneTodayDay ?? next,
+    next,
     doneToday: !!doneTodayDay,
     done,
     total: days.length,
