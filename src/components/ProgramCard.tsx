@@ -72,7 +72,12 @@ export function ProgramCard() {
     );
   }
 
-  const { program, today: day, next, doneToday, done, total, weeks, finished } = st;
+  const { program, today: shown, next, doneToday: doneShown, done, total, weeks, finished } = st;
+  // Doing two in one day: after finishing one, "Do it today too" opens the next session right away.
+  const extra = data.programDouble === date && doneShown && !!next;
+  const day = extra ? next : shown;
+  const doneToday = extra ? false : doneShown;
+  const setDouble = (on: boolean) => update((x) => ({ ...x, programDouble: on ? date : undefined }));
   const key = day ? dayKey(day) : '';
   // Every set is saved on the phone as you type it, so leaving the tab or closing the app loses nothing.
   const sets = data.programDraft?.[key] ?? (day ? startingSets(day, data.programLog[key]) : []);
@@ -97,6 +102,7 @@ export function ProgramCard() {
       return {
         ...x,
         programDraft,
+        programDouble: undefined,
         programLog: { ...x.programLog, [key]: { date, sets: clean, weights: clean.map((ex) => ex[0]?.w ?? ''), reps: clean.map((ex) => ex[0]?.r ?? '') } },
       };
     });
@@ -123,7 +129,8 @@ export function ProgramCard() {
       ) : day ? (
         <View style={{ marginTop: 10 }}>
           <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>
-            {doneToday ? '✅ ' : ''}Week {day.week} of {weeks} · Day {day.day}
+            {doneToday ? '✅ ' : ''}
+            {extra ? 'Bonus session today: ' : ''}Week {day.week} of {weeks} · Day {day.day}
             {day.title ? ` · ${day.title}` : ''}
           </Text>
           {program.notes ? <Sub style={{ marginTop: 2 }}>{program.notes}</Sub> : null}
@@ -212,7 +219,11 @@ export function ProgramCard() {
                     );
                   })
                 : null}
+              <Button small kind="ghost" title="💪 Do it today too" onPress={() => setDouble(true)} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
             </View>
+          ) : null}
+          {extra ? (
+            <Button small kind="ghost" title="Not today: save it for tomorrow" onPress={() => setDouble(false)} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
           ) : null}
         </View>
       ) : null}
