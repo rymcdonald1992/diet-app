@@ -224,6 +224,7 @@ export type AppData = {
   workSite: string; // the one website the Work tab opens (https://…), '' = not set
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)
+  wakeSunOff?: boolean; // one-time: no wake-up alarm on Sunday mornings (done)
   bedFriSat?: boolean; // one-time: bedtime lock off on Friday and Saturday nights (done)
   todo915?: boolean; // one-time move of the to-do list deadline to 9:15 PM, before the bedtime lock (done)
   workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
@@ -266,6 +267,7 @@ export type WakeAlarm = {
   allowed: boolean; // you've allowed My Diet to set alarms
   time: string; // "HH:MM"
   steps: number;
+  offDays?: number[]; // mornings with no alarm (0 = Sunday … 6 = Saturday)
   ids: Record<string, string[]>; // "YYYY-MM-DD@HH:MM" -> scheduled alarm ids
   morning?: { date: string; from: string; steps: number }; // steps since `from` (30 min before the alarm) on `date`
 };

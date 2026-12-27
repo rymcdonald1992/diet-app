@@ -157,7 +157,7 @@ function useWakeSync() {
       clearTimeout(t);
       sub.remove();
     };
-  }, [go, data.wake.on, data.wake.allowed, data.wake.time, data.wake.steps, data.weighIns, data.wake.morning, update]);
+  }, [go, data.wake.on, data.wake.allowed, data.wake.time, data.wake.steps, data.wake.offDays, data.weighIns, data.wake.morning, update]);
 }
 
 /** Re-reads the Apple Calendar sports on start, whenever the app comes back, and every few minutes while it's open. */

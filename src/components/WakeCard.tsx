@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
-import { fmtHM, shiftTime, today } from '../calc';
+import { fmtHM, shiftTime, today, WEEKDAYS } from '../calc';
 import { applyHealthReading, readActiveEnergy } from '../health';
 import { useStore } from '../store';
 import { WakeAlarm } from '../types';
-import { allowAlarms, morningSteps, upOn, WAKE_EVERY_MIN, WAKE_FOR_MIN, wakeFrom, wakePending } from '../wake';
+import { allowAlarms, morningSteps, offOn, upOn, WAKE_EVERY_MIN, WAKE_FOR_MIN, wakeFrom, wakePending } from '../wake';
 import { Button, C, Card, Row, Stepper, Sub } from './ui';
 
 /** Reminders tab: the wake-up alarm's settings. */
@@ -49,8 +49,23 @@ export function WakeCard() {
               onPlus={() => w.steps < 2000 && set({ steps: w.steps + 100 })}
             />
           </Row>
+          <Text style={{ color: C.text, fontSize: 15, marginTop: 4 }}>Mornings off (tap to switch)</Text>
+          <Row style={{ gap: 6, flexWrap: 'wrap', marginTop: 4, marginBottom: 6 }}>
+            {WEEKDAYS.map((name, n) => {
+              const off = (w.offDays ?? []).includes(n);
+              return (
+                <Button
+                  key={n}
+                  small
+                  kind={off ? 'primary' : 'ghost'}
+                  title={`${name.slice(0, 3)}${off ? ' off' : ''}`}
+                  onPress={() => set({ offDays: off ? (w.offDays ?? []).filter((x) => x !== n) : [...(w.offDays ?? []), n].sort() })}
+                />
+              );
+            })}
+          </Row>
           <Sub>
-            {upOn(data, today()) ? '✅ You’re up today: the rest of today’s alarms are cancelled.' : `Steps since ${fmtHM(wakeFrom(data))}: ${morningSteps(data, today()).toLocaleString()}. Steps and weigh-ins before then don’t count.`} Tip: put your phone
+            {offOn(data, today()) ? '😴 No alarm today: sleep in.' : upOn(data, today()) ? '✅ You’re up today: the rest of today’s alarms are cancelled.' : `Steps since ${fmtHM(wakeFrom(data))}: ${morningSteps(data, today()).toLocaleString()}. Steps and weigh-ins before then don’t count.`} Tip: put your phone
             across the room. Last alarm {fmtHM(shiftTime(w.time, WAKE_FOR_MIN - WAKE_EVERY_MIN))}.
           </Sub>
         </>

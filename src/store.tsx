@@ -64,7 +64,9 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     workouts: saved.noSoccer ? (saved.workouts ?? []) : (saved.workouts ?? []).filter((w) => !w.id.startsWith('soccer-')),
     noSoccer: true,
     todoEmail: saved.todoEmail ?? '',
-    wake: { ...DEFAULT_DATA.wake, ...(saved.wake ?? {}), ids: saved.wake?.ids ?? {} },
+    // One-time, asked for directly (Dec 27): no wake-up alarm on Sunday mornings.
+    wake: { ...DEFAULT_DATA.wake, ...(saved.wake ?? {}), ids: saved.wake?.ids ?? {}, ...(!saved.wakeSunOff ? { offDays: [0] } : {}) },
+    wakeSunOff: true,
     sports: { ...DEFAULT_DATA.sports, ...(saved.sports ?? {}), days: saved.sports?.days ?? {}, noneWeeks: saved.sports?.noneWeeks ?? [] },
     weighEvery30: true,
     bed930: true,

@@ -2,7 +2,7 @@
 // silent mode. Each morning a chain rings every few minutes from wake.time for an hour, and the rest of the chain
 // is cancelled once you're up: today's weigh-in is logged or today's steps reach wake.steps.
 import { Platform } from 'react-native';
-import { addDays, hmToMin, shiftTime, today } from './calc';
+import { addDays, hmToMin, shiftTime, today, weekdayOf } from './calc';
 import type { AppData } from './types';
 
 type Kit = typeof import('expo-alarm-kit');
@@ -47,12 +47,15 @@ export function upOn(data: AppData, date: string): boolean {
   return weighed || morningSteps(data, date) >= data.wake.steps;
 }
 
+/** A morning with no alarm (sleep in). */
+export const offOn = (data: AppData, date: string) => (data.wake.offDays ?? []).includes(weekdayOf(date));
+
 /** Ringing now (or due to): it's wake time today, you're not up yet, and the hour of repeats isn't over. */
 export function wakePending(data: AppData, now = new Date()): boolean {
   if (!data.wake.on) return false;
   const mins = now.getHours() * 60 + now.getMinutes();
   const start = hmToMin(data.wake.time);
-  return mins >= start && mins < start + WAKE_FOR_MIN && !upOn(data, today());
+  return mins >= start && mins < start + WAKE_FOR_MIN && !offOn(data, today()) && !upOn(data, today());
 }
 
 /** Asks once for permission to set alarms (shows Apple's prompt the first time). */
@@ -89,7 +92,7 @@ export function syncWake(data: AppData): Promise<Record<string, string[]>> {
     const t = today();
     const start = hmToMin(data.wake.time);
     const want = new Set<string>();
-    if (data.wake.on) for (const d of [t, addDays(t, 1)]) if (!upOn(data, d)) want.add(`${d}@${data.wake.time}`);
+    if (data.wake.on) for (const d of [t, addDays(t, 1)]) if (!offOn(data, d) && !upOn(data, d)) want.add(`${d}@${data.wake.time}`);
     // Cancel chains that aren't wanted any more: you're up, it's off, the time changed, or the day's gone.
     for (const key of Object.keys(ids)) {
       if (want.has(key)) continue;
