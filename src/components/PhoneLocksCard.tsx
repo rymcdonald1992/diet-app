@@ -201,6 +201,26 @@ export default function PhoneLocksCard() {
               onPlus={() => hmToMin(l.bedEnd) < 9 * 60 && set({ bedEnd: shiftTime(l.bedEnd, 30) })}
             />
           </Row>
+          <Text style={{ color: C.text, fontSize: 14, marginTop: 4 }}>Nights off (tap to switch)</Text>
+          <Row style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+            {WEEKDAYS.map((name, n) => {
+              const off = (l.bedOffNights ?? []).includes(n);
+              return (
+                <Button
+                  key={n}
+                  small
+                  kind={off ? 'primary' : 'ghost'}
+                  title={`${name.slice(0, 3)}${off ? ' off' : ''}`}
+                  onPress={() => set({ bedOffNights: off ? (l.bedOffNights ?? []).filter((x) => x !== n) : [...(l.bedOffNights ?? []), n].sort() })}
+                />
+              );
+            })}
+          </Row>
+          <Sub style={{ marginTop: 4 }}>
+            {(l.bedOffNights ?? []).length
+              ? `No bedtime lock on ${(l.bedOffNights ?? []).map((n) => WEEKDAYS[n]).join(', ')} night${(l.bedOffNights ?? []).length > 1 ? 's' : ''} (until the next morning). Open My Diet once that day so it skips.`
+              : 'Every night. Pick a night (e.g. Sat) to skip it.'}
+          </Sub>
         </>
       )}
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>

@@ -194,25 +194,38 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       open: 'reps',
     });
   out.sort((a, b) => hmToMin(a.hm) - hmToMin(b.hm));
-  if (l.bedtime)
+  if (l.bedtime) {
+    // A night belongs to the evening it starts on: after midnight it's still the night before.
+    const off = l.bedOffNights ?? [];
+    const now = new Date();
+    const evening = date === today() && now.getHours() * 60 + now.getMinutes() < hmToMin(l.bedEnd) ? addDays(date, -1) : date;
+    const offTonight = off.includes(weekdayOf(evening));
+    let nextOn: string | undefined;
+    for (let d = addDays(evening, 1), i = 0; i < 7 && off.length < 7; d = addDays(d, 1), i++)
+      if (!off.includes(weekdayOf(d))) {
+        nextOn = d;
+        break;
+      }
     out.push({
       id: 'bedtime',
       hm: l.bedStart,
       end: l.bedEnd,
       emoji: '🌙',
       label: 'Bedtime',
-      done: false,
+      done: offTonight,
+      nextDue: offTonight ? nextOn : undefined,
       shieldTitle: '🌙 Bedtime',
       shieldBody: `Your phone’s locked until ${fmtHM(l.bedEnd)}. Put it down and get some sleep.`,
       open: 'today',
     });
+  }
   return out;
 }
 
 /** The checkpoints that are past their deadline and not done yet, plus a time window you're in (what's locking the phone now). */
 export function overdue(data: AppData, now = new Date()): Checkpoint[] {
   const mins = now.getHours() * 60 + now.getMinutes();
-  return lockCheckpoints(data).filter((c) => (c.end ? inWindow(c, mins) : !c.done && hmToMin(c.hm) <= mins));
+  return lockCheckpoints(data).filter((c) => (c.end ? !c.done && inWindow(c, mins) : !c.done && hmToMin(c.hm) <= mins));
 }
 
 // ---- native side ---------------------------------------------------------------------------------

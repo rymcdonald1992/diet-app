@@ -51,7 +51,10 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
       ...(saved.locks?.fifteenFrom === '2026-12-26' ? { fifteenFrom: '2026-12-25' } : {}),
       // One-time: the bedtime lock starts at 9:30 PM to wind down (only moved earlier, never later).
       ...(!saved.bed930 && saved.locks?.bedStart && saved.locks.bedStart > '21:30' ? { bedStart: '21:30' } : {}),
+      // One-time, asked for directly (Dec 27, 1 AM): Friday and Saturday nights off, starting that same night.
+      ...(!saved.bedFriSat ? { bedOffNights: [5, 6] } : {}),
     },
+    bedFriSat: true,
     reps: saved.reps ?? {},
     workSite: saved.workSite ?? '',
     todo: saved.todo ?? {},

@@ -64,6 +64,8 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('walkTime', later(a.walkTime ?? '14:00', b.walkTime ?? '14:00'));
   put('walkSteps', (b.walkSteps ?? 5000) < (a.walkSteps ?? 5000));
   put('bedtime', a.bedtime && !b.bedtime);
+  // A night off added is easier; one taken away is stricter.
+  put('bedOffNights', (b.bedOffNights ?? []).some((n) => !(a.bedOffNights ?? []).includes(n)));
   // Bedtime times: a later start or an earlier end is easier. Times before noon count as after midnight.
   const night = (t: string) => (hmToMin(t) < 720 ? hmToMin(t) + 1440 : hmToMin(t));
   put('bedStart', night(b.bedStart) > night(a.bedStart));
@@ -173,6 +175,7 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.repsEvening === false) out.push('reps finished lock off');
   if (p.locks?.creatine === false) out.push('creatine lock off');
   if (p.locks?.bedtime === false) out.push('bedtime lock off');
+  if (p.locks?.bedOffNights) out.push('new bedtime nights off');
   if (p.locks?.sportsWeek === false) out.push('Monday sports lock off');
   if (p.locks?.sportsWeekTime) out.push(`Monday sports lock at ${p.locks.sportsWeekTime}`);
   if (p.locks?.walk === false) out.push('walk lock off');

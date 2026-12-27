@@ -224,6 +224,7 @@ export type AppData = {
   workSite: string; // the one website the Work tab opens (https://…), '' = not set
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)
+  bedFriSat?: boolean; // one-time: bedtime lock off on Friday and Saturday nights (done)
   todo915?: boolean; // one-time move of the to-do list deadline to 9:15 PM, before the bedtime lock (done)
   workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
 };
@@ -303,6 +304,7 @@ export type PhoneLocks = {
   bedtime: boolean; // lock everything from bedStart until bedEnd (overnight), nothing unlocks it early
   bedStart: string;
   bedEnd: string;
+  bedOffNights?: number[]; // evenings (0 = Sunday … 6 = Saturday) the bedtime lock is off, e.g. [6] for Saturday night
 };
 
 /** One exercise as read from a daily reps screenshot. target is 0 when the screenshot doesn't show one. */
