@@ -1,7 +1,7 @@
 // Unit tests for the budget lock rule. Run: npx tsx --test scripts/budgetLock.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { budgetLockState, torontoNow } from '../src/budgetLock.ts';
+import { budgetLockFor, budgetLockState, completeDays, torontoNow } from '../src/budgetLock.ts';
 
 const at = (ymd, hm) => {
   const [h, m] = hm.split(':').map(Number);
@@ -46,4 +46,31 @@ test('Toronto time, not UTC', () => {
   assert.deepEqual(torontoNow(new Date('2026-12-29T03:00:00Z')), { ymd: '2026-12-28', mins: 22 * 60 });
   // summer: UTC−4. 2026-07-01 22:29 UTC = 6:29 pm Toronto
   assert.deepEqual(torontoNow(new Date('2026-07-01T22:29:00Z')), { ymd: '2026-07-01', mins: 18 * 60 + 29 });
+});
+
+const accts = [
+  { id: 'amex', name: 'Amex Cobalt', added: '2026-12-01' },
+  { id: 'rbc', name: 'RBC Chequing', added: '2026-12-01' },
+  { id: 'ws', name: 'Wealthsimple', added: '2026-12-28' },
+];
+const rec = (ymd, ...ids) => ({ ymd, uploaded_at: '', files: 1, added: 1, accounts: ids });
+
+test('every account: a day counts only when all accounts are uploaded', () => {
+  const ups = { '2026-12-28': rec('2026-12-28', 'amex', 'rbc') };
+  const s = budgetLockFor(ups, accts, at('2026-12-28', '19:00'));
+  assert.equal(s.status, 'locked');
+  assert.match(s.reason, /Still to upload: Wealthsimple/);
+  const all = { '2026-12-28': rec('2026-12-28', 'amex', 'rbc', 'ws') };
+  assert.equal(budgetLockFor(all, accts, at('2026-12-28', '19:00')).status, 'uploaded');
+});
+
+test('every account: one account missed yesterday carries over to this morning', () => {
+  const ups = { '2026-12-27': rec('2026-12-27', 'amex'), '2026-12-26': rec('2026-12-26', 'amex', 'rbc') };
+  assert.equal(budgetLockFor(ups, accts.slice(0, 2), at('2026-12-28', '08:00')).status, 'locked');
+});
+
+test('every account: an account added today is not owed for earlier days', () => {
+  const ups = { '2026-12-27': rec('2026-12-27', 'amex', 'rbc') };
+  assert.deepEqual(Object.keys(completeDays(ups, accts)), ['2026-12-27']);
+  assert.equal(budgetLockFor(ups, accts, at('2026-12-28', '08:00')).status, 'due');
 });

@@ -42,7 +42,33 @@ export function dayBefore(ymd: string): string {
   return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
-/** The lock state for the given Toronto date and time, from the dates that have an upload. */
+type UploadRec = { accounts?: string[] } | undefined;
+
+/**
+ * Days that count as uploaded: every account has been uploaded that day. Accounts added later don't count against
+ * earlier days (an account is due from the day it was added). Older records without a per-account list count as done.
+ */
+export function completeDays(uploads: Record<string, UploadRec>, accounts: { id: string; added?: string }[]): Record<string, true> {
+  const out: Record<string, true> = {};
+  for (const [ymd, rec] of Object.entries(uploads)) {
+    if (!rec) continue;
+    if (!rec.accounts) {
+      out[ymd] = true;
+      continue;
+    }
+    const due = accounts.filter((a) => (a.added ?? '') <= ymd);
+    if (due.length ? due.every((a) => rec.accounts!.includes(a.id)) : rec.accounts.length > 0) out[ymd] = true;
+  }
+  return out;
+}
+
+/** Accounts still to upload today. */
+export function missingToday(uploads: Record<string, UploadRec>, accounts: { id: string; name: string; added?: string }[], ymd: string): string[] {
+  const done = uploads[ymd]?.accounts ?? [];
+  return accounts.filter((a) => (a.added ?? '') <= ymd && !done.includes(a.id)).map((a) => a.name);
+}
+
+/** The lock state for the given Toronto date and time, from the days that count as uploaded (see completeDays). */
 export function budgetLockState(uploads: Record<string, unknown>, now: { ymd: string; mins: number }): BudgetLockState {
   if (uploads[now.ymd]) return { status: 'uploaded', pill: 'Uploaded today', reason: 'Today’s screenshots are uploaded.' };
   if (now.mins >= BUDGET_DUE_MIN)
@@ -51,4 +77,16 @@ export function budgetLockState(uploads: Record<string, unknown>, now: { ymd: st
   if (ever && !uploads[dayBefore(now.ymd)])
     return { status: 'locked', pill: 'Locked', reason: 'Yesterday’s budget upload was missed. Upload today’s screenshots to unlock.' };
   return { status: 'due', pill: 'Due by 6:30 pm', reason: 'Upload today’s screenshots by 6:30 pm.' };
+}
+
+/** The lock state counting a day only once every account is uploaded, with the accounts still to do in the reason. */
+export function budgetLockFor(
+  uploads: Record<string, UploadRec>,
+  accounts: { id: string; name: string; added?: string }[],
+  now: { ymd: string; mins: number },
+): BudgetLockState {
+  const st = budgetLockState(completeDays(uploads, accounts), now);
+  if (st.status === 'uploaded') return st;
+  const left = missingToday(uploads, accounts, now.ymd);
+  return left.length && uploads[now.ymd] ? { ...st, reason: `${st.reason} Still to upload: ${left.join(', ')}.` } : st;
 }

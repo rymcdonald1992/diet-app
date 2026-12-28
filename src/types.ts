@@ -422,6 +422,7 @@ export type BudgetAccount = {
   id: string;
   name: string;
   card: BudgetCard;
+  added?: string; // YYYY-MM-DD it was added: due every day from then
   kind?: 'credit' | 'bank'; // credit card: purchases raise the balance; bank account: they lower it
   opening?: { date: string; balance: number }; // balance at the end of `date`; later transactions are added to it
   lastCheck?: BalanceCheck;

@@ -63,7 +63,7 @@ The **Budget** tab tracks spending from your card and bank apps. Everything stay
 - **Categories and rules:** change a transaction's category (or add your own); tap **Always** to make a rule for merchants like it. Rules apply to new uploads and to the ones already saved.
 - **Balance check:** Claude also reads the account balance shown in the screenshot, and My Diet compares it with a starting balance plus every saved transaction since. A gap means something is missing.
 - **Budgets:** a monthly budget per category; bars turn amber at 85% and red when over. "Payment" (payments to the card) isn't spending.
-- **Lock (Toronto time):** uploaded today → open. Otherwise from 6:30 pm the whole app shows only the upload screen (and Screen Time locks the phone), and a missed day locks from the next morning. Tests: `npx tsx --test scripts/budgetLock.test.mjs scripts/budget.test.mjs`.
+- **Lock (Toronto time):** every account uploaded today → open (an account is due from the day it was added). Otherwise from 6:30 pm the whole app shows only the upload screen (and Screen Time locks the phone), and a missed day locks from the next morning. Tests: `npx tsx --test scripts/budgetLock.test.mjs scripts/budget.test.mjs`.
 
 ## Running it on your iPhone
 

@@ -26,7 +26,7 @@ import { WorkScreen } from './src/screens/WorkScreen';
 import { FifteenScreen } from './src/screens/FifteenScreen';
 import { BudgetScreen } from './src/screens/BudgetScreen';
 import { BudgetLockScreen } from './src/components/BudgetLockScreen';
-import { budgetLockState, BudgetLockState, torontoNow } from './src/budgetLock';
+import { budgetLockFor, BudgetLockState, torontoNow } from './src/budgetLock';
 import { logWeight, setTaskDone } from './src/tasks';
 import { setMealSkipped } from './src/actions';
 import { Meal } from './src/types';
@@ -156,7 +156,7 @@ function useBudgetLock(): BudgetLockState | null {
     };
   }, []);
   if (!data.onboarded || !data.locks.budget) return null;
-  const state = budgetLockState(data.budget_uploads, torontoNow());
+  const state = budgetLockFor(data.budget_uploads, data.budget_accounts, torontoNow());
   return state.status === 'locked' ? state : null;
 }
 
@@ -276,7 +276,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads]);
+  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();

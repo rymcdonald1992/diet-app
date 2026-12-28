@@ -4,7 +4,7 @@ import { AccountForm, CategoryPicker } from '../components/BudgetBits';
 import { BudgetUpload } from '../components/BudgetUpload';
 import { Bar, Button, C, Card, H, Row, s, Sub } from '../components/ui';
 import { applyRuleToAll, balanceStatus, fmtMoney, recheck, resetOpening, merchantNorm, monthLabel, monthSpend, monthTxns, ruleTextFor, shiftMonth, spendCategories } from '../budget';
-import { budgetLockState, torontoNow } from '../budgetLock';
+import { budgetLockFor, torontoNow } from '../budgetLock';
 import { prettyDate, uid } from '../calc';
 import { useStore } from '../store';
 import { AppData, BudgetAccount, BudgetRule, BudgetTxn } from '../types';
@@ -40,7 +40,7 @@ export function BudgetScreen() {
 
 function StatusPill() {
   const { data } = useStore();
-  const lock = budgetLockState(data.budget_uploads, torontoNow());
+  const lock = budgetLockFor(data.budget_uploads, data.budget_accounts, torontoNow());
   const pill = lock.status === 'uploaded' ? { bg: C.primarySoft, fg: C.primary } : lock.status === 'due' ? { bg: '#FEF3C7', fg: '#B45309' } : { bg: C.dangerSoft, fg: C.danger };
   return (
     <View style={{ backgroundColor: pill.bg, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}>
@@ -86,7 +86,7 @@ function Overview({ month, setMonth, onOpen }: MonthProps & { onOpen: (id: strin
 
       <Card>
         <H>🏦 Accounts</H>
-        <Sub style={{ marginBottom: 6 }}>Tap an account to upload its screenshots and see its transactions. Upload by 6:30 pm each day.</Sub>
+        <Sub style={{ marginBottom: 6 }}>Tap an account to upload its screenshots and see its transactions. Every account needs an upload by 6:30 pm each day.</Sub>
         {data.budget_accounts.map((a) => {
           const spent = monthSpend(data.budget_transactions, month, a.id).total;
           return (

@@ -10,6 +10,7 @@ import { Platform } from 'react-native';
 import { addDays, fmtHM, hmToMin, shiftTime, stepsOn, today, weekdayOf } from './calc';
 import { isRxDay, nextRxDay } from './rx';
 import { programStatus } from './program';
+import { completeDays } from './budgetLock';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
 import { waterDrunk, waterServingMl } from './water';
@@ -115,7 +116,7 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
   }
   // Budget: 6:30 pm until today's screenshots are uploaded, and the morning after a missed day.
   if (l.budget) {
-    const ups = data.budget_uploads ?? {};
+    const ups = completeDays(data.budget_uploads ?? {}, data.budget_accounts ?? []);
     const upToday = !!ups[date];
     const ever = Object.keys(ups).some((k) => k < date);
     out.push({
@@ -125,7 +126,7 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       label: 'Budget screenshots',
       done: upToday,
       shieldTitle: '💳 Upload your budget screenshots',
-      shieldBody: 'Screenshot your Amex, RBC and Wealthsimple transactions, then upload them on the Budget tab in My Diet.',
+      shieldBody: 'Upload today’s screenshots for every account on the Budget tab in My Diet.',
       open: 'budget',
     });
     // Carry-over: starts when bedtime ends (or at midnight), only on a day after a missed one. Uploading today means
@@ -139,7 +140,7 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       done: upToday || !ever || !!ups[addDays(date, -1)],
       nextDue: upToday ? addDays(date, 2) : !ever ? addDays(date, 366) : undefined,
       shieldTitle: '💳 Yesterday’s budget upload was missed',
-      shieldBody: 'Upload today’s Amex, RBC and Wealthsimple screenshots on the Budget tab in My Diet to unlock.',
+      shieldBody: 'Upload today’s screenshots for every account on the Budget tab in My Diet to unlock.',
       open: 'budget',
     });
   }

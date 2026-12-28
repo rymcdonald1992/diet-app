@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { allCategories, BUDGET_CARDS } from '../budget';
+import { torontoNow } from '../budgetLock';
 import { uid } from '../calc';
 import { useStore } from '../store';
 import { BudgetAccount, BudgetCard } from '../types';
@@ -13,7 +14,7 @@ export function AccountForm({ onDone }: { onDone?: (a: BudgetAccount) => void })
   const [card, setCard] = useState<BudgetCard>('Amex');
   const [kind, setKind] = useState<'credit' | 'bank'>('credit');
   const add = () => {
-    const a: BudgetAccount = { id: uid(), name: name.trim(), card, kind };
+    const a: BudgetAccount = { id: uid(), name: name.trim(), card, kind, added: torontoNow().ymd };
     update((d) => ({ ...d, budget_accounts: [...d.budget_accounts, a] }));
     setName('');
     onDone?.(a);
