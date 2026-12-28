@@ -265,9 +265,14 @@ function Overview({ month, setMonth, onOpen, header, scope, setScope }: MonthPro
           <Card>
             <H>{SCOPE_LABEL[scope]} categories</H>
             <Sub style={{ marginBottom: 6 }}>Monthly {SCOPE_LABEL[scope].toLowerCase()} budget per category. Payments to your cards aren’t counted as spending.</Sub>
-            {cats.map((c) => (
-              <CategoryRow key={`${scope}:${c}:${budgets[c] ?? 0}`} cat={c} spent={byCat[c] ?? 0} budget={budgets[c] ?? 0} scope={scope} />
-            ))}
+            {cats
+              .filter((c) => (budgets[c] ?? 0) > 0 || txns.some((t) => t.category === c))
+              .map((c) => (
+                <CategoryRow key={`${scope}:${c}:${budgets[c] ?? 0}`} cat={c} spent={byCat[c] ?? 0} budget={budgets[c] ?? 0} scope={scope} />
+              ))}
+            {cats.some((c) => !((budgets[c] ?? 0) > 0 || txns.some((t) => t.category === c))) ? (
+              <Sub style={{ marginTop: 6 }}>Categories with no spending this month and no budget are hidden. Set a budget for any of them in Categories.</Sub>
+            ) : null}
           </Card>
 
           <RulesCard />
