@@ -570,10 +570,12 @@ function GroupRow({ g, names }: { g: ReviewGroup; names: Record<string, string> 
   const ready = g.txns.every((t) => t.scope);
   const setCat = (c: string) => {
     setPicking(false);
+    const before = new Map(g.txns.map((t) => [t.id, t]));
     update((d) => ({ ...d, budget_transactions: d.budget_transactions.map((x) => (ids.has(x.id) ? withCategory(x, c) : x)) }));
     Alert.alert('Make it a rule?', `Always put merchants containing “${g.name}” in ${c}? This also updates ones already saved.`, [
-      { text: 'Just these', style: 'cancel' },
+      { text: 'Just these' },
       { text: 'Always', onPress: () => update((d) => withRule(d, g.name, c, groupScope)) },
+      { text: 'Cancel', style: 'cancel', onPress: () => update((d) => ({ ...d, budget_transactions: d.budget_transactions.map((x) => before.get(x.id) ?? x) })) },
     ]);
   };
   const dates = g.txns.map((t) => t.date).sort();
@@ -850,8 +852,9 @@ function TxnRow({ t, accountName, review }: { t: BudgetTxn; accountName?: string
     const match = ruleTextFor(t.merchant);
     const sc = t.scope;
     Alert.alert('Make it a rule?', `Always put merchants containing “${match}” in ${c}${sc ? ` (${SCOPE_LABEL[sc]})` : ''}? This also updates ones already saved.`, [
-      { text: 'Just this one', style: 'cancel' },
+      { text: 'Just this one' },
       { text: 'Always', onPress: () => update((d) => withRule(d, match, c, sc)) },
+      { text: 'Cancel', style: 'cancel', onPress: () => update((d) => ({ ...d, budget_transactions: d.budget_transactions.map((x) => (x.id === t.id ? t : x)) })) },
     ]);
   };
   const remove = () =>
