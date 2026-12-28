@@ -228,6 +228,7 @@ export type AppData = {
   budget_settings: BudgetSettings;
   budget_accounts: BudgetAccount[];
   budget_rules: BudgetRule[];
+  budgetLourdesBack?: boolean; // one-time: Lourdes transactions sent back to review for the rental scopes
   budgetIncomeSplit?: boolean; // one-time: the old "Income" category split into Business/Personal income
   budgetIncomeSet?: boolean; // one-time: deposits already waiting for review got their income default
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
@@ -418,7 +419,7 @@ export type BudgetTxn = {
   category: string;
   pending: boolean;
   reviewed?: boolean; // accepted on the Budget tab (new uploads start unreviewed)
-  scope?: BudgetScope; // personal or business; must be set before it can be accepted
+  scope?: BudgetScope; // personal, business or a rental; must be set before it can be accepted
   created_at: string; // ISO time
 };
 export type BudgetUpload = { ymd: string; uploaded_at: string; files: number; added: number; accounts?: string[] };
@@ -437,6 +438,6 @@ export type BudgetAccount = {
 export type BalanceCheck = { at: string; read: number; expected: number; expectedPosted: number };
 /** Transactions whose merchant contains `match` (letters and digits only, any case) get `category`. */
 export type BudgetRule = { id: string; match: string; category: string; scope?: BudgetScope };
-export type BudgetScope = 'personal' | 'business';
+export type BudgetScope = 'personal' | 'business' | 'lourdes' | 'newstreet'; // the two rentals
 // categories = your own, added to the built-in list; order = the full list once you've edited it (without Payment)
-export type BudgetSettings = { budgets: Record<string, number>; businessBudgets?: Record<string, number>; categories: string[]; order?: string[] }; // budgets = personal
+export type BudgetSettings = { budgets: Record<string, number>; businessBudgets?: Record<string, number>; scopeBudgets?: Partial<Record<BudgetScope, Record<string, number>>>; categories: string[]; order?: string[] }; // budgets = personal; scopeBudgets = rentals

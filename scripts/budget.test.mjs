@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canUndo, trackBudget, undoBudget } from '../src/budgetHistory.ts';
-import { splitIncome, withCategory, setScopeRemember, monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { lourdesBack, setBudgetFor, budgetsFor, splitIncome, withCategory, setScopeRemember, monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -158,7 +158,7 @@ test('category editor: rename follows transactions, rules and budget; delete mov
   assert.equal(deleteCategory(base, 'Payment'), base);
   const added = addCategory(base, 'Kids');
   const list = allCategories(added.budget_settings);
-  assert.equal(list[list.length - 5], 'Kids'); // before Other, the two income categories and Payment
+  assert.equal(list[list.length - 6], 'Kids'); // before Other, the two income categories and Payment
   assert.equal(list.at(-1), 'Payment');
   const moved = moveCategory(added, 'Kids', -1);
   assert.equal(allCategories(moved.budget_settings).indexOf('Kids'), list.indexOf('Kids') - 1);
@@ -278,4 +278,22 @@ test('income split: old "Income" goes back to review as Business or Personal inc
   assert.equal(monthIncome(d.budget_transactions, '2026-12', 'personal'), 50);
   assert.equal(withCategory(d.budget_transactions[2], 'Personal income').scope, 'personal');
   assert.equal(withCategory(d.budget_transactions[0], 'Personal income').scope, 'personal');
+});
+
+test('rentals: Lourdes and New Street are their own scopes with their own budgets; Lourdes items go back to review', () => {
+  const t = addImageRows([], [row('2026-12-01', 'Lourdes condo fees', 300), row('2026-12-02', 'Home Depot', 80), row('2026-12-03', 'Rent e-transfer', -1800)], [], 't').txns;
+  const marked = t.map((x) => ({ ...x, reviewed: true, scope: 'business' }));
+  const back = lourdesBack(marked);
+  assert.deepEqual(toReview(back).map((x) => x.merchant), ['Lourdes condo fees']);
+  assert.equal(back[0].scope, undefined);
+  const placed = [{ ...marked[0], scope: 'lourdes' }, { ...marked[1], scope: 'newstreet' }, { ...withCategory(marked[2], 'Rental income'), scope: 'newstreet' }];
+  assert.equal(monthSpend(placed, '2026-12', undefined, 'lourdes').total, 300);
+  assert.equal(monthSpend(placed, '2026-12', undefined, 'newstreet').total, 80);
+  assert.equal(monthIncome(placed, '2026-12', 'newstreet'), 1800);
+  assert.equal(withCategory(marked[2], 'Rental income').scope, undefined); // a business item made Rental income needs a rental picked
+  let st = setBudgetFor({ budgets: {}, categories: [] }, 'lourdes', 'Home', 250);
+  st = setBudgetFor(st, 'personal', 'Home', 100);
+  assert.equal(budgetsFor(st, 'lourdes').Home, 250);
+  assert.equal(budgetsFor(st, 'newstreet').Home, undefined);
+  assert.equal(budgetsFor(st, 'personal').Home, 100);
 });

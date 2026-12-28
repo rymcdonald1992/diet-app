@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { addCategory, allCategories, BUDGET_CARDS } from '../budget';
+import { addCategory, allCategories, BUDGET_CARDS, SCOPE_COLOR, SCOPE_EMOJI, SCOPE_LABEL, SCOPES } from '../budget';
 import { torontoNow } from '../budgetLock';
 import { uid } from '../calc';
 import { useStore } from '../store';
@@ -39,15 +39,7 @@ export function AccountForm({ onDone }: { onDone?: (a: BudgetAccount) => void })
         />
       </View>
       <View style={{ marginTop: 8 }}>
-        <Segmented
-          options={[
-            { value: 'ask' as const, label: 'Ask each time' },
-            { value: 'personal' as const, label: 'Personal' },
-            { value: 'business' as const, label: 'Business' },
-          ]}
-          value={scope}
-          onChange={setScope}
-        />
+        <ScopePicker before={[{ value: 'ask' as const, label: 'Ask each time' }]} value={scope} onChange={setScope} />
       </View>
       <Button title="+ Add account" onPress={add} disabled={!name.trim()} style={{ marginTop: 8 }} />
     </View>
@@ -93,21 +85,45 @@ export function CategoryPicker({ visible, title, current, onPick, onClose }: { v
   );
 }
 
-/** Personal | Business pills. Unset shows both outlined, so it's clear one still has to be picked. */
+/** Personal | Business | Lourdes | New Street pills. Unset shows them outlined in amber, so it's clear one still has to be picked. */
 export function ScopeChips({ value, onChange, mixed }: { value?: BudgetScope; onChange: (s: BudgetScope) => void; mixed?: boolean }) {
-  const pill = (sc: BudgetScope, label: string) => {
-    const on = !mixed && value === sc;
-    const color = sc === 'business' ? '#7C3AED' : '#2563EB';
-    return (
-      <Pressable
-        key={sc}
-        onPress={() => onChange(sc)}
-        hitSlop={4}
-        style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderColor: on ? color : value || mixed ? C.line : '#F59E0B', backgroundColor: on ? color : 'transparent' }}
-      >
-        <Text style={{ fontSize: 12, fontWeight: '700', color: on ? '#fff' : C.sub }}>{label}</Text>
-      </Pressable>
-    );
-  };
-  return <View style={{ flexDirection: 'row', gap: 6 }}>{[pill('personal', 'Personal'), pill('business', 'Business')]}</View>;
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {SCOPES.map((sc) => {
+        const on = !mixed && value === sc;
+        const color = SCOPE_COLOR[sc];
+        return (
+          <Pressable
+            key={sc}
+            onPress={() => onChange(sc)}
+            hitSlop={4}
+            style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderColor: on ? color : value || mixed ? C.line : '#F59E0B', backgroundColor: on ? color : 'transparent' }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '700', color: on ? '#fff' : C.sub }}>{SCOPE_LABEL[sc]}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A wrapping row of choices: the four scopes (with emoji) plus any extra options, e.g. "Ask each time". */
+export function ScopePicker<V extends string>({ value, onChange, before = [], after = [], suffix = '' }: { value: V | BudgetScope; onChange: (v: V | BudgetScope) => void; before?: { value: V; label: string }[]; after?: { value: V; label: string }[]; suffix?: string }) {
+  const opts: { value: V | BudgetScope; label: string; color: string }[] = [
+    ...before.map((o) => ({ ...o, color: C.text })),
+    ...SCOPES.map((sc) => ({ value: sc, label: `${SCOPE_EMOJI[sc]} ${SCOPE_LABEL[sc]}${suffix}`, color: SCOPE_COLOR[sc] })),
+    ...after.map((o) => ({ ...o, color: C.text })),
+  ];
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {opts.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable key={o.value} onPress={() => onChange(o.value)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1.5, borderColor: on ? o.color : C.line, backgroundColor: on ? o.color : C.card }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: on ? '#fff' : C.text }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 }

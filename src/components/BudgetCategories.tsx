@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { NON_SPEND, addCategory, allCategories, budgetsFor, budgetsKey, deleteCategory, FIXED_CATEGORIES, fmtMoney, moveCategory, renameCategory, SCOPE_LABEL } from '../budget';
+import { NON_SPEND, addCategory, allCategories, budgetsFor, setBudgetFor, deleteCategory, FIXED_CATEGORIES, fmtMoney, moveCategory, renameCategory, SCOPE_LABEL } from '../budget';
 import { BudgetScope } from '../types';
 import { useStore } from '../store';
-import { Button, C, Card, H, Row, s, Segmented, Sub } from './ui';
+import { Button, C, Card, H, Row, s, Sub } from './ui';
+import { ScopePicker } from './BudgetBits';
 
 /** Add, rename, reorder and delete categories, and set each one's monthly budget. */
 export function BudgetCategories() {
@@ -26,17 +27,11 @@ export function BudgetCategories() {
       <Card>
         <H>🗂️ Categories</H>
         <Sub style={{ marginBottom: 6 }}>
-          Rename one and its transactions, rules and budget follow. Delete one and its transactions move to Other. “Other”, “Business income”, “Personal income” and “Payment” always stay.
+          Rename one and its transactions, rules and budget follow. Delete one and its transactions move to Other. “Other”, the income categories and “Payment” always stay.
         </Sub>
         <View style={{ marginBottom: 6 }}>
-          <Segmented
-            options={[
-              { value: 'personal' as const, label: '🏠 Personal budgets' },
-              { value: 'business' as const, label: '💼 Business budgets' },
-            ]}
-            value={scope}
-            onChange={setScope}
-          />
+          <Sub style={{ marginBottom: 4 }}>Budgets for:</Sub>
+          <ScopePicker value={scope} onChange={(v) => setScope(v as BudgetScope)} />
         </View>
         {cats.map((c, i) => (
           <CategoryEditRow
@@ -82,7 +77,7 @@ function CategoryEditRow({ cat, count, rules, budget, first, last, scope }: { ca
   };
   const saveBudget = () => {
     const v = Math.max(0, Math.round((parseFloat(amount.replace(/[^0-9.]/g, '')) || 0) * 100) / 100);
-    update((d) => ({ ...d, budget_settings: { ...d.budget_settings, [budgetsKey(scope)]: { ...budgetsFor(d.budget_settings, scope), [cat]: v } } }));
+    update((d) => ({ ...d, budget_settings: setBudgetFor(d.budget_settings, scope, cat, v) }));
   };
   const arrow = (label: string, onPress: () => void, off: boolean) => (
     <Pressable onPress={onPress} disabled={off} hitSlop={6} style={{ paddingHorizontal: 6, opacity: off ? 0.25 : 1 }}>

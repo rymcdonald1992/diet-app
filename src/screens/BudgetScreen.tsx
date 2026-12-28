@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { AccountForm, CategoryPicker, ScopeChips } from '../components/BudgetBits';
+import { AccountForm, CategoryPicker, ScopeChips, ScopePicker } from '../components/BudgetBits';
 import { BudgetUpload } from '../components/BudgetUpload';
 import { BudgetCategories } from '../components/BudgetCategories';
 import { Bar, Button, C, Card, H, Row, s, Sub, Segmented } from '../components/ui';
@@ -25,12 +25,12 @@ import {
   monthIncome,
   moneyInOf,
   budgetsFor,
-  budgetsKey,
+  setBudgetFor,
+  isIncomeCat,
   SCOPE_LABEL,
   setScopeRemember,
   withCategory,
   allCategories,
-  incomeScopeOf,
 } from '../budget';
 import { budgetLockFor, torontoNow } from '../budgetLock';
 import { prettyDate, uid } from '../calc';
@@ -221,14 +221,7 @@ function Overview({ month, setMonth, onOpen, header, scope, setScope }: MonthPro
       ) : (
         <>
           <View style={{ marginBottom: 12 }}>
-            <Segmented
-              options={[
-                { value: 'personal' as const, label: '🏠 Personal' },
-                { value: 'business' as const, label: '💼 Business' },
-              ]}
-              value={scope}
-              onChange={setScope}
-            />
+            <ScopePicker value={scope} onChange={setScope} />
           </View>
           <Card>
             <MonthSwitcher month={month} setMonth={setMonth} />
@@ -366,12 +359,9 @@ function AccountScreen({ account, month, setMonth, onBack }: MonthProps & { acco
         {account.kind === 'bank' ? (
           <>
             <Sub style={{ marginTop: 10, marginBottom: 6 }}>Money coming in (deposits, e-transfers) starts as:</Sub>
-            <Segmented
-              options={[
-                { value: 'business' as const, label: 'Business income' },
-                { value: 'personal' as const, label: 'Personal income' },
-                { value: 'none' as const, label: 'Not income' },
-              ]}
+            <ScopePicker
+              suffix=" income"
+              after={[{ value: 'none' as const, label: 'Not income' }]}
               value={moneyInOf(account) ?? 'none'}
               onChange={(v) => update((d) => ({ ...d, budget_accounts: d.budget_accounts.map((a) => (a.id === account.id ? { ...a, moneyIn: v } : a)) }))}
             />
@@ -379,12 +369,8 @@ function AccountScreen({ account, month, setMonth, onBack }: MonthProps & { acco
           </>
         ) : null}
         <Sub style={{ marginTop: 10, marginBottom: 6 }}>Spending from this account starts as:</Sub>
-        <Segmented
-          options={[
-            { value: 'ask' as const, label: 'Ask each time' },
-            { value: 'personal' as const, label: 'Personal' },
-            { value: 'business' as const, label: 'Business' },
-          ]}
+        <ScopePicker
+          before={[{ value: 'ask' as const, label: 'Ask each time' }]}
           value={account.scope ?? 'ask'}
           onChange={(v) =>
             update((d) => ({
@@ -547,7 +533,7 @@ function ReviewCard({ txns, names }: { txns: BudgetTxn[]; names: Record<string, 
         <H>📥 To review ({txns.length})</H>
       </Row>
       <Sub style={{ marginBottom: 6 }}>
-        Mark each one Personal or Business, check its category, and tap Accept. Similar merchants are grouped so you can set the category and accept them together. Once this list is clear, your budget results
+        Mark each one Personal, Business, Lourdes or New Street, check its category, and tap Accept. Similar merchants are grouped so you can set the category and accept them together. Once this list is clear, your budget results
         for the month show.
       </Sub>
       {shown.map((g) =>
@@ -559,10 +545,10 @@ function ReviewCard({ txns, names }: { txns: BudgetTxn[]; names: Record<string, 
         kind="ghost"
         title={
           !ready.length
-            ? 'Mark Personal or Business to accept'
+            ? 'Mark each one first'
             : confirmAll
               ? `Tap again to accept ${ready.length} as they are`
-              : `Accept all ${ready.length} marked Personal/Business${ready.length < txns.length ? ` (${txns.length - ready.length} still to mark)` : ''}`
+              : `Accept all ${ready.length} marked${ready.length < txns.length ? ` (${txns.length - ready.length} still to mark)` : ''}`
         }
         disabled={!ready.length}
         onPress={() => (confirmAll ? acceptAll() : setConfirmAll(true))}
@@ -623,7 +609,7 @@ function GroupRow({ g, names }: { g: ReviewGroup; names: Record<string, string> 
             hitSlop={8}
             style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, backgroundColor: ready ? C.primary : C.line }}
           >
-            <Text style={{ fontSize: 13, color: ready ? '#fff' : C.sub, fontWeight: '700' }}>{ready ? `✓ Accept all ${g.txns.length}` : 'Pick Personal/Business'}</Text>
+            <Text style={{ fontSize: 13, color: ready ? '#fff' : C.sub, fontWeight: '700' }}>{ready ? `✓ Accept all ${g.txns.length}` : 'Pick where it belongs'}</Text>
           </Pressable>
         </Row>
       </Row>
@@ -686,7 +672,7 @@ function MonthCheckLine({ accountId, month }: { accountId: string; month: string
 /** One category's transactions for the month, collapsed to a total until tapped. */
 function CategoryGroup({ cat, txns, names, budget }: { cat: string; txns: BudgetTxn[]; names: Record<string, string>; budget: number }) {
   const [open, setOpen] = useState(false);
-  const income = !!incomeScopeOf(cat);
+  const income = isIncomeCat(cat);
   const total = Math.round(txns.reduce((s, t) => s + t.amount, 0) * 100) / 100;
   const shown = income ? -total : total;
   return (
@@ -720,10 +706,7 @@ function CategoryRow({ cat, spent, budget, scope }: { cat: string; spent: number
     const v = Math.max(0, Math.round((parseFloat(text.replace(/[^0-9.]/g, '')) || 0) * 100) / 100);
     update((d) => ({
       ...d,
-      budget_settings: {
-        ...d.budget_settings,
-        [budgetsKey(scope)]: { ...budgetsFor(d.budget_settings, scope), [cat]: v },
-      },
+      budget_settings: setBudgetFor(d.budget_settings, scope, cat, v),
     }));
   };
   return (
@@ -831,7 +814,7 @@ function RulesCard() {
       </Row>
       <Row style={{ gap: 8, marginTop: 8, alignItems: 'center' }}>
         <ScopeChips value={ruleScope} mixed={!ruleScope} onChange={(sc) => setRuleScope((cur) => (cur === sc ? undefined : sc))} />
-        <Sub style={{ flex: 1 }}>{ruleScope ? `Also marks them ${SCOPE_LABEL[ruleScope]}` : 'Optional: also mark Personal/Business'}</Sub>
+        <Sub style={{ flex: 1 }}>{ruleScope ? `Also marks them ${SCOPE_LABEL[ruleScope]}` : 'Optional: also mark Personal / Business / a rental'}</Sub>
       </Row>
       <Button small title="+ Add rule" onPress={add} disabled={!match.trim() || !cat} style={{ marginTop: 8 }} />
       <CategoryPicker
@@ -967,7 +950,7 @@ function TxnRow({ t, accountName, review }: { t: BudgetTxn; accountName?: string
                 backgroundColor: t.scope ? C.primary : C.line,
               }}
             >
-              <Text style={{ fontSize: 13, color: t.scope ? '#fff' : C.sub, fontWeight: '700' }}>{t.scope ? '✓ Accept' : 'Pick Personal/Business'}</Text>
+              <Text style={{ fontSize: 13, color: t.scope ? '#fff' : C.sub, fontWeight: '700' }}>{t.scope ? '✓ Accept' : 'Pick where it belongs'}</Text>
             </Pressable>
           ) : null}
         </Row>

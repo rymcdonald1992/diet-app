@@ -15,19 +15,36 @@ export const BASE_CATEGORIES = [
   'Other',
   'Business income',
   'Personal income',
+  'Rental income',
   'Payment',
 ] as const;
 /** Not spending: money coming in, and payments to a card or between your own accounts. Always last, in this order. */
-export const NON_SPEND = ['Business income', 'Personal income', 'Payment'];
-export const INCOME_CATS: Record<BudgetScope, string> = { business: 'Business income', personal: 'Personal income' };
-/** The scope an income category stands for, or null if it isn't one. */
-export const incomeScopeOf = (category: string): BudgetScope | null =>
-  category === INCOME_CATS.business ? 'business' : category === INCOME_CATS.personal ? 'personal' : null;
+export const NON_SPEND = ['Business income', 'Personal income', 'Rental income', 'Payment'];
+export const INCOME_CATEGORIES = ['Business income', 'Personal income', 'Rental income'];
+export const isIncomeCat = (c: string) => INCOME_CATEGORIES.includes(c);
 
-/** Set a transaction's category; an income category also sets Personal/Business to match. */
+/** Where a transaction belongs: personal, business, or one of the two rentals. */
+export const SCOPES: BudgetScope[] = ['personal', 'business', 'lourdes', 'newstreet'];
+export const SCOPE_LABEL: Record<BudgetScope, string> = { personal: 'Personal', business: 'Business', lourdes: 'Lourdes', newstreet: 'New Street' };
+export const SCOPE_EMOJI: Record<BudgetScope, string> = { personal: '🏠', business: '💼', lourdes: '🏘️', newstreet: '🏡' };
+export const SCOPE_COLOR: Record<BudgetScope, string> = { personal: '#2563EB', business: '#7C3AED', lourdes: '#0D9488', newstreet: '#EA580C' };
+export const isRental = (sc?: BudgetScope) => sc === 'lourdes' || sc === 'newstreet';
+
+/** The income category for money coming in to a scope. */
+export const INCOME_CATS: Record<BudgetScope, string> = { business: 'Business income', personal: 'Personal income', lourdes: 'Rental income', newstreet: 'Rental income' };
+/** The scope an income category fixes (Rental income doesn't: it could be either rental), or null. */
+export const incomeScopeOf = (category: string): BudgetScope | null => (category === 'Business income' ? 'business' : category === 'Personal income' ? 'personal' : null);
+
+/** Set a transaction's category; Business/Personal income also sets the scope, Rental income needs a rental. */
 export function withCategory(t: BudgetTxn, category: string): BudgetTxn {
   const sc = incomeScopeOf(category);
-  return sc ? { ...t, category, scope: sc } : { ...t, category };
+  if (sc) return { ...t, category, scope: sc };
+  if (category === 'Rental income' && !isRental(t.scope)) {
+    const { scope: _drop, ...rest } = t;
+    void _drop;
+    return { ...rest, category };
+  }
+  return { ...t, category };
 }
 
 /**
@@ -68,6 +85,7 @@ export function allCategories(settings: BudgetSettings): string[] {
  * Unset on an RBC bank account defaults to business income.
  */
 export function moneyInOf(a: BudgetAccount): BudgetScope | null {
+  // (a rental's income goes to Rental income)
   if (a.moneyIn) return a.moneyIn === 'none' ? null : a.moneyIn;
   return a.kind === 'bank' && a.card === 'RBC' ? 'business' : null;
 }
@@ -84,14 +102,41 @@ export function presetIncome(txns: BudgetTxn[], accounts: BudgetAccount[]): Budg
 
 /** Income for a month (as a positive number), optionally for one scope. */
 export function monthIncome(txns: BudgetTxn[], month: string, scope?: BudgetScope): number {
-  const sum = txns.filter((t) => incomeScopeOf(t.category) && t.date.startsWith(month) && (!scope || incomeScopeOf(t.category) === scope)).reduce((s, t) => s - t.amount, 0);
+  const sum = txns.filter((t) => isIncomeCat(t.category) && t.date.startsWith(month) && (!scope || t.scope === scope)).reduce((s, t) => s - t.amount, 0);
   return Math.round(sum * 100) / 100;
 }
 
 /** The monthly budgets for Personal or Business. */
-export const budgetsFor = (settings: BudgetSettings, scope: BudgetScope): Record<string, number> => (scope === 'business' ? (settings.businessBudgets ?? {}) : settings.budgets);
-export const budgetsKey = (scope: BudgetScope) => (scope === 'business' ? 'businessBudgets' : 'budgets');
-export const SCOPE_LABEL: Record<BudgetScope, string> = { personal: 'Personal', business: 'Business' };
+export const budgetsFor = (settings: BudgetSettings, scope: BudgetScope): Record<string, number> =>
+  scope === 'business' ? (settings.businessBudgets ?? {}) : scope === 'personal' ? settings.budgets : (settings.scopeBudgets?.[scope] ?? {});
+
+/** Set one category's monthly budget for a scope. */
+export function setBudgetFor(settings: BudgetSettings, scope: BudgetScope, cat: string, v: number): BudgetSettings {
+  const next = { ...budgetsFor(settings, scope), [cat]: v };
+  if (scope === 'personal') return { ...settings, budgets: next };
+  if (scope === 'business') return { ...settings, businessBudgets: next };
+  return { ...settings, scopeBudgets: { ...(settings.scopeBudgets ?? {}), [scope]: next } };
+}
+
+/** Apply a change to every scope's budget map. */
+function mapBudgets(settings: BudgetSettings, fn: (b?: Record<string, number>) => Record<string, number>): Partial<BudgetSettings> {
+  const sb = settings.scopeBudgets;
+  return {
+    budgets: fn(settings.budgets),
+    businessBudgets: fn(settings.businessBudgets),
+    ...(sb ? { scopeBudgets: Object.fromEntries(Object.entries(sb).map(([k, v]) => [k, fn(v)])) } : {}),
+  };
+}
+
+/** One-time: transactions mentioning Lourdes go back to review, unmarked, so they can be put under a rental. */
+export function lourdesBack(txns: BudgetTxn[]): BudgetTxn[] {
+  return txns.map((t) => {
+    if (!/lourdes/i.test(t.merchant)) return t;
+    const { scope: _drop, ...rest } = t;
+    void _drop;
+    return { ...rest, reviewed: false };
+  });
+}
 
 /** Mark transactions Personal or Business. */
 export function setScope(txns: BudgetTxn[], ids: Set<string>, scope: BudgetScope): BudgetTxn[] {
@@ -122,8 +167,8 @@ export function setScopeRemember<T extends { budget_transactions: BudgetTxn[]; b
 }
 
 // ---- category editor ----
-// "Other" (the catch-all), the two income categories and "Payment" can't be renamed or deleted.
-export const FIXED_CATEGORIES = ['Other', 'Business income', 'Personal income', 'Payment'];
+// "Other" (the catch-all), the income categories and "Payment" can't be renamed or deleted.
+export const FIXED_CATEGORIES = ['Other', 'Business income', 'Personal income', 'Rental income', 'Payment'];
 const editable = (settings: BudgetSettings) => allCategories(settings).filter((c) => !NON_SPEND.includes(c));
 type BudgetData = { budget_settings: BudgetSettings; budget_transactions: BudgetTxn[]; budget_rules: BudgetRule[] };
 
@@ -149,8 +194,7 @@ export function renameCategory<T extends BudgetData>(d: T, from: string, to: str
     budget_settings: {
       ...d.budget_settings,
       order: editable(d.budget_settings).map((x) => (x === from ? c : x)),
-      budgets: move(d.budget_settings.budgets),
-      businessBudgets: move(d.budget_settings.businessBudgets),
+      ...mapBudgets(d.budget_settings, move),
     },
     budget_transactions: d.budget_transactions.map((t) => (t.category === from ? { ...t, category: c } : t)),
     budget_rules: d.budget_rules.map((r) => (r.category === from ? { ...r, category: c } : r)),
@@ -166,8 +210,7 @@ export function deleteCategory<T extends BudgetData>(d: T, cat: string, into = '
     budget_settings: {
       ...d.budget_settings,
       order: editable(d.budget_settings).filter((x) => x !== cat),
-      budgets: drop(d.budget_settings.budgets),
-      businessBudgets: drop(d.budget_settings.businessBudgets),
+      ...mapBudgets(d.budget_settings, drop),
     },
     budget_transactions: d.budget_transactions.map((t) => (t.category === cat ? { ...t, category: into } : t)),
     budget_rules: d.budget_rules.map((r) => (r.category === cat ? { ...r, category: into } : r)),

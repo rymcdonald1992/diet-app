@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { weekdayOf } from './calc';
 import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, WeekPlan } from './types';
-import { presetIncome, splitIncome } from './budget';
+import { lourdesBack, presetIncome, splitIncome } from './budget';
 import { guardLocks } from './lockGuard';
 
 type OldPlanItem = DayPlan[keyof DayPlan] extends (infer I)[] | undefined ? I & { eaten?: boolean; entryId?: string } : never;
@@ -91,7 +91,9 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     },
   };
   // Once: the old single "Income" category becomes Business income / Personal income, back in review.
-  return out.budgetIncomeSplit ? out : { ...splitIncome(out), budgetIncomeSplit: true };
+  const split = out.budgetIncomeSplit ? out : { ...splitIncome(out), budgetIncomeSplit: true };
+  // Once: anything mentioning Lourdes goes back to review, so it can be put under the Lourdes or New Street rental.
+  return split.budgetLourdesBack ? split : { ...split, budgetLourdesBack: true, budget_transactions: lourdesBack(split.budget_transactions) };
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
