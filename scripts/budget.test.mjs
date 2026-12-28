@@ -1,7 +1,7 @@
 // Unit tests for budget duplicates, rules and the balance check. Run: npx tsx --test scripts/budget.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -157,7 +157,7 @@ test('category editor: rename follows transactions, rules and budget; delete mov
   assert.equal(deleteCategory(base, 'Payment'), base);
   const added = addCategory(base, 'Kids');
   const list = allCategories(added.budget_settings);
-  assert.equal(list[list.length - 3], 'Kids'); // before Other and Payment
+  assert.equal(list[list.length - 4], 'Kids'); // before Other, Income and Payment
   assert.equal(list.at(-1), 'Payment');
   const moved = moveCategory(added, 'Kids', -1);
   assert.equal(allCategories(moved.budget_settings).indexOf('Kids'), list.indexOf('Kids') - 1);
@@ -203,4 +203,22 @@ test('personal/business: accepted before it existed comes back; rules and accoun
   // a pending charge you marked keeps its scope when it posts
   const pend = addImageRows([], [row('2026-12-20', 'Keg', 80, { pending: true })], [], 't').txns.map((x) => ({ ...x, scope: 'business' }));
   assert.equal(addImageRows(pend, [row('2026-12-21', 'Keg', 95)], [], 't2').txns[0].scope, 'business');
+});
+
+test('income: money into RBC chequing starts as Business income (still to review); not counted as spending', () => {
+  const rbc = { id: 'r1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
+  const dep = cleanRow({ date: '2026-12-15', merchant: 'E-transfer from client', amount: -2500, category: 'Other' }, rbc, [...cats, 'Income']);
+  assert.equal(dep.category, 'Income');
+  assert.equal(dep.scope, 'business');
+  const added = addImageRows([], [dep, row('2026-12-16', 'Staples', 40, { scope: 'business' }, rbc)], [], 't').txns;
+  assert.equal(toReview(added).length, 2); // not auto-accepted
+  assert.equal(monthIncome(added, '2026-12', 'business'), 2500);
+  assert.equal(monthSpend(added, '2026-12').total, 40);
+  // a payment to a card from chequing is not income; Amex refunds are not income; "Not income" turns it off
+  assert.equal(cleanRow({ date: '2026-12-15', merchant: 'Amex payment', amount: -500, category: 'Payment' }, rbc, cats).category, 'Payment');
+  assert.notEqual(cleanRow({ date: '2026-12-15', merchant: 'Refund', amount: -20, category: 'Shopping' }, amex, cats).category, 'Income');
+  assert.equal(cleanRow({ date: '2026-12-15', merchant: 'Dep', amount: -20, category: 'Other' }, { ...rbc, moneyIn: 'none' }, cats).category, 'Other');
+  // already uploaded deposits waiting for review get it once
+  const waiting = [{ id: 'x', date: '2026-12-01', merchant: 'Deposit', amount: -100, card: 'RBC', account: 'r1', category: 'Other', pending: false, created_at: '' }];
+  assert.equal(presetIncome(waiting, [rbc])[0].category, 'Income');
 });

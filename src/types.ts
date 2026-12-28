@@ -228,6 +228,7 @@ export type AppData = {
   budget_settings: BudgetSettings;
   budget_accounts: BudgetAccount[];
   budget_rules: BudgetRule[];
+  budgetIncomeSet?: boolean; // one-time: deposits already waiting for review got their income default
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)
   wakeSunOff?: boolean; // one-time: no wake-up alarm on Sunday mornings (done)
@@ -426,6 +427,7 @@ export type BudgetAccount = {
   card: BudgetCard;
   added?: string; // YYYY-MM-DD it was added: due every day from then
   scope?: BudgetScope; // new transactions start as this (unset = choose each time)
+  moneyIn?: BudgetScope | 'none'; // money coming in is business/personal income, or not income (unset: RBC bank = business)
   kind?: 'credit' | 'bank'; // credit card: purchases raise the balance; bank account: they lower it
   opening?: { date: string; balance: number }; // balance at the end of `date`; later transactions are added to it
   lastCheck?: BalanceCheck;

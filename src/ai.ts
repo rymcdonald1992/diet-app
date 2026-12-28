@@ -436,10 +436,10 @@ async function shrinkBudgetShot(a: BudgetShot): Promise<string> {
   return out.base64;
 }
 
-const budgetPrompt = (todayIso: string, cats: string[], account: { name: string; card: string }) =>
+const budgetPrompt = (todayIso: string, cats: string[], account: { name: string; card: string; kind?: string }) =>
   `You are reading a screenshot of a credit card or banking app's transaction list. Today's date is ${todayIso} (Toronto). Return ONLY a JSON array, with no other text. One object per transaction visible in the image: {"date":"YYYY-MM-DD","merchant":"clean merchant name","amount":number,"card":"Amex"|"RBC"|"Wealthsimple"|"Other","category":string,"pending":boolean}. amount is in dollars: positive for purchases, fees and interest; negative for payments to the card, refunds and credits. card: judge from the app's branding and layout; use "Other" if unsure. category is one of: [${cats.join(', ')}]. Use "Payment" only for payments made to the card. Resolve "Today", "Yesterday", weekday names and dates without a year to the most recent matching date on or before today. Skip balances, totals, section headers and anything that is not a single transaction. If the image is not a transaction list, return [].
 
-This screenshot is from the user's "${account.name}" account (${account.card}). Put the array in the "transactions" field of your response. Also set "balance" to the account's current balance if the screenshot shows one, as a number in dollars the way the app shows it (negative only if the app shows it as negative or as a credit), otherwise null.`;
+This screenshot is from the user's "${account.name}" account (${account.card}${account.kind === 'bank' ? ', a bank account' : ''}).${account.kind === 'bank' ? ' For this bank account, money coming in (deposits, e-transfers received, client payments) is negative and "Income"; payments to credit cards and transfers to the user\'s own accounts are "Payment".' : ''} Put the array in the "transactions" field of your response. Also set "balance" to the account's current balance if the screenshot shows one, as a number in dollars the way the app shows it (negative only if the app shows it as negative or as a credit), otherwise null.`;
 
 const budgetSchema = (cats: string[]) => ({
   type: 'object',
@@ -471,7 +471,7 @@ export async function readBudgetShot(
   shot: BudgetShot,
   todayIso: string,
   categories: string[],
-  account: { name: string; card: string },
+  account: { name: string; card: string; kind?: string },
 ): Promise<{ rows: Record<string, unknown>[]; balance: number | null }> {
   const base64 = await shrinkBudgetShot(shot);
   const out = await askClaude<{ transactions?: unknown; balance?: unknown }>(base64, budgetPrompt(todayIso, categories, account), budgetSchema(categories));

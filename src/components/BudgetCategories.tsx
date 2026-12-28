@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { addCategory, allCategories, budgetsFor, budgetsKey, deleteCategory, FIXED_CATEGORIES, fmtMoney, moveCategory, renameCategory, SCOPE_LABEL } from '../budget';
+import { NON_SPEND, addCategory, allCategories, budgetsFor, budgetsKey, deleteCategory, FIXED_CATEGORIES, fmtMoney, moveCategory, renameCategory, SCOPE_LABEL } from '../budget';
 import { BudgetScope } from '../types';
 import { useStore } from '../store';
 import { Button, C, Card, H, Row, s, Segmented, Sub } from './ui';
@@ -16,7 +16,7 @@ export function BudgetCategories() {
   for (const t of data.budget_transactions) counts[t.category] = (counts[t.category] ?? 0) + 1;
   const ruleCounts: Record<string, number> = {};
   for (const r of data.budget_rules) ruleCounts[r.category] = (ruleCounts[r.category] ?? 0) + 1;
-  const editableCount = cats.filter((c) => c !== 'Payment').length;
+  const editableCount = cats.filter((c) => !NON_SPEND.includes(c)).length;
   const add = () => {
     update((d) => addCategory(d, adding));
     setAdding('');
@@ -26,7 +26,7 @@ export function BudgetCategories() {
       <Card>
         <H>🗂️ Categories</H>
         <Sub style={{ marginBottom: 6 }}>
-          Rename one and its transactions, rules and budget follow. Delete one and its transactions move to Other. “Other” and “Payment” always stay.
+          Rename one and its transactions, rules and budget follow. Delete one and its transactions move to Other. “Other”, “Income” and “Payment” always stay.
         </Sub>
         <View style={{ marginBottom: 6 }}>
           <Segmented
@@ -101,7 +101,7 @@ function CategoryEditRow({ cat, count, rules, budget, first, last, scope }: { ca
             <TextInput value={name} onChangeText={setName} onEndEditing={rename} onSubmitEditing={rename} returnKeyType="done" style={s.input} />
           </View>
         )}
-        {cat !== 'Payment' ? (
+        {!NON_SPEND.includes(cat) ? (
           <>
             {arrow('▲', () => update((d) => moveCategory(d, cat, -1)), first)}
             {arrow('▼', () => update((d) => moveCategory(d, cat, 1)), last)}
@@ -113,9 +113,9 @@ function CategoryEditRow({ cat, count, rules, budget, first, last, scope }: { ca
         <Sub style={{ flex: 1 }}>
           {count} transaction{count === 1 ? '' : 's'}
           {rules ? ` · ${rules} rule${rules === 1 ? '' : 's'}` : ''}
-          {cat === 'Payment' ? ' · not counted as spending' : budget ? ` · ${fmtMoney(budget)}/month ${SCOPE_LABEL[scope].toLowerCase()}` : ''}
+          {NON_SPEND.includes(cat) ? ' · not counted as spending' : budget ? ` · ${fmtMoney(budget)}/month ${SCOPE_LABEL[scope].toLowerCase()}` : ''}
         </Sub>
-        {cat !== 'Payment' ? (
+        {!NON_SPEND.includes(cat) ? (
           <View style={[s.inputWrap, { width: 110 }]}>
             <Text style={s.suffix}>$</Text>
             <TextInput value={amount} onChangeText={setAmount} onEndEditing={saveBudget} onSubmitEditing={saveBudget} keyboardType="decimal-pad" returnKeyType="done" placeholder="Budget" placeholderTextColor={C.sub} style={s.input} />

@@ -22,6 +22,8 @@ import {
   spendCategories,
   groupReview,
   ReviewGroup,
+  monthIncome,
+  moneyInOf,
   budgetsFor,
   budgetsKey,
   SCOPE_LABEL,
@@ -136,6 +138,7 @@ function Overview({ month, setMonth, onOpen, header, scope, setScope }: MonthPro
   const [adding, setAdding] = useState(false);
   const { byCat, total } = monthSpend(data.budget_transactions, month, undefined, scope);
   const budgets = budgetsFor(data.budget_settings, scope);
+  const income = monthIncome(data.budget_transactions, month, scope);
   const cats = spendCategories(data.budget_settings);
   const totalBudget = cats.reduce((a, c) => a + (budgets[c] ?? 0), 0);
   const left = totalBudget - total;
@@ -212,6 +215,11 @@ function Overview({ month, setMonth, onOpen, header, scope, setScope }: MonthPro
             <MonthSwitcher month={month} setMonth={setMonth} />
             <Text style={{ fontSize: 32, fontWeight: '800', color: C.text }}>{fmtMoney(total)}</Text>
             <Sub>{SCOPE_LABEL[scope].toLowerCase()} spending this month, all accounts</Sub>
+            {income > 0 ? (
+              <Text style={{ marginTop: 6, fontSize: 15, fontWeight: '700', color: C.primary }}>
+                💵 {fmtMoney(income)} {SCOPE_LABEL[scope].toLowerCase()} income{income - total >= 0 ? ` · ${fmtMoney(income - total)} more in than out` : ` · ${fmtMoney(total - income)} more out than in`}
+              </Text>
+            ) : null}
             {totalBudget > 0 ? (
               <>
                 <View style={{ marginTop: 10 }}>
@@ -316,7 +324,22 @@ function AccountScreen({ account, month, setMonth, onBack }: MonthProps & { acco
             <TextInput value={name} onChangeText={setName} onEndEditing={rename} onSubmitEditing={rename} style={s.input} returnKeyType="done" />
           </View>
         </Row>
-        <Sub style={{ marginTop: 10, marginBottom: 6 }}>New transactions from this account start as:</Sub>
+        {account.kind === 'bank' ? (
+          <>
+            <Sub style={{ marginTop: 10, marginBottom: 6 }}>Money coming in (deposits, e-transfers) starts as:</Sub>
+            <Segmented
+              options={[
+                { value: 'business' as const, label: 'Business income' },
+                { value: 'personal' as const, label: 'Personal income' },
+                { value: 'none' as const, label: 'Not income' },
+              ]}
+              value={moneyInOf(account) ?? 'none'}
+              onChange={(v) => update((d) => ({ ...d, budget_accounts: d.budget_accounts.map((a) => (a.id === account.id ? { ...a, moneyIn: v } : a)) }))}
+            />
+            <Sub style={{ marginTop: 4 }}>You still review and accept each one.</Sub>
+          </>
+        ) : null}
+        <Sub style={{ marginTop: 10, marginBottom: 6 }}>Spending from this account starts as:</Sub>
         <Segmented
           options={[
             { value: 'ask' as const, label: 'Ask each time' },

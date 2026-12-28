@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { weekdayOf } from './calc';
 import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, WeekPlan } from './types';
+import { presetIncome } from './budget';
 import { guardLocks } from './lockGuard';
 
 type OldPlanItem = DayPlan[keyof DayPlan] extends (infer I)[] | undefined ? I & { eaten?: boolean; entryId?: string } : never;
@@ -57,11 +58,13 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     bedFriSat: true,
     reps: saved.reps ?? {},
     workSite: saved.workSite ?? '',
-    budget_transactions: saved.budget_transactions ?? [],
     budget_uploads: saved.budget_uploads ?? {},
     budget_settings: { budgets: saved.budget_settings?.budgets ?? {}, categories: saved.budget_settings?.categories ?? [] },
     budget_accounts: saved.budget_accounts ?? [],
     budget_rules: saved.budget_rules ?? [],
+    budgetIncomeSet: true,
+    // Once: deposits already waiting for review on an income account (RBC chequing) start as Income too.
+    budget_transactions: saved.budgetIncomeSet ? (saved.budget_transactions ?? []) : presetIncome(saved.budget_transactions ?? [], saved.budget_accounts ?? []),
     todo: saved.todo ?? {},
     programLog: saved.programLog ?? {},
     extraSteps: saved.extraSteps ?? {},
