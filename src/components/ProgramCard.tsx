@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today, weightUnit } from '../calc';
-import { dayKey, lastTime, mergeDays, plannedSets, programStatus, targetReps } from '../program';
+import { allExercises, dayKey, exName, lastTime, mergeDays, plannedSets, programStatus, targetReps } from '../program';
 import { useStore } from '../store';
 import { ProgramDay, ProgramLog, ProgramSet } from '../types';
 import { Bar, Button, C, Card, H, Row, s, Sub } from './ui';
@@ -12,6 +12,7 @@ export function ProgramCard() {
   const { data, update } = useStore();
   const [busy, setBusy] = useState(false);
   const [peek, setPeek] = useState(false);
+  const [swapping, setSwapping] = useState<number | null>(null);
   const unit = weightUnit(data.profile.units);
   const date = today();
   const st = programStatus(data, date);
@@ -77,6 +78,18 @@ export function ProgramCard() {
   const extra = data.programDouble === date && doneShown && !!next;
   const day = extra ? next : shown;
   const doneToday = extra ? false : doneShown;
+  // Do another exercise from the program in this slot today (e.g. no dip bar at home). Same sets and reps.
+  const swap = (i: number, to: string | null) => {
+    if (!day) return;
+    const k = dayKey(day);
+    update((x) => {
+      const cur = { ...(x.programSwaps?.[k] ?? {}) };
+      if (to) cur[i] = to;
+      else delete cur[i];
+      return { ...x, programSwaps: { ...(x.programSwaps ?? {}), [k]: cur } };
+    });
+    setSwapping(null);
+  };
   const setDouble = (on: boolean) => update((x) => ({ ...x, programDouble: on ? date : undefined }));
   const key = day ? dayKey(day) : '';
   // Every set is saved on the phone as you type it, so leaving the tab or closing the app loses nothing.
@@ -135,11 +148,39 @@ export function ProgramCard() {
           </Text>
           {program.notes ? <Sub style={{ marginTop: 2 }}>{program.notes}</Sub> : null}
           {day.exercises.map((e, i) => {
-            const last = lastTime(data, e.name, day, unit);
+            const name = exName(data, day, i);
+            const swapped = name !== e.name;
+            const last = lastTime(data, name, day, unit);
             return (
               <View key={i} style={{ paddingVertical: 8, borderBottomWidth: i < day.exercises.length - 1 ? 1 : 0, borderBottomColor: C.line }}>
-                <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>{e.name}</Text>
+                <Row style={{ justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={{ flex: 1, fontSize: 15, fontWeight: '600', color: C.text }}>
+                    {name}
+                    {swapped ? <Text style={{ color: C.sub, fontWeight: '500' }}> (instead of {e.name})</Text> : null}
+                  </Text>
+                  {!doneToday ? (
+                    <Pressable onPress={() => setSwapping(swapping === i ? null : i)} hitSlop={8}>
+                      <Text style={{ color: C.primary, fontWeight: '700', fontSize: 13 }}>{swapping === i ? 'Close' : '⇄ Swap'}</Text>
+                    </Pressable>
+                  ) : null}
+                </Row>
                 <Sub>{e.detail}</Sub>
+                {swapping === i ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    {swapped ? (
+                      <Pressable onPress={() => swap(i, null)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1.5, borderColor: C.primary }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: C.primary }}>↩ Back to {e.name}</Text>
+                      </Pressable>
+                    ) : null}
+                    {allExercises(data)
+                      .filter((n) => n.toLowerCase() !== name.toLowerCase() && n.toLowerCase() !== e.name.trim().toLowerCase())
+                      .map((n) => (
+                        <Pressable key={n} onPress={() => swap(i, n)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.card }}>
+                          <Text style={{ fontSize: 13, fontWeight: '600', color: C.text }}>{n}</Text>
+                        </Pressable>
+                      ))}
+                  </View>
+                ) : null}
                 {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}
                 {(sets[i] ?? []).map((x, k) => (
                   <Row key={k} style={{ gap: 8, marginTop: 6 }}>

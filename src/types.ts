@@ -216,6 +216,7 @@ export type AppData = {
   program?: Program;
   programLog: Record<string, ProgramLog>;
   programDouble?: string; // YYYY-MM-DD you chose to do the next 15 session too, after finishing one that day
+  programSwaps?: Record<string, Record<number, string>>; // "week-day" -> exercise index -> the exercise done instead
   programDraft?: Record<string, ProgramSet[][]>; // "week-day" -> sets typed so far, saved as you go (cleared at Done for today)
   extraSteps: Record<string, ExtraExercise[]>; // date -> exercise done without your watch, as estimated steps
   noSoccer?: boolean; // the old built-in soccer workouts have been removed // "week-day" -> when you did that session

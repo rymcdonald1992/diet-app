@@ -84,6 +84,18 @@ export function targetReps(detail: string): string {
   return m ? m[1].replace(/\s/g, '') : '';
 }
 
+/** The exercise actually done in a session's slot: a swap if you picked one, else the program's. */
+export function exName(data: AppData, d: ProgramDay, i: number): string {
+  return data.programSwaps?.[dayKey(d)]?.[i] ?? d.exercises[i]?.name ?? '';
+}
+
+/** Every exercise in the program (A–Z), for swapping one in. */
+export function allExercises(data: AppData): string[] {
+  const seen = new Map<string, string>();
+  for (const d of data.program?.days ?? []) for (const e of d.exercises) if (e.name.trim()) seen.set(e.name.trim().toLowerCase(), e.name.trim());
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
 /** What you did for an exercise the last time it came up (before this session). */
 export function lastSets(data: AppData, exercise: string, before: ProgramDay): ProgramSet[] {
   const p = data.program;
@@ -93,7 +105,7 @@ export function lastSets(data: AppData, exercise: string, before: ProgramDay): P
   for (const d of days.reverse()) {
     const l = data.programLog[dayKey(d)];
     if (!l) continue;
-    const i = d.exercises.findIndex((e) => e.name.trim().toLowerCase() === name);
+    const i = d.exercises.findIndex((_, j) => exName(data, d, j).trim().toLowerCase() === name);
     const sets = i >= 0 ? setsOf(l, i) : [];
     if (sets.length) return sets;
   }
@@ -113,9 +125,10 @@ export function exerciseHistory(data: AppData): ExerciseHistory[] {
   const map = new Map<string, ExerciseHistory>();
   for (const d of sortDays(p.days)) {
     const l = data.programLog[dayKey(d)];
-    d.exercises.forEach((e, i) => {
-      const key = e.name.trim().toLowerCase();
-      const h = map.get(key) ?? { name: e.name.trim(), entries: [] };
+    d.exercises.forEach((_, i) => {
+      const nm = exName(data, d, i).trim();
+      const key = nm.toLowerCase();
+      const h = map.get(key) ?? { name: nm, entries: [] };
       const sets = setsOf(l, i);
       if (l && sets.length) h.entries.push({ date: l.date, week: d.week, day: d.day, sets });
       map.set(key, h);
