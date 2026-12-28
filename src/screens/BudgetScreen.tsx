@@ -20,6 +20,8 @@ import {
   ruleTextFor,
   shiftMonth,
   spendCategories,
+  groupReview,
+  ReviewGroup,
 } from '../budget';
 import { budgetLockFor, torontoNow } from '../budgetLock';
 import { prettyDate, uid } from '../calc';
@@ -430,7 +432,9 @@ function ReviewCard({ txns, names }: { txns: BudgetTxn[]; names: Record<string, 
     const timer = setTimeout(() => setConfirmAll(false), 4000);
     return () => clearTimeout(timer);
   }, [confirmAll]);
-  const shown = txns.slice(0, 40);
+  const groups = groupReview(txns);
+  const shown = groups.slice(0, 40);
+  const shownCount = shown.reduce((n, g) => n + g.txns.length, 0);
   const acceptAll = () => {
     const ids = new Set(txns.map((t) => t.id));
     update((d) => ({
@@ -444,11 +448,14 @@ function ReviewCard({ txns, names }: { txns: BudgetTxn[]; names: Record<string, 
       <Row style={{ justifyContent: 'space-between' }}>
         <H>📥 To review ({txns.length})</H>
       </Row>
-      <Sub style={{ marginBottom: 6 }}>Check each one’s category and tap Accept. Once this list is clear, your budget results for the month show.</Sub>
-      {shown.map((t) => (
-        <TxnRow key={t.id} t={t} accountName={names[t.account]} review />
-      ))}
-      {txns.length > shown.length ? <Sub style={{ marginTop: 6 }}>+ {txns.length - shown.length} more after these.</Sub> : null}
+      <Sub style={{ marginBottom: 6 }}>
+        Check each one’s category and tap Accept. Similar merchants are grouped so you can set the category and accept them together. Once this list is clear, your budget results
+        for the month show.
+      </Sub>
+      {shown.map((g) =>
+        g.txns.length > 1 ? <GroupRow key={g.key} g={g} names={names} /> : <TxnRow key={g.txns[0].id} t={g.txns[0]} accountName={names[g.txns[0].account]} review />,
+      )}
+      {txns.length > shownCount ? <Sub style={{ marginTop: 6 }}>+ {txns.length - shownCount} more after these.</Sub> : null}
       <Button
         small
         kind="ghost"
@@ -457,6 +464,66 @@ function ReviewCard({ txns, names }: { txns: BudgetTxn[]; names: Record<string, 
         style={{ marginTop: 10 }}
       />
     </Card>
+  );
+}
+
+/** Similar transactions together: one category for all of them, and accept them in one tap. */
+function GroupRow({ g, names }: { g: ReviewGroup; names: Record<string, string> }) {
+  const { update } = useStore();
+  const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const ids = new Set(g.txns.map((t) => t.id));
+  const mixed = g.txns.some((t) => t.category !== g.category);
+  const setCat = (c: string) => {
+    setPicking(false);
+    update((d) => ({ ...d, budget_transactions: d.budget_transactions.map((x) => (ids.has(x.id) ? { ...x, category: c } : x)) }));
+    Alert.alert('Make it a rule?', `Always put merchants containing “${g.name}” in ${c}? This also updates ones already saved.`, [
+      { text: 'Just these', style: 'cancel' },
+      { text: 'Always', onPress: () => update((d) => withRule(d, g.name, c)) },
+    ]);
+  };
+  const dates = g.txns.map((t) => t.date).sort();
+  return (
+    <View style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: '#FAFAFB' }}>
+      <Row style={{ justifyContent: 'space-between', gap: 8 }}>
+        <Text style={{ flex: 1, fontSize: 15, fontWeight: '700', color: C.text }} numberOfLines={1}>
+          {g.name} <Text style={{ color: C.sub, fontWeight: '600' }}>×{g.txns.length}</Text>
+        </Text>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: g.total < 0 ? C.primary : C.text }}>{fmtMoney(g.total)}</Text>
+      </Row>
+      <Sub style={{ marginTop: 2 }}>
+        {prettyDate(dates[0])}
+        {dates.length > 1 && dates[dates.length - 1] !== dates[0] ? ` to ${prettyDate(dates[dates.length - 1])}` : ''}
+        {mixed ? ' · mixed categories' : ''}
+      </Sub>
+      <Row style={{ justifyContent: 'space-between', marginTop: 6 }}>
+        <Pressable onPress={() => setPicking(true)} style={{ borderWidth: 1, borderColor: C.line, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
+          <Text style={{ fontSize: 13, color: C.text }}>
+            {mixed ? 'Set all…' : g.category} ▾
+          </Text>
+        </Pressable>
+        <Row style={{ gap: 8 }}>
+          <Pressable onPress={() => setOpen((o) => !o)} hitSlop={8} style={{ paddingHorizontal: 8, paddingVertical: 5 }}>
+            <Text style={{ fontSize: 13, color: C.primary, fontWeight: '600' }}>{open ? 'Hide ▴' : 'Show ▾'}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => update((d) => ({ ...d, budget_transactions: acceptTxns(d.budget_transactions, ids) }))}
+            hitSlop={8}
+            style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, backgroundColor: C.primary }}
+          >
+            <Text style={{ fontSize: 13, color: '#fff', fontWeight: '700' }}>✓ Accept all {g.txns.length}</Text>
+          </Pressable>
+        </Row>
+      </Row>
+      {open ? (
+        <View style={{ marginTop: 6, paddingLeft: 10 }}>
+          {g.txns.map((t) => (
+            <TxnRow key={t.id} t={t} accountName={names[t.account]} review />
+          ))}
+        </View>
+      ) : null}
+      <CategoryPicker visible={picking} title={`${g.name} (${g.txns.length})`} current={mixed ? undefined : g.category} onPick={setCat} onClose={() => setPicking(false)} />
+    </View>
   );
 }
 

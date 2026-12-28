@@ -1,7 +1,7 @@
 // Unit tests for budget duplicates, rules and the balance check. Run: npx tsx --test scripts/budget.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -159,4 +159,27 @@ test('category editor: rename follows transactions, rules and budget; delete mov
   assert.equal(list.at(-1), 'Payment');
   const moved = moveCategory(added, 'Kids', -1);
   assert.equal(allCategories(moved.budget_settings).indexOf('Kids'), list.indexOf('Kids') - 1);
+});
+
+test('review groups: similar merchant names grouped, biggest first; accepted ones left out', () => {
+  const t = addImageRows(
+    [],
+    [
+      row('2026-12-01', 'TIM HORTONS #1234', 4.5),
+      row('2026-12-03', 'Tim Hortons 0877', 3.25, { category: 'Other' }),
+      row('2026-12-05', 'TIM HORTONS #1234 TORONTO ON', 6),
+      row('2026-12-02', 'Costco Wholesale', 120, { category: 'Groceries' }),
+      row('2026-12-04', 'Netflix', 17),
+    ],
+    [],
+    't',
+  ).txns;
+  const g = groupReview(t);
+  assert.equal(g[0].txns.length, 3);
+  assert.equal(g[0].name, 'TIM HORTONS');
+  assert.equal(g[0].total, 13.75);
+  assert.equal(g[0].category, 'Dining'); // most common
+  assert.deepEqual(g.slice(1).map((x) => x.txns[0].merchant), ['Costco Wholesale', 'Netflix']); // one-offs oldest first
+  const after = acceptTxns(t, new Set(g[0].txns.map((x) => x.id)));
+  assert.equal(groupReview(after).length, 2);
 });

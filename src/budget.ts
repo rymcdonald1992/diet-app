@@ -313,6 +313,36 @@ export function toReview(txns: BudgetTxn[]): BudgetTxn[] {
   return txns.filter((t) => !t.reviewed).sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at));
 }
 
+export type ReviewGroup = { key: string; name: string; txns: BudgetTxn[]; total: number; category: string };
+
+/** The part of a merchant name that groups similar ones: store numbers, locations and card noise removed. */
+export const groupKey = (merchant: string) => merchantNorm(ruleTextFor(merchant)).slice(0, 24);
+
+/**
+ * Review items with similar merchant names grouped together ("TIM HORTONS #1234" and "Tim Hortons 0877"), biggest
+ * groups first; one-offs come after, oldest first. category = the most common one in the group.
+ */
+export function groupReview(txns: BudgetTxn[]): ReviewGroup[] {
+  const map = new Map<string, BudgetTxn[]>();
+  for (const t of toReview(txns)) {
+    const k = groupKey(t.merchant) || t.id;
+    map.set(k, [...(map.get(k) ?? []), t]);
+  }
+  const groups = [...map.entries()].map(([key, list]) => {
+    const tally = new Map<string, number>();
+    for (const t of list) tally.set(t.category, (tally.get(t.category) ?? 0) + 1);
+    const category = [...tally.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const names = new Map<string, number>();
+    for (const t of list) {
+      const n = ruleTextFor(t.merchant);
+      names.set(n, (names.get(n) ?? 0) + 1);
+    }
+    const name = [...names.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    return { key, name, txns: list, total: Math.round(list.reduce((s, t) => s + t.amount, 0) * 100) / 100, category };
+  });
+  return groups.sort((a, b) => b.txns.length - a.txns.length || a.txns[0].date.localeCompare(b.txns[0].date));
+}
+
 export function acceptTxns(txns: BudgetTxn[], ids: Set<string>): BudgetTxn[] {
   return txns.map((t) => (ids.has(t.id) ? { ...t, reviewed: true } : t));
 }
