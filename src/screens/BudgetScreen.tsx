@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { AccountForm, CategoryPicker } from '../components/BudgetBits';
+import { AccountForm, CategoryPicker, ScopeChips } from '../components/BudgetBits';
 import { BudgetUpload } from '../components/BudgetUpload';
 import { BudgetCategories } from '../components/BudgetCategories';
 import { Bar, Button, C, Card, H, Row, s, Sub, Segmented } from '../components/ui';
@@ -22,11 +22,15 @@ import {
   spendCategories,
   groupReview,
   ReviewGroup,
+  budgetsFor,
+  budgetsKey,
+  SCOPE_LABEL,
+  setScope,
 } from '../budget';
 import { budgetLockFor, torontoNow } from '../budgetLock';
 import { prettyDate, uid } from '../calc';
 import { useStore } from '../store';
-import { AppData, BudgetAccount, BudgetRule, BudgetTxn } from '../types';
+import { AppData, BudgetAccount, BudgetRule, BudgetTxn, BudgetScope } from '../types';
 
 type Section = 'overview' | 'categories';
 
@@ -34,8 +38,8 @@ const AMBER = '#F59E0B';
 const barColor = (spent: number, budget: number) => (budget > 0 && spent > budget ? C.danger : budget > 0 && spent >= 0.85 * budget ? AMBER : C.primary);
 
 /** Add (or replace) a rule and re-classify saved transactions that match it. */
-function withRule(d: AppData, match: string, category: string): AppData {
-  const rule: BudgetRule = { id: uid(), match: match.trim(), category };
+function withRule(d: AppData, match: string, category: string, scope?: BudgetScope): AppData {
+  const rule: BudgetRule = { id: uid(), match: match.trim(), category, ...(scope ? { scope } : {}) };
   const k = merchantNorm(rule.match);
   return {
     ...d,
@@ -55,6 +59,7 @@ export function BudgetScreen() {
   const [month, setMonth] = useState(now.ymd.slice(0, 7));
   const [openId, setOpenId] = useState<string | null>(null);
   const [section, setSection] = useState<Section>('overview');
+  const [scope, setScopeView] = useState<BudgetScope>('personal');
   const account = data.budget_accounts.find((a) => a.id === openId);
   if (account) return <AccountScreen account={account} month={month} setMonth={setMonth} onBack={() => setOpenId(null)} />;
   const header = <BudgetHeader section={section} setSection={setSection} />;
@@ -65,7 +70,7 @@ export function BudgetScreen() {
         <BudgetCategories />
       </ScrollView>
     );
-  return <Overview month={month} setMonth={setMonth} onOpen={setOpenId} header={header} />;
+  return <Overview month={month} setMonth={setMonth} onOpen={setOpenId} header={header} scope={scope} setScope={setScopeView} />;
 }
 
 function BudgetHeader({ section, setSection }: { section: Section; setSection: (s: Section) => void }) {
@@ -126,15 +131,15 @@ type MonthProps = {
   setMonth: (f: (m: string) => string) => void;
 };
 
-function Overview({ month, setMonth, onOpen, header }: MonthProps & { onOpen: (id: string) => void; header: React.ReactNode }) {
+function Overview({ month, setMonth, onOpen, header, scope, setScope }: MonthProps & { onOpen: (id: string) => void; header: React.ReactNode; scope: BudgetScope; setScope: (s: BudgetScope) => void }) {
   const { data } = useStore();
   const [adding, setAdding] = useState(false);
-  const { byCat, total } = monthSpend(data.budget_transactions, month);
-  const budgets = data.budget_settings.budgets;
+  const { byCat, total } = monthSpend(data.budget_transactions, month, undefined, scope);
+  const budgets = budgetsFor(data.budget_settings, scope);
   const cats = spendCategories(data.budget_settings);
   const totalBudget = cats.reduce((a, c) => a + (budgets[c] ?? 0), 0);
   const left = totalBudget - total;
-  const txns = monthTxns(data.budget_transactions, month);
+  const txns = monthTxns(data.budget_transactions, month, undefined, scope);
   const uploadedToday = data.budget_uploads[torontoNow().ymd]?.accounts ?? [];
   const names = Object.fromEntries(data.budget_accounts.map((a) => [a.id, a.name]));
   const review = toReview(data.budget_transactions);
@@ -193,10 +198,20 @@ function Overview({ month, setMonth, onOpen, header }: MonthProps & { onOpen: (i
         </>
       ) : (
         <>
+          <View style={{ marginBottom: 12 }}>
+            <Segmented
+              options={[
+                { value: 'personal' as const, label: '🏠 Personal' },
+                { value: 'business' as const, label: '💼 Business' },
+              ]}
+              value={scope}
+              onChange={setScope}
+            />
+          </View>
           <Card>
             <MonthSwitcher month={month} setMonth={setMonth} />
             <Text style={{ fontSize: 32, fontWeight: '800', color: C.text }}>{fmtMoney(total)}</Text>
-            <Sub>spent this month, all accounts</Sub>
+            <Sub>{SCOPE_LABEL[scope].toLowerCase()} spending this month, all accounts</Sub>
             {totalBudget > 0 ? (
               <>
                 <View style={{ marginTop: 10 }}>
@@ -221,17 +236,17 @@ function Overview({ month, setMonth, onOpen, header }: MonthProps & { onOpen: (i
           <MonthCheckCard month={month} />
 
           <Card>
-            <H>Categories</H>
-            <Sub style={{ marginBottom: 6 }}>Monthly budget per category. Payments to your cards aren’t counted as spending.</Sub>
+            <H>{SCOPE_LABEL[scope]} categories</H>
+            <Sub style={{ marginBottom: 6 }}>Monthly {SCOPE_LABEL[scope].toLowerCase()} budget per category. Payments to your cards aren’t counted as spending.</Sub>
             {cats.map((c) => (
-              <CategoryRow key={`${c}:${budgets[c] ?? 0}`} cat={c} spent={byCat[c] ?? 0} budget={budgets[c] ?? 0} />
+              <CategoryRow key={`${scope}:${c}:${budgets[c] ?? 0}`} cat={c} spent={byCat[c] ?? 0} budget={budgets[c] ?? 0} scope={scope} />
             ))}
           </Card>
 
           <RulesCard />
 
           <Card>
-            <H>All transactions</H>
+            <H>{SCOPE_LABEL[scope]} transactions</H>
             {txns.length ? txns.map((t) => <TxnRow key={t.id} t={t} accountName={names[t.account]} />) : <Sub>No transactions for {monthLabel(month)} yet.</Sub>}
           </Card>
         </>
@@ -301,6 +316,26 @@ function AccountScreen({ account, month, setMonth, onBack }: MonthProps & { acco
             <TextInput value={name} onChangeText={setName} onEndEditing={rename} onSubmitEditing={rename} style={s.input} returnKeyType="done" />
           </View>
         </Row>
+        <Sub style={{ marginTop: 10, marginBottom: 6 }}>New transactions from this account start as:</Sub>
+        <Segmented
+          options={[
+            { value: 'ask' as const, label: 'Ask each time' },
+            { value: 'personal' as const, label: 'Personal' },
+            { value: 'business' as const, label: 'Business' },
+          ]}
+          value={account.scope ?? 'ask'}
+          onChange={(v) =>
+            update((d) => ({
+              ...d,
+              budget_accounts: d.budget_accounts.map((a) => {
+                if (a.id !== account.id) return a;
+                const { scope: _old, ...rest } = a;
+                void _old;
+                return v === 'ask' ? rest : { ...rest, scope: v };
+              }),
+            }))
+          }
+        />
         <Button
           small
           kind="ghost"
@@ -435,8 +470,9 @@ function ReviewCard({ txns, names }: { txns: BudgetTxn[]; names: Record<string, 
   const groups = groupReview(txns);
   const shown = groups.slice(0, 40);
   const shownCount = shown.reduce((n, g) => n + g.txns.length, 0);
+  const ready = txns.filter((t) => t.scope);
   const acceptAll = () => {
-    const ids = new Set(txns.map((t) => t.id));
+    const ids = new Set(ready.map((t) => t.id));
     update((d) => ({
       ...d,
       budget_transactions: acceptTxns(d.budget_transactions, ids),
@@ -449,7 +485,7 @@ function ReviewCard({ txns, names }: { txns: BudgetTxn[]; names: Record<string, 
         <H>📥 To review ({txns.length})</H>
       </Row>
       <Sub style={{ marginBottom: 6 }}>
-        Check each one’s category and tap Accept. Similar merchants are grouped so you can set the category and accept them together. Once this list is clear, your budget results
+        Mark each one Personal or Business, check its category, and tap Accept. Similar merchants are grouped so you can set the category and accept them together. Once this list is clear, your budget results
         for the month show.
       </Sub>
       {shown.map((g) =>
@@ -459,7 +495,14 @@ function ReviewCard({ txns, names }: { txns: BudgetTxn[]; names: Record<string, 
       <Button
         small
         kind="ghost"
-        title={confirmAll ? `Tap again to accept all ${txns.length} as they are` : `Accept all ${txns.length}`}
+        title={
+          !ready.length
+            ? 'Mark Personal or Business to accept'
+            : confirmAll
+              ? `Tap again to accept ${ready.length} as they are`
+              : `Accept all ${ready.length} marked Personal/Business${ready.length < txns.length ? ` (${txns.length - ready.length} still to mark)` : ''}`
+        }
+        disabled={!ready.length}
         onPress={() => (confirmAll ? acceptAll() : setConfirmAll(true))}
         style={{ marginTop: 10 }}
       />
@@ -474,12 +517,15 @@ function GroupRow({ g, names }: { g: ReviewGroup; names: Record<string, string> 
   const [picking, setPicking] = useState(false);
   const ids = new Set(g.txns.map((t) => t.id));
   const mixed = g.txns.some((t) => t.category !== g.category);
+  const groupScope = g.txns.every((t) => t.scope && t.scope === g.txns[0].scope) ? g.txns[0].scope : undefined;
+  const scopeMixed = !groupScope && g.txns.some((t) => t.scope);
+  const ready = g.txns.every((t) => t.scope);
   const setCat = (c: string) => {
     setPicking(false);
     update((d) => ({ ...d, budget_transactions: d.budget_transactions.map((x) => (ids.has(x.id) ? { ...x, category: c } : x)) }));
     Alert.alert('Make it a rule?', `Always put merchants containing “${g.name}” in ${c}? This also updates ones already saved.`, [
       { text: 'Just these', style: 'cancel' },
-      { text: 'Always', onPress: () => update((d) => withRule(d, g.name, c)) },
+      { text: 'Always', onPress: () => update((d) => withRule(d, g.name, c, groupScope)) },
     ]);
   };
   const dates = g.txns.map((t) => t.date).sort();
@@ -502,16 +548,20 @@ function GroupRow({ g, names }: { g: ReviewGroup; names: Record<string, string> 
             {mixed ? 'Set all…' : g.category} ▾
           </Text>
         </Pressable>
+        <ScopeChips value={groupScope} mixed={scopeMixed} onChange={(sc) => update((d) => ({ ...d, budget_transactions: setScope(d.budget_transactions, ids, sc) }))} />
+      </Row>
+      <Row style={{ justifyContent: 'flex-end', marginTop: 6 }}>
         <Row style={{ gap: 8 }}>
           <Pressable onPress={() => setOpen((o) => !o)} hitSlop={8} style={{ paddingHorizontal: 8, paddingVertical: 5 }}>
             <Text style={{ fontSize: 13, color: C.primary, fontWeight: '600' }}>{open ? 'Hide ▴' : 'Show ▾'}</Text>
           </Pressable>
           <Pressable
+            disabled={!ready}
             onPress={() => update((d) => ({ ...d, budget_transactions: acceptTxns(d.budget_transactions, ids) }))}
             hitSlop={8}
-            style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, backgroundColor: C.primary }}
+            style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8, backgroundColor: ready ? C.primary : C.line }}
           >
-            <Text style={{ fontSize: 13, color: '#fff', fontWeight: '700' }}>✓ Accept all {g.txns.length}</Text>
+            <Text style={{ fontSize: 13, color: ready ? '#fff' : C.sub, fontWeight: '700' }}>{ready ? `✓ Accept all ${g.txns.length}` : 'Pick Personal/Business'}</Text>
           </Pressable>
         </Row>
       </Row>
@@ -571,7 +621,7 @@ function MonthCheckLine({ accountId, month }: { accountId: string; month: string
   );
 }
 
-function CategoryRow({ cat, spent, budget }: { cat: string; spent: number; budget: number }) {
+function CategoryRow({ cat, spent, budget, scope }: { cat: string; spent: number; budget: number; scope: BudgetScope }) {
   const { update } = useStore();
   const [text, setText] = useState(budget ? String(budget) : '');
   const save = () => {
@@ -580,7 +630,7 @@ function CategoryRow({ cat, spent, budget }: { cat: string; spent: number; budge
       ...d,
       budget_settings: {
         ...d.budget_settings,
-        budgets: { ...d.budget_settings.budgets, [cat]: v },
+        [budgetsKey(scope)]: { ...budgetsFor(d.budget_settings, scope), [cat]: v },
       },
     }));
   };
@@ -628,11 +678,13 @@ function RulesCard() {
   const [match, setMatch] = useState('');
   const [cat, setCat] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [ruleScope, setRuleScope] = useState<BudgetScope | undefined>(undefined);
   const add = () => {
     if (!match.trim() || !cat) return;
-    update((d) => withRule(d, match, cat));
+    update((d) => withRule(d, match, cat, ruleScope));
     setMatch('');
     setCat(null);
+    setRuleScope(undefined);
   };
   return (
     <Card>
@@ -653,6 +705,7 @@ function RulesCard() {
         >
           <Text style={{ flex: 1, fontSize: 15, color: C.text }}>
             “{r.match}” → <Text style={{ fontWeight: '700' }}>{r.category}</Text>
+            {r.scope ? <Text style={{ color: C.sub }}> · {SCOPE_LABEL[r.scope]}</Text> : null}
           </Text>
           <Pressable
             onPress={() =>
@@ -683,6 +736,10 @@ function RulesCard() {
         >
           <Text style={{ fontSize: 14, color: cat ? C.text : C.sub }}>{cat ?? 'Category'} ▾</Text>
         </Pressable>
+      </Row>
+      <Row style={{ gap: 8, marginTop: 8, alignItems: 'center' }}>
+        <ScopeChips value={ruleScope} mixed={!ruleScope} onChange={(sc) => setRuleScope((cur) => (cur === sc ? undefined : sc))} />
+        <Sub style={{ flex: 1 }}>{ruleScope ? `Also marks them ${SCOPE_LABEL[ruleScope]}` : 'Optional: also mark Personal/Business'}</Sub>
       </Row>
       <Button small title="+ Add rule" onPress={add} disabled={!match.trim() || !cat} style={{ marginTop: 8 }} />
       <CategoryPicker
@@ -716,9 +773,10 @@ function TxnRow({ t, accountName, review }: { t: BudgetTxn; accountName?: string
       budget_transactions: d.budget_transactions.map((x) => (x.id === t.id ? { ...x, category: c } : x)),
     }));
     const match = ruleTextFor(t.merchant);
-    Alert.alert('Make it a rule?', `Always put merchants containing “${match}” in ${c}? This also updates ones already saved.`, [
+    const sc = t.scope;
+    Alert.alert('Make it a rule?', `Always put merchants containing “${match}” in ${c}${sc ? ` (${SCOPE_LABEL[sc]})` : ''}? This also updates ones already saved.`, [
       { text: 'Just this one', style: 'cancel' },
-      { text: 'Always', onPress: () => update((d) => withRule(d, match, c)) },
+      { text: 'Always', onPress: () => update((d) => withRule(d, match, c, sc)) },
     ]);
   };
   const remove = () =>
@@ -776,6 +834,9 @@ function TxnRow({ t, accountName, review }: { t: BudgetTxn; accountName?: string
         >
           <Text style={{ fontSize: 13, color: C.text }}>{t.category} ▾</Text>
         </Pressable>
+        <ScopeChips value={t.scope} onChange={(sc) => update((d) => ({ ...d, budget_transactions: setScope(d.budget_transactions, new Set([t.id]), sc) }))} />
+      </Row>
+      <Row style={{ justifyContent: 'flex-end', marginTop: 6 }}>
         <Row style={{ gap: 8 }}>
           <Pressable
             onPress={() => (confirm ? remove() : setConfirm(true))}
@@ -799,6 +860,7 @@ function TxnRow({ t, accountName, review }: { t: BudgetTxn; accountName?: string
           </Pressable>
           {review ? (
             <Pressable
+              disabled={!t.scope}
               onPress={() =>
                 update((d) => ({
                   ...d,
@@ -810,10 +872,10 @@ function TxnRow({ t, accountName, review }: { t: BudgetTxn; accountName?: string
                 paddingHorizontal: 12,
                 paddingVertical: 5,
                 borderRadius: 8,
-                backgroundColor: C.primary,
+                backgroundColor: t.scope ? C.primary : C.line,
               }}
             >
-              <Text style={{ fontSize: 13, color: '#fff', fontWeight: '700' }}>✓ Accept</Text>
+              <Text style={{ fontSize: 13, color: t.scope ? '#fff' : C.sub, fontWeight: '700' }}>{t.scope ? '✓ Accept' : 'Pick Personal/Business'}</Text>
             </Pressable>
           ) : null}
         </Row>

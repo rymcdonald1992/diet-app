@@ -4,7 +4,7 @@ import { addCategory, allCategories, BUDGET_CARDS } from '../budget';
 import { torontoNow } from '../budgetLock';
 import { uid } from '../calc';
 import { useStore } from '../store';
-import { BudgetAccount, BudgetCard } from '../types';
+import { BudgetAccount, BudgetCard, BudgetScope } from '../types';
 import { Button, C, s, Segmented, Sub } from './ui';
 
 /** Add an account: a name you'll recognise (e.g. "Amex Cobalt") and which app it's in. */
@@ -13,8 +13,9 @@ export function AccountForm({ onDone }: { onDone?: (a: BudgetAccount) => void })
   const [name, setName] = useState('');
   const [card, setCard] = useState<BudgetCard>('Amex');
   const [kind, setKind] = useState<'credit' | 'bank'>('credit');
+  const [scope, setScope] = useState<BudgetScope | 'ask'>('ask');
   const add = () => {
-    const a: BudgetAccount = { id: uid(), name: name.trim(), card, kind, added: torontoNow().ymd };
+    const a: BudgetAccount = { id: uid(), name: name.trim(), card, kind, added: torontoNow().ymd, ...(scope !== 'ask' ? { scope } : {}) };
     update((d) => ({ ...d, budget_accounts: [...d.budget_accounts, a] }));
     setName('');
     onDone?.(a);
@@ -35,6 +36,17 @@ export function AccountForm({ onDone }: { onDone?: (a: BudgetAccount) => void })
           ]}
           value={kind}
           onChange={setKind}
+        />
+      </View>
+      <View style={{ marginTop: 8 }}>
+        <Segmented
+          options={[
+            { value: 'ask' as const, label: 'Ask each time' },
+            { value: 'personal' as const, label: 'Personal' },
+            { value: 'business' as const, label: 'Business' },
+          ]}
+          value={scope}
+          onChange={setScope}
         />
       </View>
       <Button title="+ Add account" onPress={add} disabled={!name.trim()} style={{ marginTop: 8 }} />
@@ -79,4 +91,23 @@ export function CategoryPicker({ visible, title, current, onPick, onClose }: { v
       </Pressable>
     </Modal>
   );
+}
+
+/** Personal | Business pills. Unset shows both outlined, so it's clear one still has to be picked. */
+export function ScopeChips({ value, onChange, mixed }: { value?: BudgetScope; onChange: (s: BudgetScope) => void; mixed?: boolean }) {
+  const pill = (sc: BudgetScope, label: string) => {
+    const on = !mixed && value === sc;
+    const color = sc === 'business' ? '#7C3AED' : '#2563EB';
+    return (
+      <Pressable
+        key={sc}
+        onPress={() => onChange(sc)}
+        hitSlop={4}
+        style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderColor: on ? color : value || mixed ? C.line : '#F59E0B', backgroundColor: on ? color : 'transparent' }}
+      >
+        <Text style={{ fontSize: 12, fontWeight: '700', color: on ? '#fff' : C.sub }}>{label}</Text>
+      </Pressable>
+    );
+  };
+  return <View style={{ flexDirection: 'row', gap: 6 }}>{[pill('personal', 'Personal'), pill('business', 'Business')]}</View>;
 }

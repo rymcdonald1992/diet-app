@@ -416,6 +416,7 @@ export type BudgetTxn = {
   category: string;
   pending: boolean;
   reviewed?: boolean; // accepted on the Budget tab (new uploads start unreviewed)
+  scope?: BudgetScope; // personal or business; must be set before it can be accepted
   created_at: string; // ISO time
 };
 export type BudgetUpload = { ymd: string; uploaded_at: string; files: number; added: number; accounts?: string[] };
@@ -424,6 +425,7 @@ export type BudgetAccount = {
   name: string;
   card: BudgetCard;
   added?: string; // YYYY-MM-DD it was added: due every day from then
+  scope?: BudgetScope; // new transactions start as this (unset = choose each time)
   kind?: 'credit' | 'bank'; // credit card: purchases raise the balance; bank account: they lower it
   opening?: { date: string; balance: number }; // balance at the end of `date`; later transactions are added to it
   lastCheck?: BalanceCheck;
@@ -431,6 +433,7 @@ export type BudgetAccount = {
 /** The balance the app showed vs what the saved transactions add up to. */
 export type BalanceCheck = { at: string; read: number; expected: number; expectedPosted: number };
 /** Transactions whose merchant contains `match` (letters and digits only, any case) get `category`. */
-export type BudgetRule = { id: string; match: string; category: string };
+export type BudgetRule = { id: string; match: string; category: string; scope?: BudgetScope };
+export type BudgetScope = 'personal' | 'business';
 // categories = your own, added to the built-in list; order = the full list once you've edited it (without Payment)
-export type BudgetSettings = { budgets: Record<string, number>; categories: string[]; order?: string[] };
+export type BudgetSettings = { budgets: Record<string, number>; businessBudgets?: Record<string, number>; categories: string[]; order?: string[] }; // budgets = personal

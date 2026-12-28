@@ -65,7 +65,8 @@ The **Budget** tab tracks spending from your card and bank apps. Everything stay
 - **Balance check:** Claude also reads the account balance shown in the screenshot, and My Diet compares it with a starting balance plus every saved transaction since. A gap means something is missing.
 - **Review:** new transactions land in "To review" on the main page; check the category and tap Accept. Similar merchants (store numbers and locations ignored) are grouped, with one category and one Accept for the group. Budget results show once the list is clear.
 - **Month check:** each account's month is checked for stretches with no transactions (a missing start, end or middle), which usually means a skipped screenshot.
-- **Budgets:** a monthly budget per category; bars turn amber at 85% and red when over. "Payment" (payments to the card) isn't spending.
+- **Personal / Business:** every transaction is marked Personal or Business before it can be accepted (ones accepted earlier come back to review). Accounts and rules can set it automatically. Results and budgets are separate for each.
+- **Budgets:** a monthly budget per category (Personal and Business); bars turn amber at 85% and red when over. "Payment" (payments to the card) isn't spending.
 - **Lock (Toronto time):** every account uploaded today → open (an account is due from the day it was added). Otherwise from 6:30 pm the whole app shows only the upload screen (and Screen Time locks the phone), and a missed day locks from the next morning. Tests: `npx tsx --test scripts/budgetLock.test.mjs scripts/budget.test.mjs`.
 
 ## Running it on your iPhone

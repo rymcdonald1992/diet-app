@@ -1,6 +1,6 @@
 // Budget: transactions read from your accounts' screenshots, monthly spending by category against budgets,
 // rules that classify similar transactions, and duplicate screening.
-import { BalanceCheck, BudgetAccount, BudgetCard, BudgetRule, BudgetSettings, BudgetTxn, BudgetUpload } from './types';
+import { BalanceCheck, BudgetAccount, BudgetCard, BudgetRule, BudgetScope, BudgetSettings, BudgetTxn, BudgetUpload } from './types';
 
 export const BASE_CATEGORIES = [
   'Groceries',
@@ -28,6 +28,16 @@ export function allCategories(settings: BudgetSettings): string[] {
   return [...base, ...own, 'Payment'];
 }
 
+/** The monthly budgets for Personal or Business. */
+export const budgetsFor = (settings: BudgetSettings, scope: BudgetScope): Record<string, number> => (scope === 'business' ? (settings.businessBudgets ?? {}) : settings.budgets);
+export const budgetsKey = (scope: BudgetScope) => (scope === 'business' ? 'businessBudgets' : 'budgets');
+export const SCOPE_LABEL: Record<BudgetScope, string> = { personal: 'Personal', business: 'Business' };
+
+/** Mark transactions Personal or Business. */
+export function setScope(txns: BudgetTxn[], ids: Set<string>, scope: BudgetScope): BudgetTxn[] {
+  return txns.map((t) => (ids.has(t.id) ? { ...t, scope } : t));
+}
+
 // ---- category editor ----
 // "Other" (the catch-all) and "Payment" (payments to the card) can't be renamed or deleted.
 export const FIXED_CATEGORIES = ['Other', 'Payment'];
@@ -47,10 +57,18 @@ export function addCategory<T extends BudgetData>(d: T, name: string): T {
 export function renameCategory<T extends BudgetData>(d: T, from: string, to: string): T {
   const c = to.trim().slice(0, 40);
   if (!c || c === from || FIXED_CATEGORIES.includes(from) || allCategories(d.budget_settings).some((x) => x !== from && x.toLowerCase() === c.toLowerCase())) return d;
-  const { [from]: amount, ...budgets } = d.budget_settings.budgets;
+  const move = (b: Record<string, number> = {}) => {
+    const { [from]: amount, ...rest } = b;
+    return amount !== undefined ? { ...rest, [c]: amount } : rest;
+  };
   return {
     ...d,
-    budget_settings: { ...d.budget_settings, order: editable(d.budget_settings).map((x) => (x === from ? c : x)), budgets: amount !== undefined ? { ...budgets, [c]: amount } : budgets },
+    budget_settings: {
+      ...d.budget_settings,
+      order: editable(d.budget_settings).map((x) => (x === from ? c : x)),
+      budgets: move(d.budget_settings.budgets),
+      businessBudgets: move(d.budget_settings.businessBudgets),
+    },
     budget_transactions: d.budget_transactions.map((t) => (t.category === from ? { ...t, category: c } : t)),
     budget_rules: d.budget_rules.map((r) => (r.category === from ? { ...r, category: c } : r)),
   };
@@ -59,11 +77,15 @@ export function renameCategory<T extends BudgetData>(d: T, from: string, to: str
 /** Delete a category: its transactions and rules move to `into` (Other by default) and its budget goes. */
 export function deleteCategory<T extends BudgetData>(d: T, cat: string, into = 'Other'): T {
   if (FIXED_CATEGORIES.includes(cat) || cat === into) return d;
-  const { [cat]: _gone, ...budgets } = d.budget_settings.budgets;
-  void _gone;
+  const drop = (b: Record<string, number> = {}) => Object.fromEntries(Object.entries(b).filter(([k]) => k !== cat));
   return {
     ...d,
-    budget_settings: { ...d.budget_settings, order: editable(d.budget_settings).filter((x) => x !== cat), budgets },
+    budget_settings: {
+      ...d.budget_settings,
+      order: editable(d.budget_settings).filter((x) => x !== cat),
+      budgets: drop(d.budget_settings.budgets),
+      businessBudgets: drop(d.budget_settings.businessBudgets),
+    },
     budget_transactions: d.budget_transactions.map((t) => (t.category === cat ? { ...t, category: into } : t)),
     budget_rules: d.budget_rules.map((r) => (r.category === cat ? { ...r, category: into } : r)),
   };
@@ -96,7 +118,7 @@ export function cleanRow(r: RawTxn, account: BudgetAccount, categories: string[]
   if (!merchant) return null;
   const card = BUDGET_CARDS.includes(account.card) ? account.card : 'Other';
   const category = categories.includes(r.category as string) ? (r.category as string) : 'Other';
-  return { date, merchant, amount, card, account: account.id, category, pending: r.pending === true };
+  return { date, merchant, amount, card, account: account.id, category, pending: r.pending === true, ...(account.scope ? { scope: account.scope } : {}) };
 }
 
 /** Merchant name reduced to lowercase letters and digits. */
@@ -135,15 +157,16 @@ export function idsForImage(rows: CleanTxn[]): string[] {
 // ---- rules ----
 
 /** The category your rules give this merchant, or null. Longest matching rule wins (most specific). */
-export function ruleCategory(merchant: string, rules: BudgetRule[]): string | null {
+export function ruleFor(merchant: string, rules: BudgetRule[]): BudgetRule | null {
   const m = merchantNorm(merchant);
   let best: BudgetRule | null = null;
   for (const r of rules) {
     const k = merchantNorm(r.match);
     if (k && m.includes(k) && (!best || k.length > merchantNorm(best.match).length)) best = r;
   }
-  return best?.category ?? null;
+  return best;
 }
+export const ruleCategory = (merchant: string, rules: BudgetRule[]): string | null => ruleFor(merchant, rules)?.category ?? null;
 
 /** A sensible rule text for a merchant: its name without store numbers, locations and card noise. */
 export function ruleTextFor(merchant: string): string {
@@ -160,7 +183,7 @@ export function ruleTextFor(merchant: string): string {
 export function applyRuleToAll(txns: BudgetTxn[], rule: BudgetRule): BudgetTxn[] {
   const k = merchantNorm(rule.match);
   if (!k) return txns;
-  return txns.map((t) => (merchantNorm(t.merchant).includes(k) && t.category !== rule.category ? { ...t, category: rule.category } : t));
+  return txns.map((t) => (merchantNorm(t.merchant).includes(k) ? { ...t, category: rule.category, ...(rule.scope ? { scope: rule.scope } : {}) } : t));
 }
 
 // ---- duplicates ----
@@ -223,13 +246,14 @@ export function addImageRows(txns: BudgetTxn[], rows: CleanTxn[], rules: BudgetR
         have.add(id);
         usedTwins.add(id);
         // Still accepted if you'd accepted the pending one and the amount didn't change; otherwise review it again.
-        list.push({ ...r, id, category: pend.category, created_at: pend.created_at, reviewed: !!pend.reviewed && pend.amount === r.amount });
+        list.push({ ...r, id, category: pend.category, ...(pend.scope ? { scope: pend.scope } : {}), created_at: pend.created_at, reviewed: !!pend.reviewed && pend.amount === r.amount });
         result.dup++;
         return;
       }
     }
     have.add(id);
-    list.push({ ...r, id, category: ruleCategory(r.merchant, rules) ?? r.category, created_at: nowIso, reviewed: false });
+    const rule = ruleFor(r.merchant, rules);
+    list.push({ ...r, id, category: rule?.category ?? r.category, ...(rule?.scope ? { scope: rule.scope } : {}), created_at: nowIso, reviewed: false });
     result.added++;
   });
   return { txns: list, result };
@@ -310,7 +334,8 @@ export function resetOpening(a: BudgetAccount, txns: BudgetTxn[], date: string, 
 
 /** Transactions still to accept, oldest first (so you work through them in order). */
 export function toReview(txns: BudgetTxn[]): BudgetTxn[] {
-  return txns.filter((t) => !t.reviewed).sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at));
+  // Not accepted yet, or accepted before Personal/Business existed: you choose, so it comes back.
+  return txns.filter((t) => !t.reviewed || !t.scope).sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at));
 }
 
 export type ReviewGroup = { key: string; name: string; txns: BudgetTxn[]; total: number; category: string };
@@ -343,8 +368,9 @@ export function groupReview(txns: BudgetTxn[]): ReviewGroup[] {
   return groups.sort((a, b) => b.txns.length - a.txns.length || a.txns[0].date.localeCompare(b.txns[0].date));
 }
 
+/** Accept transactions (only ones marked Personal or Business). */
 export function acceptTxns(txns: BudgetTxn[], ids: Set<string>): BudgetTxn[] {
-  return txns.map((t) => (ids.has(t.id) ? { ...t, reviewed: true } : t));
+  return txns.map((t) => (ids.has(t.id) && t.scope ? { ...t, reviewed: true } : t));
 }
 
 // ---- month check ----
@@ -388,18 +414,18 @@ export function monthCheck(txns: BudgetTxn[], accountId: string, month: string, 
 // ---- month views ----
 
 /** The month's transactions (optionally one account's), newest first. month = "YYYY-MM". */
-export function monthTxns(txns: BudgetTxn[], month: string, account?: string): BudgetTxn[] {
+export function monthTxns(txns: BudgetTxn[], month: string, account?: string, scope?: BudgetScope): BudgetTxn[] {
   return txns
-    .filter((t) => t.date.startsWith(month) && (!account || t.account === account))
+    .filter((t) => t.date.startsWith(month) && (!account || t.account === account) && (!scope || t.scope === scope))
     .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
 }
 
 /** Spending per category for a month (refunds in a category reduce it; payments are left out). */
-export function monthSpend(txns: BudgetTxn[], month: string, account?: string): { byCat: Record<string, number>; total: number } {
+export function monthSpend(txns: BudgetTxn[], month: string, account?: string, scope?: BudgetScope): { byCat: Record<string, number>; total: number } {
   const byCat: Record<string, number> = {};
   let total = 0;
   for (const t of txns) {
-    if (!t.date.startsWith(month) || t.category === 'Payment' || (account && t.account !== account)) continue;
+    if (!t.date.startsWith(month) || t.category === 'Payment' || (account && t.account !== account) || (scope && t.scope !== scope)) continue;
     byCat[t.category] = (byCat[t.category] ?? 0) + t.amount;
     total += t.amount;
   }

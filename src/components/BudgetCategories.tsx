@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { addCategory, allCategories, deleteCategory, FIXED_CATEGORIES, fmtMoney, moveCategory, renameCategory } from '../budget';
+import { addCategory, allCategories, budgetsFor, budgetsKey, deleteCategory, FIXED_CATEGORIES, fmtMoney, moveCategory, renameCategory, SCOPE_LABEL } from '../budget';
+import { BudgetScope } from '../types';
 import { useStore } from '../store';
-import { Button, C, Card, H, Row, s, Sub } from './ui';
+import { Button, C, Card, H, Row, s, Segmented, Sub } from './ui';
 
 /** Add, rename, reorder and delete categories, and set each one's monthly budget. */
 export function BudgetCategories() {
   const { data, update } = useStore();
   const [adding, setAdding] = useState('');
+  const [scope, setScope] = useState<BudgetScope>('personal');
+  const budgets = budgetsFor(data.budget_settings, scope);
   const cats = allCategories(data.budget_settings);
   const counts: Record<string, number> = {};
   for (const t of data.budget_transactions) counts[t.category] = (counts[t.category] ?? 0) + 1;
@@ -25,13 +28,24 @@ export function BudgetCategories() {
         <Sub style={{ marginBottom: 6 }}>
           Rename one and its transactions, rules and budget follow. Delete one and its transactions move to Other. “Other” and “Payment” always stay.
         </Sub>
+        <View style={{ marginBottom: 6 }}>
+          <Segmented
+            options={[
+              { value: 'personal' as const, label: '🏠 Personal budgets' },
+              { value: 'business' as const, label: '💼 Business budgets' },
+            ]}
+            value={scope}
+            onChange={setScope}
+          />
+        </View>
         {cats.map((c, i) => (
           <CategoryEditRow
-            key={`${c}:${data.budget_settings.budgets[c] ?? 0}`}
+            key={`${scope}:${c}:${budgets[c] ?? 0}`}
             cat={c}
             count={counts[c] ?? 0}
             rules={ruleCounts[c] ?? 0}
-            budget={data.budget_settings.budgets[c] ?? 0}
+            budget={budgets[c] ?? 0}
+            scope={scope}
             first={i === 0}
             last={i >= editableCount - 1}
           />
@@ -50,7 +64,7 @@ export function BudgetCategories() {
   );
 }
 
-function CategoryEditRow({ cat, count, rules, budget, first, last }: { cat: string; count: number; rules: number; budget: number; first: boolean; last: boolean }) {
+function CategoryEditRow({ cat, count, rules, budget, first, last, scope }: { cat: string; count: number; rules: number; budget: number; first: boolean; last: boolean; scope: BudgetScope }) {
   const { data, update } = useStore();
   const fixed = FIXED_CATEGORIES.includes(cat);
   const [name, setName] = useState(cat);
@@ -68,7 +82,7 @@ function CategoryEditRow({ cat, count, rules, budget, first, last }: { cat: stri
   };
   const saveBudget = () => {
     const v = Math.max(0, Math.round((parseFloat(amount.replace(/[^0-9.]/g, '')) || 0) * 100) / 100);
-    update((d) => ({ ...d, budget_settings: { ...d.budget_settings, budgets: { ...d.budget_settings.budgets, [cat]: v } } }));
+    update((d) => ({ ...d, budget_settings: { ...d.budget_settings, [budgetsKey(scope)]: { ...budgetsFor(d.budget_settings, scope), [cat]: v } } }));
   };
   const arrow = (label: string, onPress: () => void, off: boolean) => (
     <Pressable onPress={onPress} disabled={off} hitSlop={6} style={{ paddingHorizontal: 6, opacity: off ? 0.25 : 1 }}>
@@ -99,7 +113,7 @@ function CategoryEditRow({ cat, count, rules, budget, first, last }: { cat: stri
         <Sub style={{ flex: 1 }}>
           {count} transaction{count === 1 ? '' : 's'}
           {rules ? ` · ${rules} rule${rules === 1 ? '' : 's'}` : ''}
-          {cat === 'Payment' ? ' · not counted as spending' : budget ? ` · ${fmtMoney(budget)}/month` : ''}
+          {cat === 'Payment' ? ' · not counted as spending' : budget ? ` · ${fmtMoney(budget)}/month ${SCOPE_LABEL[scope].toLowerCase()}` : ''}
         </Sub>
         {cat !== 'Payment' ? (
           <View style={[s.inputWrap, { width: 110 }]}>

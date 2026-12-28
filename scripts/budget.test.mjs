@@ -1,7 +1,7 @@
 // Unit tests for budget duplicates, rules and the balance check. Run: npx tsx --test scripts/budget.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -107,14 +107,16 @@ test('review: new uploads start unreviewed; accepting clears them; a re-upload d
   const t = addImageRows([], [row('2026-12-28', 'A', 5), row('2026-12-27', 'B', 6)], [], 't').txns;
   assert.equal(toReview(t).length, 2);
   assert.equal(toReview(t)[0].merchant, 'B'); // oldest first
-  const ok = acceptTxns(t, new Set(t.map((x) => x.id)));
+  const all = new Set(t.map((x) => x.id));
+  assert.equal(toReview(acceptTxns(t, all)).length, 2); // can't accept before Personal/Business is picked
+  const ok = acceptTxns(setScope(t, all, 'personal'), all);
   assert.equal(toReview(ok).length, 0);
   assert.equal(toReview(addImageRows(ok, [row('2026-12-28', 'A', 5)], [], 't2').txns).length, 0);
 });
 
 test('review: a pending charge you accepted that posts for a different amount needs reviewing again', () => {
   const p = acceptTxns(addImageRows([], [row('2026-12-26', 'Keg', 100, { pending: true })], [], 't').txns, new Set(['x']));
-  const accepted = p.map((x) => ({ ...x, reviewed: true }));
+  const accepted = p.map((x) => ({ ...x, reviewed: true, scope: 'business' }));
   assert.equal(toReview(addImageRows(accepted, [row('2026-12-27', 'Keg', 100)], [], 't2').txns).length, 0);
   assert.equal(toReview(addImageRows(accepted, [row('2026-12-27', 'Keg', 120)], [], 't2').txns).length, 1);
 });
@@ -180,6 +182,25 @@ test('review groups: similar merchant names grouped, biggest first; accepted one
   assert.equal(g[0].total, 13.75);
   assert.equal(g[0].category, 'Dining'); // most common
   assert.deepEqual(g.slice(1).map((x) => x.txns[0].merchant), ['Costco Wholesale', 'Netflix']); // one-offs oldest first
-  const after = acceptTxns(t, new Set(g[0].txns.map((x) => x.id)));
+  const gid = new Set(g[0].txns.map((x) => x.id));
+  const after = acceptTxns(setScope(t, gid, 'business'), gid);
   assert.equal(groupReview(after).length, 2);
+});
+
+test('personal/business: accepted before it existed comes back; rules and accounts can set it; totals split', () => {
+  const old = addImageRows([], [row('2026-12-10', 'Staples', 40)], [], 't').txns.map((x) => ({ ...x, reviewed: true })); // no scope
+  assert.equal(toReview(old).length, 1);
+  const rules = [{ id: 'r', match: 'Staples', category: 'Other', scope: 'business' }];
+  const ruled = addImageRows([], [row('2026-12-10', 'STAPLES #44', 40)], rules, 't').txns;
+  assert.equal(ruled[0].scope, 'business');
+  const fromAcct = cleanRow({ date: '2026-12-10', merchant: 'X', amount: 1, category: 'Other' }, { ...amex, scope: 'business' }, cats);
+  assert.equal(fromAcct.scope, 'business');
+  const mixed = setScope(addImageRows([], [row('2026-12-10', 'A', 10), row('2026-12-11', 'B', 25)], [], 't').txns, new Set(), 'personal');
+  const both = [{ ...mixed[0], scope: 'personal' }, { ...mixed[1], scope: 'business' }];
+  assert.equal(monthSpend(both, '2026-12', undefined, 'personal').total, 10);
+  assert.equal(monthSpend(both, '2026-12', undefined, 'business').total, 25);
+  assert.equal(monthSpend(both, '2026-12').total, 35);
+  // a pending charge you marked keeps its scope when it posts
+  const pend = addImageRows([], [row('2026-12-20', 'Keg', 80, { pending: true })], [], 't').txns.map((x) => ({ ...x, scope: 'business' }));
+  assert.equal(addImageRows(pend, [row('2026-12-21', 'Keg', 95)], [], 't2').txns[0].scope, 'business');
 });
