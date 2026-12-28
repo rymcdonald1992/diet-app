@@ -7,12 +7,13 @@
 // ActivityMonitor extension, so the lock kicks in even when the app is closed. When a task is logged the
 // app unlocks right away and tells that schedule not to fire again before tomorrow.
 import { Platform } from 'react-native';
-import { addDays, fmtHM, hmToMin, shiftTime, today, weekdayOf } from './calc';
+import { addDays, fmtHM, hmToMin, shiftTime, stepsOn, today, weekdayOf } from './calc';
 import { isRxDay, nextRxDay } from './rx';
 import { programStatus } from './program';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
 import { waterDrunk, waterServingMl } from './water';
+import { mondayOf, sportsOn, weekPlanned } from './sportsCalendar';
 
 export const LOCKED_APPS = 'locked_apps'; // picker selection: apps to lock ('chosen' mode)
 export const ALLOWED_APPS = 'allowed_apps'; // picker selection: apps that always stay open
@@ -107,7 +108,7 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         done: !applies(date, isEarly) || prog.doneToday,
         nextDue: next(isEarly),
         shieldTitle: '⏱️ Do your 15 minutes first',
-        shieldBody: 'Do today’s session, then tap ✅ Done for today on the 15 tab in My Diet.',
+        shieldBody: 'Do today’s session, fill in weight and reps for every set on the 15 tab in My Diet, then tap ✅ Done for today.',
         open: 'fifteen',
       });
     }
@@ -140,6 +141,48 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       shieldTitle: '💳 Yesterday’s budget upload was missed',
       shieldBody: 'Upload today’s Amex, RBC and Wealthsimple screenshots on the Budget tab in My Diet to unlock.',
       open: 'budget',
+    });
+  }
+  // Mondays: put this week's sports in Apple Calendar (or say there are none). Other days count as done until next Monday.
+  if (l.sportsWeek) {
+    const monday = weekdayOf(date) === 1;
+    const nextMon = addDays(mondayOf(date), 7);
+    out.push({
+      id: 'sportsweek',
+      hm: l.sportsWeekTime ?? '08:00',
+      emoji: '📅',
+      label: 'This week’s sports in your calendar',
+      done: !monday || weekPlanned(data, date),
+      nextDue: nextMon === addDays(date, 1) ? undefined : nextMon,
+      shieldTitle: '📅 Plan this week’s sports',
+      shieldBody: data.sports.calendarId
+        ? `Put this week’s sports in your “${data.sports.calendarName || 'Sports'}” calendar, then open My Diet to check (or tap No sports this week).`
+        : 'Open My Diet and connect Apple Calendar (Me tab, Sports calendar), then put this week’s sports in it.',
+      open: 'me',
+    });
+  }
+  // Walk: on days with no sport planned (Apple Calendar or the Workouts list), from walkTime until today's steps
+  // (Apple Health + exercise added without the watch) reach walkSteps. Sport days count as done, and the schedule skips ahead to the next day without one.
+  if (l.walk) {
+    const goal = l.walkSteps ?? 5000;
+    const sport = (d: string) => sportsOn(data, d).length > 0;
+    const steps = stepsOn(data, date) ?? 0;
+    let nextDue: string | undefined;
+    for (let d = addDays(date, 1), i = 0; i < 8; d = addDays(d, 1), i++)
+      if (!sport(d)) {
+        nextDue = d;
+        break;
+      }
+    out.push({
+      id: 'walk',
+      hm: l.walkTime ?? '14:00',
+      emoji: '🚶',
+      label: `Walk to ${goal.toLocaleString()} steps`,
+      done: sport(date) || steps >= goal,
+      nextDue: nextDue === addDays(date, 1) ? undefined : nextDue,
+      shieldTitle: '🚶 Go for a walk',
+      shieldBody: `No sport today, so walk until you’re at ${goal.toLocaleString()} steps (${steps.toLocaleString()} so far), then open My Diet to check.`,
+      open: 'today',
     });
   }
   // Prescription: always scheduled when on, so the daily background schedule exists; days it isn't due count as done.
@@ -181,25 +224,38 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       open: 'reps',
     });
   out.sort((a, b) => hmToMin(a.hm) - hmToMin(b.hm));
-  if (l.bedtime)
+  if (l.bedtime) {
+    // A night belongs to the evening it starts on: after midnight it's still the night before.
+    const off = l.bedOffNights ?? [];
+    const now = new Date();
+    const evening = date === today() && now.getHours() * 60 + now.getMinutes() < hmToMin(l.bedEnd) ? addDays(date, -1) : date;
+    const offTonight = off.includes(weekdayOf(evening));
+    let nextOn: string | undefined;
+    for (let d = addDays(evening, 1), i = 0; i < 7 && off.length < 7; d = addDays(d, 1), i++)
+      if (!off.includes(weekdayOf(d))) {
+        nextOn = d;
+        break;
+      }
     out.push({
       id: 'bedtime',
       hm: l.bedStart,
       end: l.bedEnd,
       emoji: '🌙',
       label: 'Bedtime',
-      done: false,
+      done: offTonight,
+      nextDue: offTonight ? nextOn : undefined,
       shieldTitle: '🌙 Bedtime',
       shieldBody: `Your phone’s locked until ${fmtHM(l.bedEnd)}. Put it down and get some sleep.`,
       open: 'today',
     });
+  }
   return out;
 }
 
 /** The checkpoints that are past their deadline and not done yet, plus a time window you're in (what's locking the phone now). */
 export function overdue(data: AppData, now = new Date()): Checkpoint[] {
   const mins = now.getHours() * 60 + now.getMinutes();
-  return lockCheckpoints(data).filter((c) => (c.end ? inWindow(c, mins) : !c.done && hmToMin(c.hm) <= mins));
+  return lockCheckpoints(data).filter((c) => (c.end ? !c.done && inWindow(c, mins) : !c.done && hmToMin(c.hm) <= mins));
 }
 
 // ---- native side ---------------------------------------------------------------------------------

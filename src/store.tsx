@@ -44,7 +44,17 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     ...rest,
     ...migrated,
     profile: { ...DEFAULT_DATA.profile, ...(saved.profile ?? {}) },
-    locks: { ...DEFAULT_DATA.locks, ...(saved.locks ?? {}) },
+    locks: {
+      ...DEFAULT_DATA.locks,
+      ...(saved.locks ?? {}),
+      // The 15-minute workout lock was set to start Dec 26; it now starts Dec 25 (an earlier start is stricter).
+      ...(saved.locks?.fifteenFrom === '2026-12-26' ? { fifteenFrom: '2026-12-25' } : {}),
+      // One-time: the bedtime lock starts at 9:30 PM to wind down (only moved earlier, never later).
+      ...(!saved.bed930 && saved.locks?.bedStart && saved.locks.bedStart > '21:30' ? { bedStart: '21:30' } : {}),
+      // One-time, asked for directly (Dec 27, 1 AM): Friday and Saturday nights off, starting that same night.
+      ...(!saved.bedFriSat ? { bedOffNights: [5, 6] } : {}),
+    },
+    bedFriSat: true,
     reps: saved.reps ?? {},
     workSite: saved.workSite ?? '',
     budget_transactions: saved.budget_transactions ?? [],
@@ -59,13 +69,21 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     workouts: saved.noSoccer ? (saved.workouts ?? []) : (saved.workouts ?? []).filter((w) => !w.id.startsWith('soccer-')),
     noSoccer: true,
     todoEmail: saved.todoEmail ?? '',
+    // One-time, asked for directly (Dec 27): no wake-up alarm on Sunday mornings.
+    wake: { ...DEFAULT_DATA.wake, ...(saved.wake ?? {}), ids: saved.wake?.ids ?? {}, ...(!saved.wakeSunOff ? { offDays: [0] } : {}) },
+    wakeSunOff: true,
+    sports: { ...DEFAULT_DATA.sports, ...(saved.sports ?? {}), days: saved.sports?.days ?? {}, noneWeeks: saved.sports?.noneWeeks ?? [] },
     weighEvery30: true,
+    bed930: true,
+    todo915: true,
     health: { ...DEFAULT_DATA.health, ...(saved.health ?? {}), steps: saved.health?.steps ?? {}, active: saved.health?.active ?? {}, resting: saved.health?.resting ?? {}, sleep: saved.health?.sleep ?? {} },
     reminders: {
       ...DEFAULT_DATA.reminders,
       ...(saved.reminders ?? {}),
       // One-time switch to every 30 min, to leave room for other reminders (iPhone allows 64).
       ...(saved.weighEvery30 ? {} : { weighEvery: 30 }),
+      // One-time: the to-do list is due by 9:15 PM so it's sent before the 9:30 PM bedtime lock.
+      ...(!saved.todo915 && (saved.reminders?.todoBy ?? '') > '21:15' ? { todoBy: '21:15' } : {}),
       times: { ...DEFAULT_DATA.reminders.times, ...(saved.reminders?.times ?? {}) },
     },
   };

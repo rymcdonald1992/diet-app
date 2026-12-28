@@ -201,6 +201,26 @@ export default function PhoneLocksCard() {
               onPlus={() => hmToMin(l.bedEnd) < 9 * 60 && set({ bedEnd: shiftTime(l.bedEnd, 30) })}
             />
           </Row>
+          <Text style={{ color: C.text, fontSize: 14, marginTop: 4 }}>Nights off (tap to switch)</Text>
+          <Row style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+            {WEEKDAYS.map((name, n) => {
+              const off = (l.bedOffNights ?? []).includes(n);
+              return (
+                <Button
+                  key={n}
+                  small
+                  kind={off ? 'primary' : 'ghost'}
+                  title={`${name.slice(0, 3)}${off ? ' off' : ''}`}
+                  onPress={() => set({ bedOffNights: off ? (l.bedOffNights ?? []).filter((x) => x !== n) : [...(l.bedOffNights ?? []), n].sort() })}
+                />
+              );
+            })}
+          </Row>
+          <Sub style={{ marginTop: 4 }}>
+            {(l.bedOffNights ?? []).length
+              ? `No bedtime lock on ${(l.bedOffNights ?? []).map((n) => WEEKDAYS[n]).join(', ')} night${(l.bedOffNights ?? []).length > 1 ? 's' : ''} (until the next morning). Open My Diet once that day so it skips.`
+              : 'Every night. Pick a night (e.g. Sat) to skip it.'}
+          </Sub>
         </>
       )}
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
@@ -223,12 +243,58 @@ export default function PhoneLocksCard() {
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>⏱️ 15-minute workout</Text>
           <Sub>
-            {fmtHM(l.fifteenEarly)} on {(l.fifteenEarlyDays ?? []).slice().sort().map((d) => WEEKDAYS[d].slice(0, 3)).join(', ') || 'no days'}, {fmtHM(l.fifteenLate)} on the other days, until you tap Done for today on the 15 tab
+            {fmtHM(l.fifteenEarly)} on {(l.fifteenEarlyDays ?? []).slice().sort().map((d) => WEEKDAYS[d].slice(0, 3)).join(', ') || 'no days'}, {fmtHM(l.fifteenLate)} on the other days, until every set has its weight and reps filled in and you tap Done for today on the 15 tab
             {data.program ? '' : ' (starts once your program is loaded)'}
           </Sub>
         </View>
         <Switch value={l.fifteen} onValueChange={(v) => set({ fifteen: v })} trackColor={{ true: C.primary }} />
       </Row>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>📅 Monday sports plan</Text>
+          <Sub>Mondays at {fmtHM(l.sportsWeekTime ?? '08:00')}, until this week’s sports are in your Sports calendar (Me tab) or you tap No sports this week</Sub>
+        </View>
+        <Switch value={!!l.sportsWeek} onValueChange={(v) => set({ sportsWeek: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {l.sportsWeek ? (
+        <Row style={{ justifyContent: 'space-between', paddingVertical: 4, paddingLeft: 12 }}>
+          <Text style={{ color: C.text, fontSize: 14 }}>Locks at</Text>
+          <Stepper
+            label={fmtHM(l.sportsWeekTime ?? '08:00')}
+            onMinus={() => hmToMin(l.sportsWeekTime ?? '08:00') > 5 * 60 && set({ sportsWeekTime: shiftTime(l.sportsWeekTime ?? '08:00', -30) })}
+            onPlus={() => hmToMin(l.sportsWeekTime ?? '08:00') < 20 * 60 && set({ sportsWeekTime: shiftTime(l.sportsWeekTime ?? '08:00', 30) })}
+          />
+        </Row>
+      ) : null}
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>🚶 Walk</Text>
+          <Sub>
+            On days with no sport in your Sports calendar or Workouts: at {fmtHM(l.walkTime ?? '14:00')}, until you’re at {(l.walkSteps ?? 5000).toLocaleString()} steps for the day
+          </Sub>
+        </View>
+        <Switch value={!!l.walk} onValueChange={(v) => set({ walk: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {l.walk ? (
+        <>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 4, paddingLeft: 12 }}>
+            <Text style={{ color: C.text, fontSize: 14 }}>Locks at</Text>
+            <Stepper
+              label={fmtHM(l.walkTime ?? '14:00')}
+              onMinus={() => hmToMin(l.walkTime ?? '14:00') > 10 * 60 && set({ walkTime: shiftTime(l.walkTime ?? '14:00', -30) })}
+              onPlus={() => hmToMin(l.walkTime ?? '14:00') < 19 * 60 && set({ walkTime: shiftTime(l.walkTime ?? '14:00', 30) })}
+            />
+          </Row>
+          <Row style={{ justifyContent: 'space-between', paddingVertical: 4, paddingLeft: 12 }}>
+            <Text style={{ color: C.text, fontSize: 14 }}>Steps to unlock</Text>
+            <Stepper
+              label={(l.walkSteps ?? 5000).toLocaleString()}
+              onMinus={() => (l.walkSteps ?? 5000) > 1000 && set({ walkSteps: (l.walkSteps ?? 5000) - 500 })}
+              onPlus={() => (l.walkSteps ?? 5000) < 20000 && set({ walkSteps: (l.walkSteps ?? 5000) + 500 })}
+            />
+          </Row>
+        </>
+      ) : null}
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>💊 Prescription</Text>

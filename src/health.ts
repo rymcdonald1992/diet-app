@@ -106,6 +106,7 @@ export type HealthReading = {
   steps: Record<string, number>;
   sleep: Record<string, { asleep: string; minutes: number }>;
   sleepChecked: string[]; // nights read from Health; any not in `sleep` had no real sleep (naps only, or none)
+  morning?: { date: string; from: string; steps: number }; // today's steps since the wake-up window opened
 };
 
 /**
@@ -113,6 +114,12 @@ export type HealthReading = {
  * Days with no data (phone left at home, no Watch) are skipped from the average.
  * Note: if permission was denied, HealthKit simply returns no data.
  */
+let morningFrom: string | null = null;
+/** "HH:MM" the wake-up alarm starts counting steps from (30 min before it rings), or null when it's off. */
+export function setMorningFrom(hm: string | null) {
+  morningFrom = hm;
+}
+
 export async function readActiveEnergy(): Promise<HealthReading | null> {
   const hk = await load();
   if (!hk) return null;
@@ -139,6 +146,13 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
     const n = await stepsBetween(hk, dayStart(d), i === 0 ? new Date() : dayStart(addDays(d, 1))).catch(() => 0);
     if (n > 0) steps[d] = n;
   }
+  // Steps since the wake-up window opened today (so steps after midnight don't stop the alarm early).
+  let morning: HealthReading['morning'];
+  if (morningFrom) {
+    const [h, m] = morningFrom.split(':').map(Number);
+    const from = new Date(dayStart(t).getTime() + (h * 60 + m) * 60_000);
+    if (Date.now() > from.getTime()) morning = { date: t, from: morningFrom, steps: await stepsBetween(hk, from, new Date()).catch(() => 0) };
+  }
   // Sleep for the last 7 nights (if the watch is worn to bed).
   const sleep: Record<string, { asleep: string; minutes: number }> = {};
   const sleepChecked: string[] = [];
@@ -151,7 +165,7 @@ export async function readActiveEnergy(): Promise<HealthReading | null> {
     if (s) sleep[night] = s;
   }
   const avgActive7 = days.length >= 3 ? days.reduce((a, b) => a + b, 0) / days.length : null;
-  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), active, resting, steps, sleep, sleepChecked };
+  return { avgActive7: avgActive7 === null ? null : Math.round(avgActive7), todayActive: Math.round(todayActive), active, resting, steps, sleep, sleepChecked, morning };
 }
 
 /** How often Apple Health (steps, energy, sleep) is re-read while the app is open on screen (it never runs in the background). */
@@ -159,11 +173,12 @@ export const HEALTH_REFRESH_MS = 5 * 60 * 1000;
 
 /** Saves a fresh reading. Nights just re-read replace what was saved, so an old nap-as-bedtime entry gets dropped. */
 export function applyHealthReading(d: AppData, r: HealthReading): AppData {
-  const { sleepChecked, ...reading } = r;
+  const { sleepChecked, morning, ...reading } = r;
   const sleep = { ...d.health.sleep };
   for (const n of sleepChecked) delete sleep[n];
   return {
     ...d,
+    ...(morning ? { wake: { ...d.wake, morning } } : {}),
     health: {
       ...d.health,
       ...reading,

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { WakeCard } from '../components/WakeCard';
 import {
   Alert,
   AppState,
@@ -130,6 +131,8 @@ export function RemindersScreen() {
           ))}
         </View>
       </Card>
+
+      <WakeCard />
 
       <BedtimeCard />
 
@@ -566,7 +569,7 @@ function TodoReminderCard() {
       <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>📝 Tomorrow’s to-do list</Text>
-          <Sub>Write it on the Today tab and email it to yourself. Graded on your report card. Up to 8 reminders, every 15 min from an hour before it’s due, until it’s sent.</Sub>
+          <Sub>Write it on the Today tab and email it to yourself. Graded on your report card. Up to 6 reminders, every 15 min from 75 min before it’s due, until it’s sent.</Sub>
         </View>
         <Switch value={r.todo} onValueChange={(v) => set({ todo: v })} trackColor={{ true: C.primary }} />
       </Row>

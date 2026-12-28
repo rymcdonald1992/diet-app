@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today, weightUnit } from '../calc';
-import { dayKey, lastTime, mergeDays, programStatus } from '../program';
+import { dayKey, lastTime, mergeDays, plannedSets, programStatus, targetReps } from '../program';
 import { useStore } from '../store';
+import { ProgramDay, ProgramLog, ProgramSet } from '../types';
 import { Bar, Button, C, Card, H, Row, s, Sub } from './ui';
 
 /** Your workout program: today's session, what you did last time, and progress through the weeks. */
 export function ProgramCard() {
   const { data, update } = useStore();
   const [busy, setBusy] = useState(false);
-  const [weights, setWeights] = useState<Record<string, string[]>>({});
-  const [repsTyped, setRepsTyped] = useState<Record<string, string[]>>({});
+  const [peek, setPeek] = useState(false);
   const unit = weightUnit(data.profile.units);
   const date = today();
   const st = programStatus(data, date);
@@ -72,21 +72,47 @@ export function ProgramCard() {
     );
   }
 
-  const { program, today: day, doneToday, done, total, weeks, finished } = st;
+  const { program, today: shown, next, doneToday: doneShown, done, total, weeks, finished } = st;
+  // Doing two in one day: after finishing one, "Do it today too" opens the next session right away.
+  const extra = data.programDouble === date && doneShown && !!next;
+  const day = extra ? next : shown;
+  const doneToday = extra ? false : doneShown;
+  const setDouble = (on: boolean) => update((x) => ({ ...x, programDouble: on ? date : undefined }));
   const key = day ? dayKey(day) : '';
-  const typed = weights[key] ?? data.programLog[key]?.weights ?? [];
-  const typedReps = repsTyped[key] ?? data.programLog[key]?.reps ?? [];
-  const setW = (i: number, v: string) => setWeights((w) => ({ ...w, [key]: Object.assign([...typed], { [i]: v }) }));
-  const setR = (i: number, v: string) => setRepsTyped((w) => ({ ...w, [key]: Object.assign([...typedReps], { [i]: v }) }));
+  // Every set is saved on the phone as you type it, so leaving the tab or closing the app loses nothing.
+  const sets = data.programDraft?.[key] ?? (day ? startingSets(day, data.programLog[key]) : []);
+  const change = (next: ProgramSet[][]) => update((x) => ({ ...x, programDraft: { ...(x.programDraft ?? {}), [key]: next } }));
+  const setField = (i: number, k: number, f: 'w' | 'r', v: string) =>
+    change(sets.map((ex, j) => (j !== i ? ex : ex.map((x, m) => (m === k ? { ...x, [f]: v } : x)))));
+  const addSet = (i: number) =>
+    // A new set starts with the weight of the one before it (most sets repeat the weight).
+    change(sets.map((ex, j) => (j !== i ? ex : [...ex, { w: ex[ex.length - 1]?.w ?? '', r: '' }])));
+  // Never fewer sets than the program asks for: every one of them has to be filled in.
+  const minSets = (i: number) => (day ? plannedSets(day.exercises[i]?.detail ?? '') : 1);
+  const removeSet = (i: number) => change(sets.map((ex, j) => (j !== i || ex.length <= minSets(i) ? ex : ex.slice(0, -1))));
+  // Done for today needs a number in every weight and reps box (0 is fine for bodyweight).
+  const isNum = (v: string) => /^\d+(?:[.,]\d+)?$/.test(v.trim());
+  const missing = sets.reduce((n, ex) => n + ex.reduce((m, x) => m + (isNum(x.w) ? 0 : 1) + (isNum(x.r) ? 0 : 1), 0), 0);
   const finish = () => {
-    if (!day) return;
-    update((x) => ({ ...x, programLog: { ...x.programLog, [key]: { date, weights: typed, reps: typedReps } } }));
+    if (!day || missing) return;
+    const clean = sets.map((ex) => ex.map((x) => ({ w: x.w.trim(), r: x.r.trim() })));
+    update((x) => {
+      const programDraft = { ...(x.programDraft ?? {}) };
+      delete programDraft[key];
+      return {
+        ...x,
+        programDraft,
+        programDouble: undefined,
+        programLog: { ...x.programLog, [key]: { date, sets: clean, weights: clean.map((ex) => ex[0]?.w ?? ''), reps: clean.map((ex) => ex[0]?.r ?? '') } },
+      };
+    });
   };
+  // Undo keeps what you typed (back as saved sets) so you can fix a number and tap Done again.
   const undo = () =>
     update((x) => {
       const programLog = { ...x.programLog };
       delete programLog[key];
-      return { ...x, programLog };
+      return { ...x, programLog, programDraft: { ...(x.programDraft ?? {}), [key]: sets } };
     });
 
   return (
@@ -103,7 +129,8 @@ export function ProgramCard() {
       ) : day ? (
         <View style={{ marginTop: 10 }}>
           <Text style={{ fontSize: 16, fontWeight: '700', color: C.text }}>
-            {doneToday ? '✅ ' : ''}Week {day.week} of {weeks} · Day {day.day}
+            {doneToday ? '✅ ' : ''}
+            {extra ? 'Bonus session today: ' : ''}Week {day.week} of {weeks} · Day {day.day}
             {day.title ? ` · ${day.title}` : ''}
           </Text>
           {program.notes ? <Sub style={{ marginTop: 2 }}>{program.notes}</Sub> : null}
@@ -114,32 +141,43 @@ export function ProgramCard() {
                 <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>{e.name}</Text>
                 <Sub>{e.detail}</Sub>
                 {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}
-                <Row style={{ gap: 8, marginTop: 6 }}>
-                  <View style={[s.inputWrap, { flex: 1 }]}>
-                    <TextInput
-                      value={typed[i] ?? ''}
-                      onChangeText={(v) => setW(i, v)}
-                      editable={!doneToday}
-                      placeholder="Weight"
-                      placeholderTextColor={C.sub}
-                      keyboardType="decimal-pad"
-                      style={s.input}
-                    />
-                    <Text style={s.suffix}>{unit}</Text>
-                  </View>
-                  <View style={[s.inputWrap, { flex: 1 }]}>
-                    <TextInput
-                      value={typedReps[i] ?? ''}
-                      onChangeText={(v) => setR(i, v)}
-                      editable={!doneToday}
-                      placeholder="Reps"
-                      placeholderTextColor={C.sub}
-                      keyboardType="number-pad"
-                      style={s.input}
-                    />
-                    <Text style={s.suffix}>reps</Text>
-                  </View>
-                </Row>
+                {(sets[i] ?? []).map((x, k) => (
+                  <Row key={k} style={{ gap: 8, marginTop: 6 }}>
+                    <Text style={{ width: 50, color: isNum(x.w) && isNum(x.r) ? C.primary : C.sub, fontSize: 13, fontWeight: '700' }}>
+                      {isNum(x.w) && isNum(x.r) ? '✓ ' : ''}Set {k + 1}
+                    </Text>
+                    <View style={[s.inputWrap, { flex: 1 }]}>
+                      <TextInput
+                        value={x.w}
+                        onChangeText={(v) => setField(i, k, 'w', v)}
+                        editable={!doneToday}
+                        placeholder="Weight"
+                        placeholderTextColor={C.sub}
+                        keyboardType="decimal-pad"
+                        style={s.input}
+                      />
+                      <Text style={s.suffix}>{unit}</Text>
+                    </View>
+                    <View style={[s.inputWrap, { flex: 1 }]}>
+                      <TextInput
+                        value={x.r}
+                        onChangeText={(v) => setField(i, k, 'r', v)}
+                        editable={!doneToday}
+                        placeholder={targetReps(e.detail) ? `Reps (${targetReps(e.detail)})` : 'Reps'}
+                        placeholderTextColor={C.sub}
+                        keyboardType="number-pad"
+                        style={s.input}
+                      />
+                      <Text style={s.suffix}>reps</Text>
+                    </View>
+                  </Row>
+                ))}
+                {!doneToday ? (
+                  <Row style={{ gap: 8, marginTop: 6 }}>
+                    <Button small kind="ghost" title="+ Set" onPress={() => addSet(i)} />
+                    {(sets[i]?.length ?? 0) > minSets(i) ? <Button small kind="ghost" title="− Set" onPress={() => removeSet(i)} /> : null}
+                  </Row>
+                ) : null}
               </View>
             );
           })}
@@ -149,8 +187,44 @@ export function ProgramCard() {
               <Button small kind="ghost" title="Undo" onPress={undo} />
             </Row>
           ) : (
-            <Button title="✅ Done for today" onPress={finish} style={{ marginTop: 10 }} />
+            <>
+              <Button title="✅ Done for today" onPress={finish} disabled={missing > 0} style={{ marginTop: 10 }} />
+              {missing ? (
+                <Sub style={{ marginTop: 6, textAlign: 'center' }}>
+                  Fill in a number for weight and reps on every set first ({missing} box{missing === 1 ? '' : 'es'} left). Use 0 for bodyweight.
+                </Sub>
+              ) : null}
+            </>
           )}
+          {doneToday && next ? (
+            <View style={{ marginTop: 10, backgroundColor: C.bg, borderRadius: 12, padding: 12 }}>
+              <Pressable onPress={() => setPeek(!peek)} hitSlop={8}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, flex: 1 }}>
+                    👀 Tomorrow: Week {next.week} · Day {next.day}
+                    {next.title ? ` · ${next.title}` : ''}
+                  </Text>
+                  <Text style={{ color: C.primary, fontWeight: '600' }}>{peek ? 'Hide' : 'Show'}</Text>
+                </Row>
+              </Pressable>
+              {peek
+                ? next.exercises.map((e, i) => {
+                    const last = lastTime(data, e.name, next, unit);
+                    return (
+                      <View key={i} style={{ paddingTop: 8 }}>
+                        <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>{e.name}</Text>
+                        <Sub>{e.detail}</Sub>
+                        {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}
+                      </View>
+                    );
+                  })
+                : null}
+              <Button small kind="ghost" title="💪 Do it today too" onPress={() => setDouble(true)} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
+            </View>
+          ) : null}
+          {extra ? (
+            <Button small kind="ghost" title="Not today: save it for tomorrow" onPress={() => setDouble(false)} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
+          ) : null}
         </View>
       ) : null}
       {busy ? (
@@ -166,7 +240,7 @@ export function ProgramCard() {
             onPress={() =>
               Alert.alert('Start the program over?', 'Your logged sessions are cleared. The program itself stays.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Start over', style: 'destructive', onPress: () => update((x) => ({ ...x, programLog: {}, program: x.program && { ...x.program, startedOn: date } })) },
+                { text: 'Start over', style: 'destructive', onPress: () => update((x) => ({ ...x, programLog: {}, programDraft: {}, program: x.program && { ...x.program, startedOn: date } })) },
               ])
             }
           />
@@ -177,7 +251,7 @@ export function ProgramCard() {
             onPress={() =>
               Alert.alert('Remove this program?', 'The program and your logged sessions are deleted.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Remove', style: 'destructive', onPress: () => update((x) => ({ ...x, program: undefined, programLog: {} })) },
+                { text: 'Remove', style: 'destructive', onPress: () => update((x) => ({ ...x, program: undefined, programLog: {}, programDraft: {} })) },
               ])
             }
           />
@@ -185,4 +259,13 @@ export function ProgramCard() {
       )}
     </Card>
   );
+}
+
+/** The set lines for a session: what was logged (older one-line logs become set 1), else as many empty sets as the program says. */
+function startingSets(day: ProgramDay, log: ProgramLog | undefined): ProgramSet[][] {
+  return day.exercises.map((e, i) => {
+    const logged = log?.sets?.[i] ?? (log && (log.weights[i] || log.reps?.[i]) ? [{ w: log.weights[i] ?? '', r: log.reps?.[i] ?? '' }] : null);
+    if (logged?.length) return logged;
+    return Array.from({ length: plannedSets(e.detail) }, () => ({ w: '', r: '' }));
+  });
 }

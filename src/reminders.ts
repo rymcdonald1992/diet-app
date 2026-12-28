@@ -236,16 +236,17 @@ export function buildRequests(data: AppData): Req[] {
     }
   }
 
-  // Tomorrow’s to-do list: 8 reminders, every 15 min from an hour before it’s due (9:00–10:45 PM), until it’s emailed.
+  // Tomorrow’s to-do list: 6 reminders, every 15 min from 75 min before it’s due until it’s due (8:00–9:15 PM), until it’s emailed.
+  // They all come before the bedtime lock (9:30 PM), which blocks Mail.
   if (r.todo) {
     const sent = !!data.todo[addDays(t, 1)]?.sentAt;
     const due = hmToMin(r.todoBy);
-    for (let m = -60; m <= 45; m += 15) {
-      const title = m < 0 ? '📝 Tomorrow’s to-do list' : m === 0 ? '📝 To-do list due now' : '📝 To-do list is late';
+    for (let m = -75; m <= 0; m += 15) {
+      const title = m < 0 ? '📝 Tomorrow’s to-do list' : '📝 To-do list due now';
       const body =
-        m <= 0
+        m < 0
           ? `Write tomorrow’s to-do list and email it to yourself by ${fmtHM(r.todoBy)} (Today tab).`
-          : 'Still not sent. Email it now (Today tab): late still counts for something on your report card.';
+          : 'Email it now (Today tab), before the bedtime lock blocks Mail.';
       if (due + m < 0 || due + m >= 24 * 60) continue;
       out.push(...repeating({ title, body, sound: true, data: { open: 'today' } }, shiftTime(r.todoBy, m), [1, 2, 3, 4, 5, 6, 7], sent, now));
     }

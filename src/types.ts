@@ -61,9 +61,13 @@ export type FoodEntry = Macros & {
   savedFoodId?: string;
   /** A one-off (e.g. an AI meal-photo estimate): never offered again as a recent food. */
   oneOff?: boolean;
+  /** Where it was from, when logged with Snap a meal / Fast food or eating out ('home' is left out). */
+  out?: 'restaurant' | 'fast_food' | 'takeout';
+  /** The AI said it's candy or a dessert (graded on the report card). */
+  sweet?: boolean;
 };
 
-export type WeighIn = { date: string; kg: number };
+export type WeighIn = { date: string; kg: number; at?: number }; // at: when it was logged (ms)
 
 export type Sex = 'male' | 'female';
 export type Units = 'imperial' | 'metric';
@@ -200,6 +204,8 @@ export type AppData = {
   reminders: Reminders;
   customReminders: CustomReminder[];
   workouts: Workout[];
+  sports: SportsCal; // sports read from Apple Calendar
+  wake: WakeAlarm; // wake-up alarm that repeats until you're up
   barcodeCache: Record<string, ScannedProduct>;
   health: HealthSync;
   bedLog: Record<string, string>; // night (evening date) -> ISO time you tapped "I'm in bed"
@@ -209,6 +215,8 @@ export type AppData = {
   lockNotice?: { at: number; text: string }; // last message from the lock guard, shown once
   program?: Program;
   programLog: Record<string, ProgramLog>;
+  programDouble?: string; // YYYY-MM-DD you chose to do the next 15 session too, after finishing one that day
+  programDraft?: Record<string, ProgramSet[][]>; // "week-day" -> sets typed so far, saved as you go (cleared at Done for today)
   extraSteps: Record<string, ExtraExercise[]>; // date -> exercise done without your watch, as estimated steps
   noSoccer?: boolean; // the old built-in soccer workouts have been removed // "week-day" -> when you did that session
   todo: Record<string, TodoDay>; // the day the list is FOR -> its items (written the evening before)
@@ -221,6 +229,10 @@ export type AppData = {
   budget_accounts: BudgetAccount[];
   budget_rules: BudgetRule[];
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
+  bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)
+  wakeSunOff?: boolean; // one-time: no wake-up alarm on Sunday mornings (done)
+  bedFriSat?: boolean; // one-time: bedtime lock off on Friday and Saturday nights (done)
+  todo915?: boolean; // one-time move of the to-do list deadline to 9:15 PM, before the bedtime lock (done)
   workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
 };
 
@@ -229,7 +241,9 @@ export type ProgramExercise = { name: string; detail: string }; // detail: sets,
 export type ProgramDay = { week: number; day: number; title: string; exercises: ProgramExercise[] };
 /** A workout program read from your own screenshots; stored only on this phone. */
 export type Program = { name: string; days: ProgramDay[]; notes: string; startedOn: string };
-export type ProgramLog = { date: string; weights: string[]; reps?: string[] }; // per exercise, as typed (weight in your units)
+export type ProgramSet = { w: string; r: string }; // weight (your units) and reps, as typed
+/** weights/reps: per exercise (the first set, kept for older versions); sets: per exercise, every set. */
+export type ProgramLog = { date: string; weights: string[]; reps?: string[]; sets?: ProgramSet[][] };
 
 export type ExtraExercise = { id: string; text: string; name: string; minutes: number; steps: number; at: number };
 
@@ -253,6 +267,27 @@ export type LockPending = {
 };
 
 /** Screen Time locks: apps stay locked from a deadline until the task is logged (see locks.ts). */
+/** Wake-up alarm: rings at time, then every few minutes for an hour, until today's weigh-in or steps >= steps. */
+export type WakeAlarm = {
+  on: boolean;
+  allowed: boolean; // you've allowed My Diet to set alarms
+  time: string; // "HH:MM"
+  steps: number;
+  offDays?: number[]; // mornings with no alarm (0 = Sunday … 6 = Saturday)
+  ids: Record<string, string[]>; // "YYYY-MM-DD@HH:MM" -> scheduled alarm ids
+  morning?: { date: string; from: string; steps: number }; // steps since `from` (30 min before the alarm) on `date`
+};
+
+/** Apple Calendar sports: every event in calendarId (optionally only titles containing one of words) is a sport that day. */
+export type SportsCal = {
+  calendarId: string;
+  calendarName: string;
+  words: string; // comma-separated; empty = every event in the calendar
+  days: Record<string, string[]>; // YYYY-MM-DD -> event titles
+  syncedAt: number;
+  noneWeeks: string[]; // Mondays of weeks you said have no sports
+};
+
 export type PhoneLocks = {
   enabled: boolean;
   mode: 'all' | 'chosen'; // lock every app except the allowed ones, or only the apps you picked
@@ -270,9 +305,15 @@ export type PhoneLocks = {
   fifteenEarlyDays: number[]; // weekdays (0 = Sunday) that use the early time
   fifteenLate: string; // "HH:MM" on the other days
   fifteenFrom: string; // YYYY-MM-DD the lock starts
+  sportsWeek?: boolean; // Mondays at sportsWeekTime: lock until this week's sports are in your calendar (or you say there are none)
+  sportsWeekTime?: string;
+  walk?: boolean; // on days with no sport planned: lock from walkTime until today's steps reach walkSteps
+  walkTime?: string;
+  walkSteps?: number;
   bedtime: boolean; // lock everything from bedStart until bedEnd (overnight), nothing unlocks it early
   bedStart: string;
   bedEnd: string;
+  bedOffNights?: number[]; // evenings (0 = Sunday … 6 = Saturday) the bedtime lock is off, e.g. [6] for Saturday night
 };
 
 /** One exercise as read from a daily reps screenshot. target is 0 when the screenshot doesn't show one. */
@@ -337,7 +378,7 @@ export const DEFAULT_DATA: AppData = {
     creatine: true,
     creatineTimes: ['10:00', '19:00'],
     todo: true,
-    todoBy: '22:00',
+    todoBy: '21:15',
     rx: true,
     rxStart: '2026-12-28',
     rxTime: '13:00',
@@ -352,12 +393,14 @@ export const DEFAULT_DATA: AppData = {
     reportTime: '21:30',
   },
   customReminders: [],
+  sports: { calendarId: '', calendarName: '', words: '', days: {}, syncedAt: 0, noneWeeks: [] },
+  wake: { on: false, allowed: false, time: '07:00', steps: 300, ids: {} },
   workouts: [
   ],
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-26', bedtime: true, bedStart: '22:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', sportsWeek: true, sportsWeekTime: '08:00', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
   reps: {},
 };
 

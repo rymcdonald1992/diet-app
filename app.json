@@ -9,8 +9,10 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.personal.mydiet",
+      "deploymentTarget": "26.1",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAlarmKitUsageDescription": "My Diet sets your wake-up alarm and keeps it ringing until you weigh in or walk 300 steps."
       }
     },
     "android": {
@@ -46,6 +48,13 @@
           "NSHealthShareUsageDescription": "My Diet reads your active calories, steps and sleep to set your daily calorie target and grade your daily report card.",
           "NSHealthUpdateUsageDescription": "My Diet does not write to Apple Health. Apple requires this text because the Health library the app uses can save data.",
           "background": false
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "My Diet reads your Sports calendar to know which days you have a game or practice, for your walk and weekly planning locks.",
+          "remindersPermission": false
         }
       ],
       [

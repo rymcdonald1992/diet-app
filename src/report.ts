@@ -1,8 +1,9 @@
 // Daily report card: a grade for each part of the day, and an overall grade.
 import { isEaten, isSkipped, plannedFor } from './actions';
-import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, toISODate, today } from './calc';
+import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, today } from './calc';
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
-import { weighedOn } from './tasks';
+import { programStatus } from './program';
+import { creatineKey, isTaskDone, ruleBroken, weighedOn } from './tasks';
 import { AppData, MEAL_LABEL, MEALS } from './types';
 import { waterDrunk, waterGoalMl } from './water';
 
@@ -101,8 +102,27 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     label: 'Protein',
     score: allSkipped || target.protein === 0 ? null : entries.length ? paced(eaten.protein, target.protein) : live ? null : 0,
     detail: `${n(eaten.protein)} / ${n(target.protein)} g${skipNote}`,
-    weight: 10,
+    weight: 5,
   });
+
+  // No fast food / no candy or desserts: ticked on the Today checklist = A; logging one = F; not ticked by the end of the day = F.
+  for (const [key, emoji, label] of [
+    ['nofastfood', '🍔', 'No fast food'],
+    ['nosweets', '🍬', 'No candy/desserts'],
+  ] as const) {
+    const broke = ruleBroken(data, date, key);
+    const ticked = isTaskDone(data, date, key);
+    items.push({
+      key,
+      emoji,
+      label,
+      score: broke.length ? 0 : ticked ? 100 : live ? null : 0,
+      detail: broke.length
+        ? broke.slice(0, 2).join(', ') + (broke.length > 2 ? ` +${broke.length - 2}` : '')
+        : ticked ? 'Ticked ✓' : live ? 'Tick it on Today tonight' : 'Not ticked',
+      weight: 15,
+    });
+  }
 
   // Water
   const goal = waterGoalMl(data);
@@ -117,7 +137,7 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     label: 'Steps',
     score: data.health.connected && steps ? paced(steps, data.profile.stepGoal) : null,
     detail: !data.health.connected ? 'Connect Apple Health' : steps ? `${n(steps)} / ${n(data.profile.stepGoal)}` : 'No step data',
-    weight: 15,
+    weight: 10,
   });
 
   // Weigh-in
@@ -129,19 +149,6 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     label: 'Weigh-in',
     score: weighed ? 100 : stillTime ? null : 0,
     detail: weighed ? 'Logged' : stillTime ? 'Not yet' : 'Missed',
-    weight: 10,
-  });
-
-  // Meal plan
-  // Skipped meals don't count: only meals you meant to eat are graded.
-  const planned = MEALS.filter((m) => !isSkipped(data, date, m)).flatMap((m) => plannedFor(data, date, m));
-  const ate = planned.filter((x) => isEaten(data, date, x.id)).length;
-  items.push({
-    key: 'plan',
-    emoji: '📅',
-    label: 'Meal plan',
-    score: planned.length ? paced(ate, planned.length) : null,
-    detail: planned.length ? `${ate} / ${planned.length} planned foods${skipNote}` : skippedMeals.length ? `Meals skipped${skipNote}` : 'Nothing planned',
     weight: 10,
   });
 
@@ -163,6 +170,51 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     });
   }
 
+  // Creatine: each dose counts once its time has come (both = A, one of two = half).
+  const cTimes = [...(data.reminders.creatineTimes ?? [])].sort();
+  if (cTimes.length) {
+    const doses = cTimes.map((hm, k) => ({ due: !live || nowMin >= hmToMin(hm), done: isTaskDone(data, date, creatineKey(k)) }));
+    const taken = doses.filter((d) => d.done).length;
+    const due = doses.filter((d) => d.due || d.done).length;
+    items.push({
+      key: 'creatine',
+      emoji: '💊',
+      label: 'Creatine',
+      score: due ? pct(taken, due) : null,
+      detail: `${taken} / ${cTimes.length} doses`,
+      weight: 10,
+    });
+  }
+
+  // 15-minute workout: Done for today on the 15 tab (every set filled in).
+  const prog = programStatus(data, date);
+  if (prog && data.program && date >= data.program.startedOn) {
+    const did = Object.values(data.programLog).some((l) => l.date === date);
+    items.push({
+      key: 'fifteen',
+      emoji: '⏱️',
+      label: '15 workout',
+      score: did ? 100 : prog.finished || live ? null : 0,
+      detail: did ? 'Done ✓' : prog.finished ? 'Program finished' : live ? 'Not done yet' : 'Missed',
+      weight: 15,
+    });
+  }
+
+  // Daily reps (Strengthside): the morning screenshot, then one showing them finished.
+  if (data.locks.repsMorning || data.locks.repsEvening) {
+    const r = data.reps?.[date];
+    const fin = !!r?.finished;
+    const am = !!(r?.morning || fin);
+    items.push({
+      key: 'reps',
+      emoji: '💪',
+      label: 'Daily reps',
+      score: fin ? 100 : live ? (am || nowMin < hmToMin(data.reminders.weighStart) ? null : 0) : am ? 50 : 0,
+      detail: fin ? 'Finished ✓' : am ? (live ? 'Started, not finished yet' : 'Started, not finished') : live ? 'Not started' : 'Missed',
+      weight: 15,
+    });
+  }
+
   // Habits
   const habits = data.profile.habits;
   const done = (data.habitsDone[date] ?? []).filter((h) => habits.includes(h)).length;
@@ -172,24 +224,21 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
     label: 'Habits',
     score: habits.length ? (live ? null : pct(done, habits.length)) : null,
     detail: habits.length ? `${done} / ${habits.length}${live ? ' (graded tonight)' : ''}` : 'No habits set',
-    weight: 10,
+    weight: 5,
   });
 
-  // Tomorrow's to-do list, emailed to yourself by the deadline (graded on the day you write it).
+  // Tomorrow's to-do list: emailed to yourself = A, whenever you send it (graded on the day you write it).
   if (data.reminders.todo) {
     const by = data.reminders.todoBy;
     const sent = data.todo[addDays(date, 1)]?.sentAt;
-    const sentMin = sent ? new Date(sent).getHours() * 60 + new Date(sent).getMinutes() : 0;
-    const sentDay = sent ? toISODate(new Date(sent)) : '';
-    const onTime = !!sent && (sentDay < date || (sentDay === date && sentMin <= hmToMin(by)));
     const stillTime = date === today() && nowMin < hmToMin(by);
     items.push({
       key: 'todo',
       emoji: '📝',
       label: 'To-do list',
-      score: sent ? (onTime ? 100 : 60) : stillTime ? null : 0,
+      score: sent ? 100 : stillTime ? null : 0, // sent at all = A
       detail: sent
-        ? `Emailed ${new Date(sent).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${onTime ? ' ✓' : ' (late)'}`
+        ? `Emailed ${new Date(sent).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ✓`
         : stillTime
           ? `Due by ${fmtHM(by)}`
           : 'Not sent',

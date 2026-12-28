@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { fmtHM } from '../calc';
+import { applyHealthReading, readActiveEnergy } from '../health';
 import { overdue } from '../locks';
 import { useStore } from '../store';
-import { C } from './ui';
+import { Button, C, Row } from './ui';
+import { useNoSportsThisWeek, useRefreshSports } from './SportsCalendarCard';
 
 /** Red banner at the top of Today: why the phone is locked right now and what unlocks it. */
 export function LockBanner() {
-  const { data } = useStore();
+  const { data, update } = useStore();
+  const [checking, setChecking] = useState(false);
+  const refreshSports = useRefreshSports();
+  const noSports = useNoSportsThisWeek();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000);
@@ -25,6 +30,30 @@ export function LockBanner() {
             {c.emoji} {c.label} · {c.end ? `${fmtHM(c.hm)}–${fmtHM(c.end)}` : `since ${fmtHM(c.hm)}`}
           </Text>
           <Text style={{ color: '#FEE2E2', fontSize: 14, marginTop: 2 }}>{c.shieldBody}</Text>
+          {c.id === 'walk' ? (
+            checking ? (
+              <ActivityIndicator color="#fff" style={{ marginTop: 8, alignSelf: 'flex-start' }} />
+            ) : (
+              <Button
+                small
+                kind="ghost"
+                title="🔄 Check my steps"
+                style={{ marginTop: 8, alignSelf: 'flex-start' }}
+                onPress={async () => {
+                  setChecking(true);
+                  const r = await readActiveEnergy().catch(() => null);
+                  if (r) update((d) => applyHealthReading(d, r));
+                  setChecking(false);
+                }}
+              />
+            )
+          ) : null}
+          {c.id === 'sportsweek' && data.sports.calendarId ? (
+            <Row style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <Button small kind="ghost" title="🔄 Check my calendar" onPress={() => refreshSports()} />
+              <Button small kind="ghost" title="No sports this week" onPress={noSports.toggle} />
+            </Row>
+          ) : null}
         </View>
       ))}
       {due.length > 1 && !due.every((c) => c.end) ? (

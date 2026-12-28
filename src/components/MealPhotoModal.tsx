@@ -27,7 +27,7 @@ export function mealForNow(d = new Date()): Meal {
 }
 
 /** One diary entry per item, marked one-off so they never show up as saved or recent foods. */
-function toEntries(items: (MealItem & { amount: number })[], date: string, meal: Meal): FoodEntry[] {
+function toEntries(items: (MealItem & { amount: number })[], date: string, meal: Meal, where: MealWhere): FoodEntry[] {
   return items.map((i) => ({
     id: uid(),
     date,
@@ -39,6 +39,8 @@ function toEntries(items: (MealItem & { amount: number })[], date: string, meal:
     carbs: i.carbs,
     fat: i.fat,
     oneOff: true,
+    out: where === 'home' ? undefined : where,
+    sweet: i.sweet || undefined,
   }));
 }
 
@@ -283,7 +285,7 @@ export function MealPhotoModal({ visible, date, meal: initialMeal, onClose, onLo
                   title={`Log to ${MEAL_LABEL[meal]} · ${Math.round(total.cal)} cal`}
                   disabled={!items.some((_, k) => (amounts[k] ?? 1) > 0)}
                   onPress={() => {
-                    onLog(toEntries(items.map((i, k) => ({ ...i, amount: amounts[k] ?? 1 })).filter((i) => i.amount > 0), date, meal));
+                    onLog(toEntries(items.map((i, k) => ({ ...i, amount: amounts[k] ?? 1 })).filter((i) => i.amount > 0), date, meal, where));
                     reset();
                   }}
                 />

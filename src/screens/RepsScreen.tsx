@@ -1,7 +1,7 @@
 // Daily reps: proof from Strengthside screenshots. A morning screenshot of today's reps, then one showing them
 // finished. The AI reads each screenshot (exercises, done vs goal); phone locks wait on these (see locks.ts).
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { imageHash, pickRecipePhoto, scanReps, ScanError } from '../ai';
 import { addDays, fmtHM, prettyDate, today } from '../calc';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
@@ -40,7 +40,10 @@ export function RepsScreen() {
   const { data, update } = useStore();
   const [busy, setBusy] = useState(false);
   const t = today();
-  const day = data.reps?.[t] ?? {};
+  // Today, or tomorrow to add its morning screenshot ahead of time.
+  const [ahead, setAhead] = useState(false);
+  const date = ahead ? addDays(t, 1) : t;
+  const day = data.reps?.[date] ?? {};
   const l = data.locks;
   const checks = lockCheckpoints(data).filter((c) => c.id.startsWith('reps'));
 
@@ -55,29 +58,32 @@ export function RepsScreen() {
     if (!base64) return;
     const hash = imageHash(base64);
     if (usedBefore(data, hash)) {
-      Alert.alert('Already used', 'That screenshot was already added. Take a new one of today’s reps.');
+      Alert.alert('Already used', `That screenshot was already added. Take a new one of ${ahead ? 'tomorrow' : 'today'}’s reps.`);
       return;
     }
     setBusy(true);
     try {
       const out = await scanReps(base64, t);
-      if (out.shown_date && out.shown_date !== t) {
-        Alert.alert('Wrong day', `That screenshot is for ${prettyDate(out.shown_date)}, not today. Take one of today’s reps.`);
+      if (out.shown_date && out.shown_date !== date) {
+        const want = ahead ? 'tomorrow' : 'today';
+        Alert.alert('Wrong day', `That screenshot is for ${prettyDate(out.shown_date)}, not ${want}. Take one of ${want}’s reps.`);
         return;
       }
-      const read: RepsRead = { at: new Date().toISOString(), exercises: out.exercises, allDone: out.all_done, summary: out.summary, hash };
+      // Ahead of time it only counts as the morning screenshot: finishing has to happen on the day.
+      const read: RepsRead = { at: new Date().toISOString(), exercises: out.exercises, allDone: ahead ? false : out.all_done, summary: out.summary, hash };
       const firstOfDay = !day.morning && !day.finished;
       update((d) => {
-        const cur = d.reps?.[t] ?? {};
+        const cur = d.reps?.[date] ?? {};
         return {
           ...d,
           reps: {
             ...d.reps,
-            [t]: { ...cur, lastCheck: read, ...(cur.morning ? {} : { morning: read }), ...(read.allDone ? { finished: read } : {}) },
+            [date]: { ...cur, lastCheck: read, ...(cur.morning ? {} : { morning: read }), ...(read.allDone ? { finished: read } : {}) },
           },
         };
       });
-      if (read.allDone) Alert.alert('💪 Reps done!', `${read.summary}\n\nNice work. Everything’s unlocked for today.`);
+      if (ahead) Alert.alert('📸 Got tomorrow’s reps', `${read.summary}\n\nTomorrow’s morning lock is off. Add a “done” screenshot tomorrow once they’re finished.`);
+      else if (read.allDone) Alert.alert('💪 Reps done!', `${read.summary}\n\nNice work. Everything’s unlocked for today.`);
       else if (firstOfDay) Alert.alert('📸 Got today’s reps', `${read.summary}\n\nYour morning lock is off. Come back with a screenshot once they’re finished.`);
       else Alert.alert('Not done yet', `${read.summary}\n\nFinish them in Strengthside, then add a new screenshot.`);
     } catch (e) {
@@ -95,7 +101,16 @@ export function RepsScreen() {
       <Sub style={{ marginBottom: 12 }}>Screenshot your reps in Strengthside and add them here. The AI reads what’s done.</Sub>
 
       <Card>
-        <H>Today</H>
+        <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+          <Pressable onPress={() => setAhead(false)} hitSlop={12} disabled={!ahead}>
+            <Text style={{ fontSize: 22, color: ahead ? C.primary : '#D1D5DB' }}>‹</Text>
+          </Pressable>
+          <H>{ahead ? 'Tomorrow' : 'Today'}</H>
+          <Pressable onPress={() => setAhead(true)} hitSlop={12} disabled={ahead}>
+            <Text style={{ fontSize: 22, color: ahead ? '#D1D5DB' : C.primary }}>›</Text>
+          </Pressable>
+        </Row>
+        {ahead ? <Sub style={{ marginBottom: 4 }}>Add tomorrow’s reps screenshot now and tomorrow’s morning lock won’t come on. The “done” one still has to be tomorrow.</Sub> : null}
         <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
           <Text style={{ color: C.text, fontSize: 16, flex: 1 }}>{day.morning || day.finished ? '✅' : '⬜'} Morning screenshot</Text>
           <Sub>{day.morning ? timeOf(day.morning.at) : day.finished ? timeOf(day.finished.at) : `by ${fmtHM(data.reminders.weighStart)}`}</Sub>
@@ -111,9 +126,10 @@ export function RepsScreen() {
             <Sub>Reading your screenshot…</Sub>
           </Row>
         ) : (
-          !day.finished && (
+          !day.finished &&
+          !(ahead && day.morning) && (
             <Button
-              title={day.morning ? '📸 Add a “done” screenshot' : '📸 Add today’s reps screenshot'}
+              title={ahead ? '📸 Add tomorrow’s reps screenshot' : day.morning ? '📸 Add a “done” screenshot' : '📸 Add today’s reps screenshot'}
               onPress={add}
               style={{ marginTop: 12 }}
             />

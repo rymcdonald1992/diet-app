@@ -6,7 +6,9 @@ import { Alert, AppState, Pressable, ScrollView, Text, View } from 'react-native
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
-import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy } from './src/health';
+import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy, setMorningFrom } from './src/health';
+import { applySportsDays, readSportsDays } from './src/sportsCalendar';
+import { syncWake, wakeFrom } from './src/wake';
 import { applyPendingSelections, syncLocks } from './src/locks';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
@@ -71,6 +73,8 @@ function Root() {
   };
   useReminderSync();
   useHealthSync();
+  useSportsSync();
+  useWakeSync();
   useLockSync();
   useAutoBackup();
   useOtaUpdates();
@@ -157,6 +161,54 @@ function useBudgetLock(): BudgetLockState | null {
 }
 
 /** Refreshes Apple Health numbers on launch, whenever the app comes back to the foreground, and every 5 minutes while it’s open. */
+/** Keeps the phone's wake-up alarms in step: on start, coming back, and whenever the settings, weigh-ins or steps change. */
+function useWakeSync() {
+  const { data, update } = useStore();
+  const latest = useRef(data);
+  useEffect(() => {
+    latest.current = data;
+  });
+  const go = data.onboarded && (data.wake.on || Object.keys(data.wake.ids).length > 0);
+  setMorningFrom(data.wake.on ? wakeFrom(data) : null);
+  useEffect(() => {
+    if (!go) return;
+    const run = () =>
+      syncWake(latest.current)
+        .then((ids) => update((d) => (JSON.stringify(ids) === JSON.stringify(d.wake.ids) ? d : { ...d, wake: { ...d.wake, ids } })))
+        .catch(() => {});
+    const t = setTimeout(run, 300);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    return () => {
+      clearTimeout(t);
+      sub.remove();
+    };
+  }, [go, data.wake.on, data.wake.allowed, data.wake.time, data.wake.steps, data.wake.offDays, data.weighIns, data.wake.morning, update]);
+}
+
+/** Re-reads the Apple Calendar sports on start, whenever the app comes back, and every few minutes while it's open. */
+function useSportsSync() {
+  const { data, update } = useStore();
+  const latest = useRef(data.sports);
+  useEffect(() => {
+    latest.current = data.sports;
+  }, [data.sports]);
+  const on = data.onboarded && !!data.sports.calendarId;
+  useEffect(() => {
+    if (!on) return;
+    const run = () =>
+      readSportsDays(latest.current)
+        .then((days) => days && update((d) => applySportsDays(d, days)))
+        .catch(() => {});
+    run();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    const timer = setInterval(() => AppState.currentState === 'active' && run(), HEALTH_REFRESH_MS);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [on, update]);
+}
+
 function useHealthSync() {
   const { data, update } = useStore();
   const connected = data.onboarded && data.health.connected;
@@ -224,7 +276,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.budget_uploads]);
+  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();
