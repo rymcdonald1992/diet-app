@@ -301,6 +301,25 @@ export function imageHash(base64: string): string {
   return `${base64.length}:${(h >>> 0).toString(36)}`;
 }
 
+// ---------- Watch steps photo (stops the wake-up alarm) ----------
+export type ScannedWatch = { is_watch_steps: boolean; steps: number; shown_time: string };
+const WATCH_SCHEMA = {
+  type: 'object',
+  properties: { is_watch_steps: { type: 'boolean' }, steps: { type: 'integer' }, shown_time: { type: 'string' } },
+  required: ['is_watch_steps', 'steps', 'shown_time'],
+  additionalProperties: false,
+};
+const watchPrompt = `This is a photo the user just took of their Apple Watch (or iPhone) to prove today's step count. Return JSON:
+- is_watch_steps: true only if it is a photo of a watch or phone screen showing a step count (Activity, Fitness, Pedometer app, a complication). False for anything else, including a screenshot of a photo or a picture of a picture.
+- steps: today's step count shown, as a whole number (0 if not shown).
+- shown_time: the clock time shown on the screen as HH:MM in 24-hour time, if one is visible; otherwise "".`;
+
+export async function scanWatchSteps(base64Jpeg: string): Promise<ScannedWatch> {
+  const out = await askClaude<ScannedWatch>(base64Jpeg, watchPrompt, WATCH_SCHEMA);
+  if (!out.is_watch_steps || !(out.steps > 0)) throw new ScanError("Couldn't see a step count. Take a photo of your watch showing today's steps (Activity or a steps complication).");
+  return out;
+}
+
 // ---------- Workout program ----------
 export type ScannedProgram = {
   is_program: boolean;

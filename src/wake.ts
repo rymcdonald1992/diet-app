@@ -47,6 +47,32 @@ export function upOn(data: AppData, date: string): boolean {
   return weighed || morningSteps(data, date) >= data.wake.steps;
 }
 
+const PHOTO_DAYS = 10;
+
+/**
+ * A watch photo's step count: why it can't count (null if it's fine). It must reach the goal, be a new photo, and not
+ * show the same number as any photo from the last 10 days (so an old picture can't be reused). If the photo shows the
+ * time, it must be within 15 minutes of now.
+ */
+export function watchPhotoProblem(data: AppData, date: string, steps: number, hash: string, shownTime: string, now = new Date()): string | null {
+  const recent = (data.wake.photos ?? []).filter((p) => p.date >= addDays(date, -PHOTO_DAYS));
+  if (recent.some((p) => p.hash === hash)) return 'That photo was already used. Take a new one.';
+  if (recent.some((p) => p.steps === steps)) return `That’s the same step count (${steps.toLocaleString()}) as an earlier photo. Take a new one of your watch now.`;
+  if (/^\d{1,2}:\d{2}$/.test(shownTime)) {
+    const diff = Math.abs(hmToMin(shownTime) - (now.getHours() * 60 + now.getMinutes()));
+    if (Math.min(diff, 1440 - diff) > 15) return `The watch in that photo shows ${shownTime}, not the time now. Take a new photo.`;
+  }
+  if (steps < data.wake.steps) return `${steps.toLocaleString()} steps so far. Walk to ${data.wake.steps.toLocaleString()} and take another photo.`;
+  return null;
+}
+
+/** Count a watch photo: it stops the alarm (as walked steps) and is remembered so it can't be reused. */
+export function addWatchPhoto(data: AppData, date: string, steps: number, hash: string): AppData {
+  const photos = [...(data.wake.photos ?? []).filter((p) => p.date >= addDays(date, -PHOTO_DAYS)), { date, steps, hash }];
+  const cur = morningSteps(data, date);
+  return { ...data, wake: { ...data.wake, photos, morning: { date, from: wakeFrom(data), steps: Math.max(cur, steps) } } };
+}
+
 /** A morning with no alarm (sleep in). */
 export const offOn = (data: AppData, date: string) => (data.wake.offDays ?? []).includes(weekdayOf(date));
 

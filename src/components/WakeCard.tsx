@@ -3,8 +3,9 @@ import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
 import { fmtHM, shiftTime, today, WEEKDAYS } from '../calc';
 import { applyHealthReading, readActiveEnergy } from '../health';
 import { useStore } from '../store';
-import { WakeAlarm } from '../types';
-import { allowAlarms, morningSteps, offOn, upOn, WAKE_EVERY_MIN, WAKE_FOR_MIN, wakeFrom, wakePending } from '../wake';
+import { AppData, WakeAlarm } from '../types';
+import { pickRecipePhoto, scanWatchSteps, imageHash, ScanError } from '../ai';
+import { addWatchPhoto, watchPhotoProblem, allowAlarms, morningSteps, offOn, upOn, WAKE_EVERY_MIN, WAKE_FOR_MIN, wakeFrom, wakePending } from '../wake';
 import { Button, C, Card, Row, Stepper, Sub } from './ui';
 
 /** Reminders tab: the wake-up alarm's settings. */
@@ -102,6 +103,32 @@ export function WakeBanner() {
           }}
         />
       )}
+      {!checking ? (
+        <Button small kind="ghost" title="📸 Photo of my watch" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => watchPhoto(data, update, setChecking)} />
+      ) : null}
     </View>
   );
+}
+
+/** Prove the steps with a photo of your watch (Apple Health can lag behind): Claude reads the step count. */
+async function watchPhoto(data: AppData, update: (fn: (d: AppData) => AppData) => void, setBusy: (b: boolean) => void) {
+  try {
+    const base64 = await pickRecipePhoto('camera');
+    if (!base64) return;
+    setBusy(true);
+    const out = await scanWatchSteps(base64);
+    const date = today();
+    const hash = imageHash(base64);
+    const problem = watchPhotoProblem(data, date, out.steps, hash, out.shown_time);
+    if (problem) {
+      Alert.alert('Not yet', problem);
+      return;
+    }
+    update((d) => addWatchPhoto(d, date, out.steps, hash));
+    Alert.alert('✅ You’re up', `${out.steps.toLocaleString()} steps. The rest of today’s alarms are cancelled.`);
+  } catch (e) {
+    Alert.alert('Couldn’t read it', e instanceof ScanError || e instanceof Error ? e.message : 'Try again.');
+  } finally {
+    setBusy(false);
+  }
 }
