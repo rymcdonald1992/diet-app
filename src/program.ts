@@ -93,6 +93,7 @@ export function exName(data: AppData, d: ProgramDay, i: number): string {
 export function allExercises(data: AppData): string[] {
   const seen = new Map<string, string>();
   for (const d of data.program?.days ?? []) for (const e of d.exercises) if (e.name.trim()) seen.set(e.name.trim().toLowerCase(), e.name.trim());
+  for (const n of data.programExtras ?? []) if (n.trim()) seen.set(n.trim().toLowerCase(), n.trim());
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 

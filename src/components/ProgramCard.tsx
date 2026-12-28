@@ -13,6 +13,7 @@ export function ProgramCard() {
   const [busy, setBusy] = useState(false);
   const [peek, setPeek] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
+  const [newEx, setNewEx] = useState('');
   const unit = weightUnit(data.profile.units);
   const date = today();
   const st = programStatus(data, date);
@@ -179,6 +180,23 @@ export function ProgramCard() {
                           <Text style={{ fontSize: 13, fontWeight: '600', color: C.text }}>{n}</Text>
                         </Pressable>
                       ))}
+                    <View style={[s.inputWrap, { minWidth: 180, flexGrow: 1 }]}>
+                      <TextInput
+                        value={newEx}
+                        onChangeText={setNewEx}
+                        placeholder="+ Another exercise"
+                        placeholderTextColor={C.sub}
+                        style={s.input}
+                        returnKeyType="done"
+                        onSubmitEditing={() => {
+                          const n = newEx.trim();
+                          if (!n) return;
+                          update((x) => ({ ...x, programExtras: [...(x.programExtras ?? []).filter((o) => o.toLowerCase() !== n.toLowerCase()), n] }));
+                          setNewEx('');
+                          swap(i, n);
+                        }}
+                      />
+                    </View>
                   </View>
                 ) : null}
                 {last ? <Sub style={{ color: C.primary }}>Last time: {last}</Sub> : null}

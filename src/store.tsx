@@ -67,6 +67,7 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     budget_transactions: saved.budgetIncomeSet ? (saved.budget_transactions ?? []) : presetIncome(saved.budget_transactions ?? [], saved.budget_accounts ?? []),
     todo: saved.todo ?? {},
     programLog: saved.programLog ?? {},
+    programExtras: saved.programExtras ?? DEFAULT_DATA.programExtras,
     extraSteps: saved.extraSteps ?? {},
     // The built-in soccer workouts used to be added for everyone: take them out once.
     workouts: saved.noSoccer ? (saved.workouts ?? []) : (saved.workouts ?? []).filter((w) => !w.id.startsWith('soccer-')),

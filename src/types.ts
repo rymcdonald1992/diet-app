@@ -216,6 +216,7 @@ export type AppData = {
   program?: Program;
   programLog: Record<string, ProgramLog>;
   programDouble?: string; // YYYY-MM-DD you chose to do the next 15 session too, after finishing one that day
+  programExtras?: string[]; // exercises you can swap in that aren't in the program
   programSwaps?: Record<string, Record<number, string>>; // "week-day" -> exercise index -> the exercise done instead
   programDraft?: Record<string, ProgramSet[][]>; // "week-day" -> sets typed so far, saved as you go (cleared at Done for today)
   extraSteps: Record<string, ExtraExercise[]>; // date -> exercise done without your watch, as estimated steps
@@ -366,6 +367,7 @@ export const DEFAULT_DATA: AppData = {
   budget_rules: [],
   todo: {},
   programLog: {},
+  programExtras: ['EZ curl skull crusher'],
   extraSteps: {},
   todoEmail: '',
   reminders: {
