@@ -15,12 +15,13 @@ export const BASE_CATEGORIES = [
   'Other',
   'Business income',
   'Personal income',
+  'Lourdes income',
   'Rental income',
   'Payment',
 ] as const;
 /** Not spending: money coming in, and payments to a card or between your own accounts. Always last, in this order. */
-export const NON_SPEND = ['Business income', 'Personal income', 'Rental income', 'Payment'];
-export const INCOME_CATEGORIES = ['Business income', 'Personal income', 'Rental income'];
+export const NON_SPEND = ['Business income', 'Personal income', 'Lourdes income', 'Rental income', 'Payment'];
+export const INCOME_CATEGORIES = ['Business income', 'Personal income', 'Lourdes income', 'Rental income'];
 export const isIncomeCat = (c: string) => INCOME_CATEGORIES.includes(c);
 
 /** Where a transaction belongs: personal, business, or one of the two rentals. */
@@ -31,9 +32,10 @@ export const SCOPE_COLOR: Record<BudgetScope, string> = { personal: '#2563EB', b
 export const isRental = (sc?: BudgetScope) => sc === 'lourdes' || sc === 'newstreet';
 
 /** The income category for money coming in to a scope. */
-export const INCOME_CATS: Record<BudgetScope, string> = { business: 'Business income', personal: 'Personal income', lourdes: 'Rental income', newstreet: 'Rental income' };
+export const INCOME_CATS: Record<BudgetScope, string> = { business: 'Business income', personal: 'Personal income', lourdes: 'Lourdes income', newstreet: 'Rental income' };
 /** The scope an income category fixes (Rental income doesn't: it could be either rental), or null. */
-export const incomeScopeOf = (category: string): BudgetScope | null => (category === 'Business income' ? 'business' : category === 'Personal income' ? 'personal' : null);
+export const incomeScopeOf = (category: string): BudgetScope | null =>
+  category === 'Business income' ? 'business' : category === 'Personal income' ? 'personal' : category === 'Lourdes income' ? 'lourdes' : null;
 
 /** Set a transaction's category; Business/Personal income also sets the scope, Rental income needs a rental. */
 export function withCategory(t: BudgetTxn, category: string): BudgetTxn {
@@ -128,6 +130,9 @@ function mapBudgets(settings: BudgetSettings, fn: (b?: Record<string, number>) =
   };
 }
 
+/** The scope a rule gives: its own, or the one its income category fixes (e.g. Lourdes income → Lourdes). */
+export const ruleScopeOf = (r: BudgetRule): BudgetScope | undefined => r.scope ?? incomeScopeOf(r.category) ?? undefined;
+
 /** One-time: transactions mentioning Lourdes go back to review, unmarked, so they can be put under a rental. */
 export function lourdesBack(txns: BudgetTxn[]): BudgetTxn[] {
   return txns.map((t) => {
@@ -168,7 +173,7 @@ export function setScopeRemember<T extends { budget_transactions: BudgetTxn[]; b
 
 // ---- category editor ----
 // "Other" (the catch-all), the income categories and "Payment" can't be renamed or deleted.
-export const FIXED_CATEGORIES = ['Other', 'Business income', 'Personal income', 'Rental income', 'Payment'];
+export const FIXED_CATEGORIES = ['Other', 'Business income', 'Personal income', 'Lourdes income', 'Rental income', 'Payment'];
 const editable = (settings: BudgetSettings) => allCategories(settings).filter((c) => !NON_SPEND.includes(c));
 type BudgetData = { budget_settings: BudgetSettings; budget_transactions: BudgetTxn[]; budget_rules: BudgetRule[] };
 
@@ -314,7 +319,7 @@ export function ruleTextFor(merchant: string): string {
 export function applyRuleToAll(txns: BudgetTxn[], rule: BudgetRule): BudgetTxn[] {
   const k = merchantNorm(rule.match);
   if (!k) return txns;
-  return txns.map((t) => (merchantNorm(t.merchant).includes(k) ? { ...t, category: rule.category, ...(rule.scope ? { scope: rule.scope } : {}) } : t));
+  return txns.map((t) => (merchantNorm(t.merchant).includes(k) ? { ...t, category: rule.category, ...(ruleScopeOf(rule) ? { scope: ruleScopeOf(rule) } : {}) } : t));
 }
 
 // ---- duplicates ----
@@ -384,7 +389,7 @@ export function addImageRows(txns: BudgetTxn[], rows: CleanTxn[], rules: BudgetR
     }
     have.add(id);
     const rule = ruleFor(r.merchant, rules);
-    list.push({ ...r, id, category: rule?.category ?? r.category, ...(rule?.scope ? { scope: rule.scope } : {}), created_at: nowIso, reviewed: false });
+    list.push({ ...r, id, category: rule?.category ?? r.category, ...(rule && ruleScopeOf(rule) ? { scope: ruleScopeOf(rule) } : {}), created_at: nowIso, reviewed: false });
     result.added++;
   });
   return { txns: list, result };

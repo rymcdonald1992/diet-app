@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canUndo, trackBudget, undoBudget } from '../src/budgetHistory.ts';
-import { lourdesBack, setBudgetFor, budgetsFor, splitIncome, withCategory, setScopeRemember, monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { applyRuleToAll as applyRule2, lourdesBack, setBudgetFor, budgetsFor, splitIncome, withCategory, setScopeRemember, monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -158,7 +158,7 @@ test('category editor: rename follows transactions, rules and budget; delete mov
   assert.equal(deleteCategory(base, 'Payment'), base);
   const added = addCategory(base, 'Kids');
   const list = allCategories(added.budget_settings);
-  assert.equal(list[list.length - 6], 'Kids'); // before Other, the two income categories and Payment
+  assert.equal(list[list.length - 7], 'Kids'); // before Other, the two income categories and Payment
   assert.equal(list.at(-1), 'Payment');
   const moved = moveCategory(added, 'Kids', -1);
   assert.equal(allCategories(moved.budget_settings).indexOf('Kids'), list.indexOf('Kids') - 1);
@@ -296,4 +296,16 @@ test('rentals: Lourdes and New Street are their own scopes with their own budget
   assert.equal(budgetsFor(st, 'lourdes').Home, 250);
   assert.equal(budgetsFor(st, 'newstreet').Home, undefined);
   assert.equal(budgetsFor(st, 'personal').Home, 100);
+});
+
+test('Lourdes income: a rule to Lourdes income also marks Lourdes, now and in future uploads', () => {
+  const rbc = { id: 'r1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
+  const rule = { id: 'x', match: 'Tenant A', category: 'Lourdes income' };
+  const t = addImageRows([], [cleanRow({ date: '2026-12-01', merchant: 'E-transfer from TENANT A', amount: -950, category: 'Other' }, rbc, cats)], [], 't').txns;
+  assert.equal(t[0].category, 'Business income');
+  const fixed = applyRule2(t, rule);
+  assert.deepEqual([fixed[0].category, fixed[0].scope], ['Lourdes income', 'lourdes']);
+  const later = addImageRows(fixed, [cleanRow({ date: '2026-12-15', merchant: 'Interac e-Transfer Tenant A', amount: -950, category: 'Other' }, rbc, cats)], [rule], 't2').txns;
+  assert.deepEqual([later.at(-1).category, later.at(-1).scope], ['Lourdes income', 'lourdes']);
+  assert.equal(monthIncome(later, '2026-12', 'lourdes'), 1900);
 });
