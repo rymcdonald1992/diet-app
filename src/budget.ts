@@ -66,6 +66,29 @@ export function setScope(txns: BudgetTxn[], ids: Set<string>, scope: BudgetScope
   return txns.map((t) => (ids.has(t.id) ? { ...t, scope } : t));
 }
 
+/**
+ * Mark transactions Personal or Business, and have matching rules remember it: each rule that matches one of them
+ * takes that choice, and other unmarked transactions the same rule matches get it too.
+ */
+export function setScopeRemember<T extends { budget_transactions: BudgetTxn[]; budget_rules: BudgetRule[] }>(d: T, ids: Set<string>, scope: BudgetScope): T {
+  const touched = new Set<string>();
+  for (const t of d.budget_transactions) {
+    if (!ids.has(t.id)) continue;
+    const r = ruleFor(t.merchant, d.budget_rules);
+    if (r) touched.add(r.id);
+  }
+  const rules = d.budget_rules.map((r) => (touched.has(r.id) ? { ...r, scope } : r));
+  const txns = d.budget_transactions.map((t) => {
+    if (ids.has(t.id)) return { ...t, scope };
+    if (!t.scope && touched.size) {
+      const r = ruleFor(t.merchant, rules);
+      if (r && touched.has(r.id)) return { ...t, scope };
+    }
+    return t;
+  });
+  return { ...d, budget_rules: rules, budget_transactions: txns };
+}
+
 // ---- category editor ----
 // "Other" (the catch-all), "Income" and "Payment" can't be renamed or deleted.
 export const FIXED_CATEGORIES = ['Other', 'Income', 'Payment'];

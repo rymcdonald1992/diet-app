@@ -27,11 +27,12 @@ import {
   budgetsFor,
   budgetsKey,
   SCOPE_LABEL,
-  setScope,
+  setScopeRemember,
 } from '../budget';
 import { budgetLockFor, torontoNow } from '../budgetLock';
 import { prettyDate, uid } from '../calc';
 import { useStore } from '../store';
+import { canUndo, trackBudget, undoBudget } from '../budgetHistory';
 import { AppData, BudgetAccount, BudgetRule, BudgetTxn, BudgetScope } from '../types';
 
 type Section = 'overview' | 'categories';
@@ -52,6 +53,7 @@ function withRule(d: AppData, match: string, category: string, scope?: BudgetSco
 
 export function BudgetScreen() {
   const { data } = useStore();
+  trackBudget(data); // for Undo
   const [, setTick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 30_000);
@@ -80,7 +82,10 @@ function BudgetHeader({ section, setSection }: { section: Section; setSection: (
     <>
       <Row style={{ justifyContent: 'space-between', marginBottom: 10 }}>
         <Text style={{ fontSize: 28, fontWeight: '800', color: C.text }}>Budget</Text>
-        <StatusPill />
+        <Row style={{ gap: 8 }}>
+          <UndoButton />
+          <StatusPill />
+        </Row>
       </Row>
       <View style={{ marginBottom: 12 }}>
         <Segmented
@@ -93,6 +98,17 @@ function BudgetHeader({ section, setSection }: { section: Section; setSection: (
         />
       </View>
     </>
+  );
+}
+
+/** Takes back the last change on the Budget tab (e.g. an accidental Accept). */
+function UndoButton() {
+  const { update } = useStore();
+  if (!canUndo()) return null;
+  return (
+    <Pressable onPress={() => undoBudget(update)} hitSlop={8} style={{ borderWidth: 1, borderColor: C.line, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, backgroundColor: C.card }}>
+      <Text style={{ color: C.text, fontWeight: '700', fontSize: 13 }}>↶ Undo</Text>
+    </Pressable>
   );
 }
 
@@ -291,7 +307,10 @@ function AccountScreen({ account, month, setMonth, onBack }: MonthProps & { acco
         <Pressable onPress={onBack} hitSlop={10}>
           <Text style={{ fontSize: 16, color: C.primary, fontWeight: '600' }}>‹ Budget</Text>
         </Pressable>
-        <StatusPill />
+        <Row style={{ gap: 8 }}>
+          <UndoButton />
+          <StatusPill />
+        </Row>
       </Row>
       <Text style={{ fontSize: 26, fontWeight: '800', color: C.text }}>{account.name}</Text>
       <Sub style={{ marginBottom: 12 }}>
@@ -571,7 +590,7 @@ function GroupRow({ g, names }: { g: ReviewGroup; names: Record<string, string> 
             {mixed ? 'Set all…' : g.category} ▾
           </Text>
         </Pressable>
-        <ScopeChips value={groupScope} mixed={scopeMixed} onChange={(sc) => update((d) => ({ ...d, budget_transactions: setScope(d.budget_transactions, ids, sc) }))} />
+        <ScopeChips value={groupScope} mixed={scopeMixed} onChange={(sc) => update((d) => setScopeRemember(d, ids, sc))} />
       </Row>
       <Row style={{ justifyContent: 'flex-end', marginTop: 6 }}>
         <Row style={{ gap: 8 }}>
@@ -857,7 +876,7 @@ function TxnRow({ t, accountName, review }: { t: BudgetTxn; accountName?: string
         >
           <Text style={{ fontSize: 13, color: C.text }}>{t.category} ▾</Text>
         </Pressable>
-        <ScopeChips value={t.scope} onChange={(sc) => update((d) => ({ ...d, budget_transactions: setScope(d.budget_transactions, new Set([t.id]), sc) }))} />
+        <ScopeChips value={t.scope} onChange={(sc) => update((d) => setScopeRemember(d, new Set([t.id]), sc))} />
       </Row>
       <Row style={{ justifyContent: 'flex-end', marginTop: 6 }}>
         <Row style={{ gap: 8 }}>

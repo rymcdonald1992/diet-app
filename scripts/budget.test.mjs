@@ -1,7 +1,8 @@
 // Unit tests for budget duplicates, rules and the balance check. Run: npx tsx --test scripts/budget.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { canUndo, trackBudget, undoBudget } from '../src/budgetHistory.ts';
+import { setScopeRemember, monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -221,4 +222,39 @@ test('income: money into RBC chequing starts as Business income (still to review
   // already uploaded deposits waiting for review get it once
   const waiting = [{ id: 'x', date: '2026-12-01', merchant: 'Deposit', amount: -100, card: 'RBC', account: 'r1', category: 'Other', pending: false, created_at: '' }];
   assert.equal(presetIncome(waiting, [rbc])[0].category, 'Income');
+});
+
+test('rules remember Personal/Business: marking one updates the rule and other unmarked matches', () => {
+  const rules = [{ id: 'r', match: 'Staples', category: 'Other' }];
+  const t = addImageRows([], [row('2026-12-01', 'STAPLES #1', 10), row('2026-12-02', 'Staples 22', 20), row('2026-12-03', 'Costco', 30)], rules, 't').txns;
+  const d = setScopeRemember({ budget_transactions: t, budget_rules: rules }, new Set([t[0].id]), 'business');
+  assert.equal(d.budget_rules[0].scope, 'business');
+  assert.deepEqual(d.budget_transactions.map((x) => x.scope), ['business', 'business', undefined]);
+  // and later uploads get it from the rule
+  const later = addImageRows(d.budget_transactions, [row('2026-12-09', 'STAPLES #9', 5)], d.budget_rules, 't2').txns;
+  assert.equal(later.at(-1).scope, 'business');
+  // no matching rule: only the one you marked
+  const solo = setScopeRemember({ budget_transactions: t, budget_rules: [] }, new Set([t[2].id]), 'personal');
+  assert.deepEqual(solo.budget_transactions.map((x) => x.scope), [undefined, undefined, 'personal']);
+});
+
+test('undo: takes back the last budget change, one step at a time', () => {
+  const base = { budget_transactions: [], budget_rules: [], budget_settings: { budgets: {}, categories: [] }, budget_accounts: [], budget_uploads: {} };
+  let data = { ...base, water: {} };
+  const update = (fn) => {
+    data = fn(data);
+    trackBudget(data);
+  };
+  trackBudget(data);
+  assert.equal(canUndo(), false);
+  update((d) => ({ ...d, budget_rules: [{ id: '1', match: 'a', category: 'Other' }] }));
+  update((d) => ({ ...d, budget_rules: [...d.budget_rules, { id: '2', match: 'b', category: 'Other' }] }));
+  update((d) => ({ ...d, water: { x: 1 } })); // not budget: not an undo step
+  assert.equal(canUndo(), true);
+  undoBudget(update);
+  assert.equal(data.budget_rules.length, 1);
+  assert.deepEqual(data.water, { x: 1 }); // diet data untouched
+  undoBudget(update);
+  assert.equal(data.budget_rules.length, 0);
+  assert.equal(canUndo(), false);
 });
