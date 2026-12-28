@@ -228,6 +228,7 @@ export type AppData = {
   budget_settings: BudgetSettings;
   budget_accounts: BudgetAccount[];
   budget_rules: BudgetRule[];
+  budgetIncomeSplit?: boolean; // one-time: the old "Income" category split into Business/Personal income
   budgetIncomeSet?: boolean; // one-time: deposits already waiting for review got their income default
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)

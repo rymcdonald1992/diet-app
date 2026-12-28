@@ -26,7 +26,7 @@ export function BudgetCategories() {
       <Card>
         <H>🗂️ Categories</H>
         <Sub style={{ marginBottom: 6 }}>
-          Rename one and its transactions, rules and budget follow. Delete one and its transactions move to Other. “Other”, “Income” and “Payment” always stay.
+          Rename one and its transactions, rules and budget follow. Delete one and its transactions move to Other. “Other”, “Business income”, “Personal income” and “Payment” always stay.
         </Sub>
         <View style={{ marginBottom: 6 }}>
           <Segmented

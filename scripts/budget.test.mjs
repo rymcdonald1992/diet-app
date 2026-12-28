@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { canUndo, trackBudget, undoBudget } from '../src/budgetHistory.ts';
-import { setScopeRemember, monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { splitIncome, withCategory, setScopeRemember, monthIncome, presetIncome, setScope, monthSpend, groupReview, addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -158,7 +158,7 @@ test('category editor: rename follows transactions, rules and budget; delete mov
   assert.equal(deleteCategory(base, 'Payment'), base);
   const added = addCategory(base, 'Kids');
   const list = allCategories(added.budget_settings);
-  assert.equal(list[list.length - 4], 'Kids'); // before Other, Income and Payment
+  assert.equal(list[list.length - 5], 'Kids'); // before Other, the two income categories and Payment
   assert.equal(list.at(-1), 'Payment');
   const moved = moveCategory(added, 'Kids', -1);
   assert.equal(allCategories(moved.budget_settings).indexOf('Kids'), list.indexOf('Kids') - 1);
@@ -208,8 +208,8 @@ test('personal/business: accepted before it existed comes back; rules and accoun
 
 test('income: money into RBC chequing starts as Business income (still to review); not counted as spending', () => {
   const rbc = { id: 'r1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
-  const dep = cleanRow({ date: '2026-12-15', merchant: 'E-transfer from client', amount: -2500, category: 'Other' }, rbc, [...cats, 'Income']);
-  assert.equal(dep.category, 'Income');
+  const dep = cleanRow({ date: '2026-12-15', merchant: 'E-transfer from client', amount: -2500, category: 'Other' }, rbc, cats);
+  assert.equal(dep.category, 'Business income');
   assert.equal(dep.scope, 'business');
   const added = addImageRows([], [dep, row('2026-12-16', 'Staples', 40, { scope: 'business' }, rbc)], [], 't').txns;
   assert.equal(toReview(added).length, 2); // not auto-accepted
@@ -217,11 +217,11 @@ test('income: money into RBC chequing starts as Business income (still to review
   assert.equal(monthSpend(added, '2026-12').total, 40);
   // a payment to a card from chequing is not income; Amex refunds are not income; "Not income" turns it off
   assert.equal(cleanRow({ date: '2026-12-15', merchant: 'Amex payment', amount: -500, category: 'Payment' }, rbc, cats).category, 'Payment');
-  assert.notEqual(cleanRow({ date: '2026-12-15', merchant: 'Refund', amount: -20, category: 'Shopping' }, amex, cats).category, 'Income');
+  assert.equal(cleanRow({ date: '2026-12-15', merchant: 'Refund', amount: -20, category: 'Shopping' }, amex, [...cats, 'Shopping']).category, 'Shopping');
   assert.equal(cleanRow({ date: '2026-12-15', merchant: 'Dep', amount: -20, category: 'Other' }, { ...rbc, moneyIn: 'none' }, cats).category, 'Other');
   // already uploaded deposits waiting for review get it once
   const waiting = [{ id: 'x', date: '2026-12-01', merchant: 'Deposit', amount: -100, card: 'RBC', account: 'r1', category: 'Other', pending: false, created_at: '' }];
-  assert.equal(presetIncome(waiting, [rbc])[0].category, 'Income');
+  assert.equal(presetIncome(waiting, [rbc])[0].category, 'Business income');
 });
 
 test('rules remember Personal/Business: marking one updates the rule and other unmarked matches', () => {
@@ -257,4 +257,25 @@ test('undo: takes back the last budget change, one step at a time', () => {
   undoBudget(update);
   assert.equal(data.budget_rules.length, 0);
   assert.equal(canUndo(), false);
+});
+
+test('income split: old "Income" goes back to review as Business or Personal income; picking one sets the scope', () => {
+  const d = splitIncome({
+    budget_transactions: [
+      { id: 'a', date: '2026-12-01', merchant: 'Client', amount: -900, card: 'RBC', account: 'r1', category: 'Income', pending: false, created_at: '', reviewed: true, scope: 'business' },
+      { id: 'b', date: '2026-12-02', merchant: 'Gift', amount: -50, card: 'RBC', account: 'r1', category: 'Income', pending: false, created_at: '', reviewed: true, scope: 'personal' },
+      { id: 'c', date: '2026-12-03', merchant: 'Keg', amount: 40, card: 'Amex', account: 'a1', category: 'Dining', pending: false, created_at: '', reviewed: true, scope: 'personal' },
+    ],
+    budget_rules: [{ id: 'r', match: 'Client', category: 'Income' }],
+    budget_settings: { budgets: { Income: 5 }, categories: ['Income'], order: ['Dining', 'Income', 'Other'] },
+  });
+  assert.deepEqual(d.budget_transactions.map((t) => t.category), ['Business income', 'Personal income', 'Dining']);
+  assert.deepEqual(toReview(d.budget_transactions).map((t) => t.id), ['a', 'b']);
+  assert.equal(d.budget_rules[0].category, 'Business income');
+  assert.ok(!allCategories(d.budget_settings).includes('Income'));
+  assert.deepEqual(d.budget_settings.budgets, {});
+  assert.equal(monthIncome(d.budget_transactions, '2026-12', 'business'), 900);
+  assert.equal(monthIncome(d.budget_transactions, '2026-12', 'personal'), 50);
+  assert.equal(withCategory(d.budget_transactions[2], 'Personal income').scope, 'personal');
+  assert.equal(withCategory(d.budget_transactions[0], 'Personal income').scope, 'personal');
 });

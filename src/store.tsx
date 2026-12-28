@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { weekdayOf } from './calc';
 import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, WeekPlan } from './types';
-import { presetIncome } from './budget';
+import { presetIncome, splitIncome } from './budget';
 import { guardLocks } from './lockGuard';
 
 type OldPlanItem = DayPlan[keyof DayPlan] extends (infer I)[] | undefined ? I & { eaten?: boolean; entryId?: string } : never;
@@ -40,7 +40,7 @@ const Ctx = createContext<Store | null>(null);
 function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<string, OldPlanItem[]>>> }): AppData {
   const { plan: oldPlan, ...rest } = saved;
   const migrated = oldPlan && !saved.weekPlan ? migratePlan(oldPlan) : {};
-  return {
+  const out: AppData = {
     ...DEFAULT_DATA,
     ...rest,
     ...migrated,
@@ -90,6 +90,8 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
       times: { ...DEFAULT_DATA.reminders.times, ...(saved.reminders?.times ?? {}) },
     },
   };
+  // Once: the old single "Income" category becomes Business income / Personal income, back in review.
+  return out.budgetIncomeSplit ? out : { ...splitIncome(out), budgetIncomeSplit: true };
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {

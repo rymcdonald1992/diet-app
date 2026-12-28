@@ -85,7 +85,7 @@ export function CategoryPicker({ visible, title, current, onPick, onClose }: { v
               </View>
               <Button small title="Add" onPress={addNew} disabled={!adding.trim()} />
             </View>
-            <Sub style={{ paddingHorizontal: 16, paddingBottom: 6 }}>“Income” is money coming in; “Payment” is payments to a card or between your own accounts. Neither counts as spending.</Sub>
+            <Sub style={{ paddingHorizontal: 16, paddingBottom: 6 }}>“Business income” and “Personal income” are money coming in; “Payment” is payments to a card or between your own accounts. Neither counts as spending.</Sub>
           </ScrollView>
         </Pressable>
       </Pressable>

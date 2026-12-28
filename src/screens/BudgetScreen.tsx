@@ -28,6 +28,7 @@ import {
   budgetsKey,
   SCOPE_LABEL,
   setScopeRemember,
+  withCategory,
 } from '../budget';
 import { budgetLockFor, torontoNow } from '../budgetLock';
 import { prettyDate, uid } from '../calc';
@@ -564,7 +565,7 @@ function GroupRow({ g, names }: { g: ReviewGroup; names: Record<string, string> 
   const ready = g.txns.every((t) => t.scope);
   const setCat = (c: string) => {
     setPicking(false);
-    update((d) => ({ ...d, budget_transactions: d.budget_transactions.map((x) => (ids.has(x.id) ? { ...x, category: c } : x)) }));
+    update((d) => ({ ...d, budget_transactions: d.budget_transactions.map((x) => (ids.has(x.id) ? withCategory(x, c) : x)) }));
     Alert.alert('Make it a rule?', `Always put merchants containing “${g.name}” in ${c}? This also updates ones already saved.`, [
       { text: 'Just these', style: 'cancel' },
       { text: 'Always', onPress: () => update((d) => withRule(d, g.name, c, groupScope)) },
@@ -812,7 +813,7 @@ function TxnRow({ t, accountName, review }: { t: BudgetTxn; accountName?: string
     if (c === t.category) return;
     update((d) => ({
       ...d,
-      budget_transactions: d.budget_transactions.map((x) => (x.id === t.id ? { ...x, category: c } : x)),
+      budget_transactions: d.budget_transactions.map((x) => (x.id === t.id ? withCategory(x, c) : x)),
     }));
     const match = ruleTextFor(t.merchant);
     const sc = t.scope;

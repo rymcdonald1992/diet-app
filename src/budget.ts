@@ -13,14 +13,46 @@ export const BASE_CATEGORIES = [
   'Travel',
   'Home',
   'Other',
-  'Income',
+  'Business income',
+  'Personal income',
   'Payment',
 ] as const;
 /** Not spending: money coming in, and payments to a card or between your own accounts. Always last, in this order. */
-export const NON_SPEND = ['Income', 'Payment'];
+export const NON_SPEND = ['Business income', 'Personal income', 'Payment'];
+export const INCOME_CATS: Record<BudgetScope, string> = { business: 'Business income', personal: 'Personal income' };
+/** The scope an income category stands for, or null if it isn't one. */
+export const incomeScopeOf = (category: string): BudgetScope | null =>
+  category === INCOME_CATS.business ? 'business' : category === INCOME_CATS.personal ? 'personal' : null;
+
+/** Set a transaction's category; an income category also sets Personal/Business to match. */
+export function withCategory(t: BudgetTxn, category: string): BudgetTxn {
+  const sc = incomeScopeOf(category);
+  return sc ? { ...t, category, scope: sc } : { ...t, category };
+}
+
+/**
+ * One-time: the old single "Income" category becomes Business income or Personal income (by the Personal/Business
+ * choice, Business if none), and those transactions go back to review. Rules, budgets and your list follow.
+ */
+export function splitIncome<T extends { budget_transactions: BudgetTxn[]; budget_rules: BudgetRule[]; budget_settings: BudgetSettings }>(d: T): T {
+  const to = (sc?: BudgetScope) => INCOME_CATS[sc ?? 'business'];
+  const dropIncome = (b?: Record<string, number>) => (b ? Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'Income')) : b);
+  return {
+    ...d,
+    budget_transactions: d.budget_transactions.map((t) => (t.category === 'Income' ? { ...t, category: to(t.scope), scope: t.scope ?? 'business', reviewed: false } : t)),
+    budget_rules: d.budget_rules.map((r) => (r.category === 'Income' ? { ...r, category: to(r.scope), scope: r.scope ?? 'business' } : r)),
+    budget_settings: {
+      ...d.budget_settings,
+      categories: (d.budget_settings.categories ?? []).filter((c) => c !== 'Income'),
+      ...(d.budget_settings.order ? { order: d.budget_settings.order.filter((c) => c !== 'Income') } : {}),
+      budgets: dropIncome(d.budget_settings.budgets) ?? {},
+      ...(d.budget_settings.businessBudgets ? { businessBudgets: dropIncome(d.budget_settings.businessBudgets) } : {}),
+    },
+  };
+}
 export const BUDGET_CARDS: BudgetCard[] = ['Amex', 'RBC', 'Wealthsimple', 'Other'];
 
-/** Built-in categories plus your own, with "Income" and "Payment" last. */
+/** Built-in categories plus your own, with the two income categories and "Payment" last. */
 export function allCategories(settings: BudgetSettings): string[] {
   if (settings.order?.length) {
     const list = settings.order.filter((c) => c && !NON_SPEND.includes(c));
@@ -40,19 +72,19 @@ export function moneyInOf(a: BudgetAccount): BudgetScope | null {
   return a.kind === 'bank' && a.card === 'RBC' ? 'business' : null;
 }
 
-/** Money in on income accounts, still waiting for review and not yet marked: start it as Income (business/personal). */
+/** Money in on income accounts, still waiting for review and not yet marked: start it as Business/Personal income. */
 export function presetIncome(txns: BudgetTxn[], accounts: BudgetAccount[]): BudgetTxn[] {
   const by = new Map(accounts.map((a) => [a.id, a]));
   return txns.map((t) => {
     const a = by.get(t.account);
     const income = a && !t.scope && t.amount < 0 && t.category !== 'Payment' ? moneyInOf(a) : null;
-    return income ? { ...t, category: 'Income', scope: income } : t;
+    return income ? { ...t, category: INCOME_CATS[income], scope: income } : t;
   });
 }
 
 /** Income for a month (as a positive number), optionally for one scope. */
 export function monthIncome(txns: BudgetTxn[], month: string, scope?: BudgetScope): number {
-  const sum = txns.filter((t) => t.category === 'Income' && t.date.startsWith(month) && (!scope || t.scope === scope)).reduce((s, t) => s - t.amount, 0);
+  const sum = txns.filter((t) => incomeScopeOf(t.category) && t.date.startsWith(month) && (!scope || incomeScopeOf(t.category) === scope)).reduce((s, t) => s - t.amount, 0);
   return Math.round(sum * 100) / 100;
 }
 
@@ -90,8 +122,8 @@ export function setScopeRemember<T extends { budget_transactions: BudgetTxn[]; b
 }
 
 // ---- category editor ----
-// "Other" (the catch-all), "Income" and "Payment" can't be renamed or deleted.
-export const FIXED_CATEGORIES = ['Other', 'Income', 'Payment'];
+// "Other" (the catch-all), the two income categories and "Payment" can't be renamed or deleted.
+export const FIXED_CATEGORIES = ['Other', 'Business income', 'Personal income', 'Payment'];
 const editable = (settings: BudgetSettings) => allCategories(settings).filter((c) => !NON_SPEND.includes(c));
 type BudgetData = { budget_settings: BudgetSettings; budget_transactions: BudgetTxn[]; budget_rules: BudgetRule[] };
 
@@ -152,7 +184,7 @@ export function moveCategory<T extends BudgetData>(d: T, cat: string, dir: -1 | 
   [order[i], order[j]] = [order[j], order[i]];
   return { ...d, budget_settings: { ...d.budget_settings, order } };
 }
-/** Categories that count as spending (Income and Payment are left out of totals). */
+/** Categories that count as spending (income and Payment are left out of totals). */
 export const spendCategories = (settings: BudgetSettings) => allCategories(settings).filter((c) => !NON_SPEND.includes(c));
 
 export type RawTxn = { date?: unknown; merchant?: unknown; amount?: unknown; card?: unknown; category?: unknown; pending?: unknown };
@@ -171,7 +203,9 @@ export function cleanRow(r: RawTxn, account: BudgetAccount, categories: string[]
   const category = categories.includes(r.category as string) ? (r.category as string) : 'Other';
   // Money into an account set as income (e.g. RBC chequing = business income), unless it's a transfer or payment.
   const income = amount < 0 && category !== 'Payment' ? moneyInOf(account) : null;
-  if (income) return { date, merchant, amount, card, account: account.id, category: 'Income', pending: r.pending === true, scope: income };
+  if (income) return { date, merchant, amount, card, account: account.id, category: INCOME_CATS[income], pending: r.pending === true, scope: income };
+  const sc = incomeScopeOf(category);
+  if (sc) return { date, merchant, amount, card, account: account.id, category, pending: r.pending === true, scope: sc };
   return { date, merchant, amount, card, account: account.id, category, pending: r.pending === true, ...(account.scope ? { scope: account.scope } : {}) };
 }
 
