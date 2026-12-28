@@ -29,6 +29,8 @@ import {
   SCOPE_LABEL,
   setScopeRemember,
   withCategory,
+  allCategories,
+  incomeScopeOf,
 } from '../budget';
 import { budgetLockFor, torontoNow } from '../budgetLock';
 import { prettyDate, uid } from '../calc';
@@ -271,8 +273,20 @@ function Overview({ month, setMonth, onOpen, header, scope, setScope }: MonthPro
           <RulesCard />
 
           <Card>
-            <H>{SCOPE_LABEL[scope]} transactions</H>
-            {txns.length ? txns.map((t) => <TxnRow key={t.id} t={t} accountName={names[t.account]} />) : <Sub>No transactions for {monthLabel(month)} yet.</Sub>}
+            <H>{SCOPE_LABEL[scope]} transactions by category</H>
+            {txns.length ? (
+              <>
+                <Sub style={{ marginBottom: 4 }}>Tap a category to see its transactions.</Sub>
+                {allCategories(data.budget_settings)
+                  .filter((c) => txns.some((t) => t.category === c))
+                  .concat([...new Set(txns.map((t) => t.category))].filter((c) => !allCategories(data.budget_settings).includes(c)))
+                  .map((c) => (
+                    <CategoryGroup key={c} cat={c} txns={txns.filter((t) => t.category === c)} names={names} budget={budgets[c] ?? 0} />
+                  ))}
+              </>
+            ) : (
+              <Sub>No transactions for {monthLabel(month)} yet.</Sub>
+            )}
           </Card>
         </>
       )}
@@ -660,6 +674,36 @@ function MonthCheckLine({ accountId, month }: { accountId: string; month: string
           ⚠️ {i}
         </Text>
       ))}
+    </View>
+  );
+}
+
+/** One category's transactions for the month, collapsed to a total until tapped. */
+function CategoryGroup({ cat, txns, names, budget }: { cat: string; txns: BudgetTxn[]; names: Record<string, string>; budget: number }) {
+  const [open, setOpen] = useState(false);
+  const income = !!incomeScopeOf(cat);
+  const total = Math.round(txns.reduce((s, t) => s + t.amount, 0) * 100) / 100;
+  const shown = income ? -total : total;
+  return (
+    <View style={{ borderTopWidth: 1, borderTopColor: C.line }}>
+      <Pressable onPress={() => setOpen((o) => !o)} style={{ paddingVertical: 11 }}>
+        <Row style={{ justifyContent: 'space-between', gap: 8 }}>
+          <Text style={{ flex: 1, fontSize: 15, fontWeight: '700', color: C.text }}>
+            {open ? '▾' : '▸'} {cat} <Text style={{ color: C.sub, fontWeight: '500' }}>· {txns.length}</Text>
+          </Text>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: income ? C.primary : budget > 0 && total > budget ? C.danger : C.text }}>
+            {fmtMoney(shown)}
+            {budget > 0 && !income && cat !== 'Payment' ? <Text style={{ color: C.sub, fontWeight: '500', fontSize: 13 }}> / {fmtMoney(budget)}</Text> : null}
+          </Text>
+        </Row>
+      </Pressable>
+      {open ? (
+        <View style={{ paddingLeft: 10, paddingBottom: 6 }}>
+          {txns.map((t) => (
+            <TxnRow key={t.id} t={t} accountName={names[t.account]} />
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
