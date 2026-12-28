@@ -1,7 +1,7 @@
 // Unit tests for budget duplicates, rules and the balance check. Run: npx tsx --test scripts/budget.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addImageRows, balanceStatus, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -101,4 +101,35 @@ test('balance check: payments lower a card; bank accounts go the other way; pend
   const bt = addImageRows([], [row('2026-12-20', 'Groceries', 100, {}, chq), row('2026-12-21', 'Pay', -2000, {}, chq)], [], 't').txns;
   const bank = checkBalance({ ...chq, opening: { date: '2026-12-19', balance: 1000 } }, bt, 2900, null, 'x');
   assert.equal(bank.lastCheck.expected, 2900);
+});
+
+test('review: new uploads start unreviewed; accepting clears them; a re-upload does not bring them back', () => {
+  const t = addImageRows([], [row('2026-12-28', 'A', 5), row('2026-12-27', 'B', 6)], [], 't').txns;
+  assert.equal(toReview(t).length, 2);
+  assert.equal(toReview(t)[0].merchant, 'B'); // oldest first
+  const ok = acceptTxns(t, new Set(t.map((x) => x.id)));
+  assert.equal(toReview(ok).length, 0);
+  assert.equal(toReview(addImageRows(ok, [row('2026-12-28', 'A', 5)], [], 't2').txns).length, 0);
+});
+
+test('review: a pending charge you accepted that posts for a different amount needs reviewing again', () => {
+  const p = acceptTxns(addImageRows([], [row('2026-12-26', 'Keg', 100, { pending: true })], [], 't').txns, new Set(['x']));
+  const accepted = p.map((x) => ({ ...x, reviewed: true }));
+  assert.equal(toReview(addImageRows(accepted, [row('2026-12-27', 'Keg', 100)], [], 't2').txns).length, 0);
+  assert.equal(toReview(addImageRows(accepted, [row('2026-12-27', 'Keg', 120)], [], 't2').txns).length, 1);
+});
+
+test('month check: a full month passes; a gap, a missing start or a missing end is flagged', () => {
+  const days = (list) => addImageRows([], list.map((d, i) => row(`2026-12-${String(d).padStart(2, '0')}`, `M${i}`, 10)), [], 't').txns;
+  const full = days([1, 3, 4, 6, 8, 9, 11, 13, 14, 16, 18, 19, 21, 23, 25, 27, 29, 31]);
+  assert.equal(monthCheck(full, 'a1', '2026-12', '2027-01-05').ok, true);
+  const gap = days([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);
+  assert.match(monthCheck(gap, 'a1', '2026-12', '2027-01-05').issues.join(), /between Dec 10 and Dec 20/);
+  const late = days([12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]);
+  assert.match(monthCheck(late, 'a1', '2026-12', '2027-01-05').issues.join(), /Nothing before Dec 12/);
+  const early = days([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.match(monthCheck(early, 'a1', '2026-12', '2027-01-05').issues.join(), /Nothing after Dec 18: the end of the month/);
+  // current month: judged up to today
+  assert.equal(monthCheck(early, 'a1', '2026-12', '2026-12-20').ok, true);
+  assert.equal(monthCheck([], 'a1', '2026-12', '2026-12-20').ok, false);
 });

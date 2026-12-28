@@ -166,13 +166,14 @@ export function addImageRows(txns: BudgetTxn[], rows: CleanTxn[], rules: BudgetR
         list = list.filter((t) => t.id !== pend.id);
         have.add(id);
         usedTwins.add(id);
-        list.push({ ...r, id, category: pend.category, created_at: pend.created_at });
+        // Still accepted if you'd accepted the pending one and the amount didn't change; otherwise review it again.
+        list.push({ ...r, id, category: pend.category, created_at: pend.created_at, reviewed: !!pend.reviewed && pend.amount === r.amount });
         result.dup++;
         return;
       }
     }
     have.add(id);
-    list.push({ ...r, id, category: ruleCategory(r.merchant, rules) ?? r.category, created_at: nowIso });
+    list.push({ ...r, id, category: ruleCategory(r.merchant, rules) ?? r.category, created_at: nowIso, reviewed: false });
     result.added++;
   });
   return { txns: list, result };
@@ -247,6 +248,55 @@ export function balanceStatus(c: BalanceCheck): { ok: boolean; gap: number; note
 /** Start counting again from the balance the app last showed, so it matches now (e.g. after fixing a mistake). */
 export function resetOpening(a: BudgetAccount, txns: BudgetTxn[], date: string, balance: number): BudgetAccount {
   return recheck({ ...a, opening: { date, balance: round2(balance) } }, txns);
+}
+
+// ---- review ----
+
+/** Transactions still to accept, oldest first (so you work through them in order). */
+export function toReview(txns: BudgetTxn[]): BudgetTxn[] {
+  return txns.filter((t) => !t.reviewed).sort((a, b) => a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at));
+}
+
+export function acceptTxns(txns: BudgetTxn[], ids: Set<string>): BudgetTxn[] {
+  return txns.map((t) => (ids.has(t.id) ? { ...t, reviewed: true } : t));
+}
+
+// ---- month check ----
+// Does an account's month look fully uploaded? Judged from the dates of its transactions: nothing near the start of
+// the month, nothing near the end (or near today for the current month), or a long stretch with none in between
+// usually means a screenshot was skipped. Quiet accounts (few transactions) get more slack.
+
+export type MonthCheck = { ok: boolean; count: number; first?: string; last?: string; issues: string[] };
+
+const shortDate = (ymd: string) => {
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const [, m, d] = ymd.split('-').map(Number);
+  return `${names[m - 1]} ${d}`;
+};
+
+export function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/** todayYmd: Toronto date. Future months come back ok with no transactions. */
+export function monthCheck(txns: BudgetTxn[], accountId: string, month: string, todayYmd: string): MonthCheck {
+  const start = `${month}-01`;
+  if (start > todayYmd) return { ok: true, count: 0, issues: [] };
+  const end = monthEnd(month) < todayYmd ? monthEnd(month) : todayYmd;
+  const dates = [...new Set(txns.filter((t) => t.account === accountId && t.date.startsWith(month)).map((t) => t.date))].sort();
+  const count = txns.filter((t) => t.account === accountId && t.date.startsWith(month)).length;
+  if (!dates.length) return { ok: false, count: 0, issues: [`No transactions for ${shortDate(start)}–${shortDate(end)} yet.`] };
+  const slack = count >= 15 ? 5 : count >= 6 ? 8 : 12; // days without a transaction before it looks like a gap
+  const issues: string[] = [];
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  if (dayNum(first) - dayNum(start) > slack) issues.push(`Nothing before ${shortDate(first)}: the start of the month may be missing.`);
+  for (let i = 1; i < dates.length; i++) {
+    if (dayNum(dates[i]) - dayNum(dates[i - 1]) - 1 > slack) issues.push(`Nothing between ${shortDate(dates[i - 1])} and ${shortDate(dates[i])}: a screenshot may be missing.`);
+  }
+  if (dayNum(end) - dayNum(last) > slack) issues.push(`Nothing after ${shortDate(last)}: ${end === todayYmd ? 'the latest transactions' : 'the end of the month'} may be missing.`);
+  return { ok: !issues.length, count, first, last, issues };
 }
 
 // ---- month views ----

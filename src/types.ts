@@ -415,6 +415,7 @@ export type BudgetTxn = {
   account: string; // BudgetAccount id
   category: string;
   pending: boolean;
+  reviewed?: boolean; // accepted on the Budget tab (new uploads start unreviewed)
   created_at: string; // ISO time
 };
 export type BudgetUpload = { ymd: string; uploaded_at: string; files: number; added: number; accounts?: string[] };
