@@ -432,4 +432,5 @@ export type BudgetAccount = {
 export type BalanceCheck = { at: string; read: number; expected: number; expectedPosted: number };
 /** Transactions whose merchant contains `match` (letters and digits only, any case) get `category`. */
 export type BudgetRule = { id: string; match: string; category: string };
-export type BudgetSettings = { budgets: Record<string, number>; categories: string[] }; // categories = your own, added to the built-in list
+// categories = your own, added to the built-in list; order = the full list once you've edited it (without Payment)
+export type BudgetSettings = { budgets: Record<string, number>; categories: string[]; order?: string[] };

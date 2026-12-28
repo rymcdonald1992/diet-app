@@ -19,9 +19,65 @@ export const BUDGET_CARDS: BudgetCard[] = ['Amex', 'RBC', 'Wealthsimple', 'Other
 
 /** Built-in categories plus your own, with "Payment" last. */
 export function allCategories(settings: BudgetSettings): string[] {
+  if (settings.order?.length) {
+    const list = settings.order.filter((c) => c && c !== 'Payment');
+    return [...list, ...(list.includes('Other') ? [] : ['Other']), 'Payment'];
+  }
   const base = BASE_CATEGORIES.filter((c) => c !== 'Payment') as string[];
   const own = (settings.categories ?? []).filter((c) => c && !(BASE_CATEGORIES as readonly string[]).includes(c));
   return [...base, ...own, 'Payment'];
+}
+
+// ---- category editor ----
+// "Other" (the catch-all) and "Payment" (payments to the card) can't be renamed or deleted.
+export const FIXED_CATEGORIES = ['Other', 'Payment'];
+const editable = (settings: BudgetSettings) => allCategories(settings).filter((c) => c !== 'Payment');
+type BudgetData = { budget_settings: BudgetSettings; budget_transactions: BudgetTxn[]; budget_rules: BudgetRule[] };
+
+export function addCategory<T extends BudgetData>(d: T, name: string): T {
+  const c = name.trim().slice(0, 40);
+  const list = editable(d.budget_settings);
+  if (!c || allCategories(d.budget_settings).some((x) => x.toLowerCase() === c.toLowerCase())) return d;
+  const i = list.indexOf('Other');
+  const order = i >= 0 ? [...list.slice(0, i), c, ...list.slice(i)] : [...list, c];
+  return { ...d, budget_settings: { ...d.budget_settings, order } };
+}
+
+/** Rename a category everywhere: its transactions, rules and budget. */
+export function renameCategory<T extends BudgetData>(d: T, from: string, to: string): T {
+  const c = to.trim().slice(0, 40);
+  if (!c || c === from || FIXED_CATEGORIES.includes(from) || allCategories(d.budget_settings).some((x) => x !== from && x.toLowerCase() === c.toLowerCase())) return d;
+  const { [from]: amount, ...budgets } = d.budget_settings.budgets;
+  return {
+    ...d,
+    budget_settings: { ...d.budget_settings, order: editable(d.budget_settings).map((x) => (x === from ? c : x)), budgets: amount !== undefined ? { ...budgets, [c]: amount } : budgets },
+    budget_transactions: d.budget_transactions.map((t) => (t.category === from ? { ...t, category: c } : t)),
+    budget_rules: d.budget_rules.map((r) => (r.category === from ? { ...r, category: c } : r)),
+  };
+}
+
+/** Delete a category: its transactions and rules move to `into` (Other by default) and its budget goes. */
+export function deleteCategory<T extends BudgetData>(d: T, cat: string, into = 'Other'): T {
+  if (FIXED_CATEGORIES.includes(cat) || cat === into) return d;
+  const { [cat]: _gone, ...budgets } = d.budget_settings.budgets;
+  void _gone;
+  return {
+    ...d,
+    budget_settings: { ...d.budget_settings, order: editable(d.budget_settings).filter((x) => x !== cat), budgets },
+    budget_transactions: d.budget_transactions.map((t) => (t.category === cat ? { ...t, category: into } : t)),
+    budget_rules: d.budget_rules.map((r) => (r.category === cat ? { ...r, category: into } : r)),
+  };
+}
+
+/** Move a category up (-1) or down (+1) in the list. */
+export function moveCategory<T extends BudgetData>(d: T, cat: string, dir: -1 | 1): T {
+  const list = editable(d.budget_settings);
+  const i = list.indexOf(cat);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return d;
+  const order = [...list];
+  [order[i], order[j]] = [order[j], order[i]];
+  return { ...d, budget_settings: { ...d.budget_settings, order } };
 }
 /** Categories that count as spending ("Payment" = payments to the card, left out of totals). */
 export const spendCategories = (settings: BudgetSettings) => allCategories(settings).filter((c) => c !== 'Payment');

@@ -60,6 +60,7 @@ The **Budget** tab tracks spending from your card and bank apps. Everything stay
 - **Accounts:** add each account (name, which app it's in, credit card or bank account). Each has its own screen and upload.
 - **Upload:** screenshot the account's transaction list and upload it. Claude reads each screenshot (one per call, shrunk to 2000 px; the images aren't kept). Rows are checked: a valid date, an amount rounded to cents, a merchant name; unknown categories become Other.
 - **Duplicates:** each transaction gets an id from date, amount, merchant and account, and ids already saved are skipped (your category stays). Two identical purchases in the same screenshot both count. A pending charge that later posts (even for a different amount, like a tip) replaces the pending one.
+- **Category editor:** Budget → Categories: add, rename, reorder and delete categories and set each budget. A rename updates its transactions, rules and budget; a delete moves them to Other.
 - **Categories and rules:** change a transaction's category (or add your own); tap **Always** to make a rule for merchants like it. Rules apply to new uploads and to the ones already saved.
 - **Balance check:** Claude also reads the account balance shown in the screenshot, and My Diet compares it with a starting balance plus every saved transaction since. A gap means something is missing.
 - **Review:** new transactions land in "To review" on the main page; check the category and tap Accept. Budget results show once the list is clear.

@@ -1,7 +1,7 @@
 // Unit tests for budget duplicates, rules and the balance check. Run: npx tsx --test scripts/budget.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
+import { addCategory, allCategories, deleteCategory, moveCategory, renameCategory, acceptTxns, addImageRows, balanceStatus, monthCheck, toReview, checkBalance, cleanRow, recheck, recordUpload, ruleCategory, ruleTextFor } from '../src/budget.ts';
 
 const amex = { id: 'a1', name: 'Amex Cobalt', card: 'Amex', kind: 'credit' };
 const chq = { id: 'b1', name: 'RBC Chequing', card: 'RBC', kind: 'bank' };
@@ -132,4 +132,31 @@ test('month check: a full month passes; a gap, a missing start or a missing end 
   // current month: judged up to today
   assert.equal(monthCheck(early, 'a1', '2026-12', '2026-12-20').ok, true);
   assert.equal(monthCheck([], 'a1', '2026-12', '2026-12-20').ok, false);
+});
+
+test('category editor: rename follows transactions, rules and budget; delete moves to Other; fixed ones stay', () => {
+  const base = {
+    budget_settings: { budgets: { Dining: 300 }, categories: [] },
+    budget_transactions: addImageRows([], [row('2026-12-28', 'Keg', 50)], [], 't').txns, // Dining
+    budget_rules: [{ id: 'r', match: 'Keg', category: 'Dining' }],
+  };
+  const r = renameCategory(base, 'Dining', 'Restaurants');
+  assert.equal(r.budget_transactions[0].category, 'Restaurants');
+  assert.equal(r.budget_rules[0].category, 'Restaurants');
+  assert.deepEqual(r.budget_settings.budgets, { Restaurants: 300 });
+  assert.ok(allCategories(r.budget_settings).includes('Restaurants'));
+  assert.ok(!allCategories(r.budget_settings).includes('Dining'));
+  assert.equal(renameCategory(base, 'Dining', 'groceries'), base); // name taken
+  assert.equal(renameCategory(base, 'Other', 'Misc'), base); // fixed
+  const del = deleteCategory(r, 'Restaurants');
+  assert.equal(del.budget_transactions[0].category, 'Other');
+  assert.equal(del.budget_rules[0].category, 'Other');
+  assert.deepEqual(del.budget_settings.budgets, {});
+  assert.equal(deleteCategory(base, 'Payment'), base);
+  const added = addCategory(base, 'Kids');
+  const list = allCategories(added.budget_settings);
+  assert.equal(list[list.length - 3], 'Kids'); // before Other and Payment
+  assert.equal(list.at(-1), 'Payment');
+  const moved = moveCategory(added, 'Kids', -1);
+  assert.equal(allCategories(moved.budget_settings).indexOf('Kids'), list.indexOf('Kids') - 1);
 });

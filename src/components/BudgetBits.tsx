@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { allCategories, BUDGET_CARDS } from '../budget';
+import { addCategory, allCategories, BUDGET_CARDS } from '../budget';
 import { torontoNow } from '../budgetLock';
 import { uid } from '../calc';
 import { useStore } from '../store';
@@ -50,8 +50,7 @@ export function CategoryPicker({ visible, title, current, onPick, onClose }: { v
   const addNew = () => {
     const c = adding.trim().slice(0, 40);
     if (!c) return;
-    if (!cats.some((x) => x.toLowerCase() === c.toLowerCase()))
-      update((d) => ({ ...d, budget_settings: { ...d.budget_settings, categories: [...(d.budget_settings.categories ?? []), c] } }));
+    if (!cats.some((x) => x.toLowerCase() === c.toLowerCase())) update((d) => addCategory(d, c));
     setAdding('');
     onPick(cats.find((x) => x.toLowerCase() === c.toLowerCase()) ?? c);
   };
