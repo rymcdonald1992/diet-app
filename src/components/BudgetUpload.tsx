@@ -27,7 +27,7 @@ export function BudgetUpload({ account, big }: { account: BudgetAccount; big?: b
     setSummary(null);
     let shots;
     try {
-      shots = await pickBudgetShots(10);
+      shots = await pickBudgetShots(50);
     } catch {
       setSummary({ read: 0, added: 0, dup: 0, failed: 0, images: 0, error: 'Couldn’t open your photos.' });
       return;

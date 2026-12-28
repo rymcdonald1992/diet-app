@@ -416,7 +416,7 @@ Also return name (short, e.g. "Pickleball"), minutes (total session length; if n
 export type BudgetShot = { uri: string; width: number; height: number };
 
 /** Pick one or more transaction-list screenshots (not read yet: see readBudgetShot). */
-export async function pickBudgetShots(max = 10): Promise<BudgetShot[]> {
+export async function pickBudgetShots(max = 50): Promise<BudgetShot[]> {
   const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: max, orderedSelection: true });
   if (res.canceled || !res.assets?.length) return [];
   return res.assets.slice(0, max).map((a) => ({ uri: a.uri, width: a.width || 0, height: a.height || 0 }));
