@@ -22,6 +22,9 @@ import { StoreProvider, useStore } from './src/store';
 import { autoBackup } from './src/backup';
 import { WorkScreen } from './src/screens/WorkScreen';
 import { FifteenScreen } from './src/screens/FifteenScreen';
+import { BudgetScreen } from './src/screens/BudgetScreen';
+import { BudgetLockScreen } from './src/components/BudgetLockScreen';
+import { budgetLockState, BudgetLockState, torontoNow } from './src/budgetLock';
 import { logWeight, setTaskDone } from './src/tasks';
 import { setMealSkipped } from './src/actions';
 import { Meal } from './src/types';
@@ -37,11 +40,12 @@ const TABS = [
   { key: 'fifteen', label: '15', icon: '⏱️', Screen: FifteenScreen },
   { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
+  { key: 'budget', label: 'Budget', icon: '💳', Screen: BudgetScreen },
   { key: 'work', label: 'Work', icon: '💼', Screen: WorkScreen },
   { key: 'me', label: 'Me', icon: '⚙️', Screen: MeScreen },
 ] as const;
 
-// More than 6 tabs don't fit on one row, so the bar wraps onto two rows (10 tabs → 5 + 5).
+// More than 6 tabs don't fit on one row, so the bar wraps onto two rows (11 tabs → 6 + 5).
 const TABS_PER_ROW = TABS.length > 6 ? Math.ceil(TABS.length / 2) : TABS.length;
 const TAB_WIDTH = `${100 / TABS_PER_ROW}%` as const;
 
@@ -71,6 +75,7 @@ function Root() {
   useAutoBackup();
   useOtaUpdates();
   useNotificationTaps((key) => setTab(key));
+  const budgetLock = useBudgetLock();
 
   if (!data.onboarded) {
     return (
@@ -89,6 +94,9 @@ function Root() {
       </ScrollView>
     );
   }
+
+  // Budget upload overdue: the whole app (diet included) is covered by the lock screen until it's done.
+  if (budgetLock) return <BudgetLockScreen state={budgetLock} />;
 
   const Screen = TABS.find((t) => t.key === tab)!.Screen;
   return (
@@ -129,6 +137,23 @@ function Root() {
       </View>
     </View>
   );
+}
+
+/** The budget lock, when it's on and due: re-checked every 30 seconds, whenever the app comes back, and on every change. */
+function useBudgetLock(): BudgetLockState | null {
+  const { data } = useStore();
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 30_000);
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && setTick((n) => n + 1));
+    return () => {
+      clearInterval(t);
+      sub.remove();
+    };
+  }, []);
+  if (!data.onboarded || !data.locks.budget) return null;
+  const state = budgetLockState(data.budget_uploads, torontoNow());
+  return state.status === 'locked' ? state : null;
 }
 
 /** Refreshes Apple Health numbers on launch, whenever the app comes back to the foreground, and every 5 minutes while it’s open. */
@@ -199,7 +224,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart]);
+  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.budget_uploads]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();

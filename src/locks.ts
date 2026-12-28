@@ -112,6 +112,36 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
       });
     }
   }
+  // Budget: 6:30 pm until today's screenshots are uploaded, and the morning after a missed day.
+  if (l.budget) {
+    const ups = data.budget_uploads ?? {};
+    const upToday = !!ups[date];
+    const ever = Object.keys(ups).some((k) => k < date);
+    out.push({
+      id: 'budget',
+      hm: '18:30',
+      emoji: '💳',
+      label: 'Budget screenshots',
+      done: upToday,
+      shieldTitle: '💳 Upload your budget screenshots',
+      shieldBody: 'Screenshot your Amex, RBC and Wealthsimple transactions, then upload them on the Budget tab in My Diet.',
+      open: 'budget',
+    });
+    // Carry-over: starts when bedtime ends (or at midnight), only on a day after a missed one. Uploading today means
+    // tomorrow is fine, so the schedule skips ahead two days; before the first-ever upload it stays off.
+    const bedOn = l.bedtime;
+    out.push({
+      id: 'budgetcarry',
+      hm: bedOn ? shiftTime(l.bedEnd, 1) : '00:00',
+      emoji: '💳',
+      label: 'Missed budget upload',
+      done: upToday || !ever || !!ups[addDays(date, -1)],
+      nextDue: upToday ? addDays(date, 2) : !ever ? addDays(date, 366) : undefined,
+      shieldTitle: '💳 Yesterday’s budget upload was missed',
+      shieldBody: 'Upload today’s Amex, RBC and Wealthsimple screenshots on the Budget tab in My Diet to unlock.',
+      open: 'budget',
+    });
+  }
   // Prescription: always scheduled when on, so the daily background schedule exists; days it isn't due count as done.
   if (l.rx && data.reminders.rx) {
     const due = isRxDay(data, date);

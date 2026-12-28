@@ -214,6 +214,13 @@ export default function PhoneLocksCard() {
       </Row>
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>💳 Budget screenshots</Text>
+          <Sub>At 6:30 PM until today’s screenshots are uploaded on the Budget tab; a missed day also locks the next morning. Add your Amex, RBC and Wealthsimple apps to Always open so you can take the screenshots.</Sub>
+        </View>
+        <Switch value={l.budget} onValueChange={(v) => set({ budget: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>⏱️ 15-minute workout</Text>
           <Sub>
             {fmtHM(l.fifteenEarly)} on {(l.fifteenEarlyDays ?? []).slice().sort().map((d) => WEEKDAYS[d].slice(0, 3)).join(', ') || 'no days'}, {fmtHM(l.fifteenLate)} on the other days, until you tap Done for today on the 15 tab

@@ -412,6 +412,74 @@ Also return name (short, e.g. "Pickleball"), minutes (total session length; if n
   return { name: out.name, minutes: Math.max(1, Math.min(600, out.minutes)), steps: exerciseSteps(out) };
 }
 
+// ---------- Budget screenshots ----------
+export type BudgetShot = { uri: string; width: number; height: number };
+
+/** Pick one or more transaction-list screenshots (not read yet: see readBudgetShot). */
+export async function pickBudgetShots(max = 10): Promise<BudgetShot[]> {
+  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, allowsMultipleSelection: true, selectionLimit: max, orderedSelection: true });
+  if (res.canceled || !res.assets?.length) return [];
+  return res.assets.slice(0, max).map((a) => ({ uri: a.uri, width: a.width || 0, height: a.height || 0 }));
+}
+
+/** Shrink a screenshot so its longest side is at most 2000 px. Returns base64 JPEG; the temporary file is deleted. */
+async function shrinkBudgetShot(a: BudgetShot): Promise<string> {
+  const ctx = ImageManipulator.manipulate(a.uri);
+  if (Math.max(a.width, a.height) > 2000) ctx.resize(a.width >= a.height ? { width: 2000 } : { height: 2000 });
+  const img = await ctx.renderAsync();
+  const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
+  try {
+    const { File } = await import('expo-file-system');
+    new File(out.uri).delete();
+  } catch {}
+  if (!out.base64) throw new ScanError("Couldn't read that screenshot.");
+  return out.base64;
+}
+
+const budgetPrompt = (todayIso: string, cats: string[], account: { name: string; card: string }) =>
+  `You are reading a screenshot of a credit card or banking app's transaction list. Today's date is ${todayIso} (Toronto). Return ONLY a JSON array, with no other text. One object per transaction visible in the image: {"date":"YYYY-MM-DD","merchant":"clean merchant name","amount":number,"card":"Amex"|"RBC"|"Wealthsimple"|"Other","category":string,"pending":boolean}. amount is in dollars: positive for purchases, fees and interest; negative for payments to the card, refunds and credits. card: judge from the app's branding and layout; use "Other" if unsure. category is one of: [${cats.join(', ')}]. Use "Payment" only for payments made to the card. Resolve "Today", "Yesterday", weekday names and dates without a year to the most recent matching date on or before today. Skip balances, totals, section headers and anything that is not a single transaction. If the image is not a transaction list, return [].
+
+This screenshot is from the user's "${account.name}" account (${account.card}). Put the array in the "transactions" field of your response. Also set "balance" to the account's current balance if the screenshot shows one, as a number in dollars the way the app shows it (negative only if the app shows it as negative or as a credit), otherwise null.`;
+
+const budgetSchema = (cats: string[]) => ({
+  type: 'object',
+  additionalProperties: false,
+  required: ['transactions', 'balance'],
+  properties: {
+    balance: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+    transactions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['date', 'merchant', 'amount', 'card', 'category', 'pending'],
+        properties: {
+          date: { type: 'string' },
+          merchant: { type: 'string' },
+          amount: { type: 'number' },
+          card: { type: 'string', enum: ['Amex', 'RBC', 'Wealthsimple', 'Other'] },
+          category: { type: 'string', enum: cats },
+          pending: { type: 'boolean' },
+        },
+      },
+    },
+  },
+});
+
+/** Read one screenshot's transactions (unchecked: run each through budget.ts cleanRow). The image isn't kept. */
+export async function readBudgetShot(
+  shot: BudgetShot,
+  todayIso: string,
+  categories: string[],
+  account: { name: string; card: string },
+): Promise<{ rows: Record<string, unknown>[]; balance: number | null }> {
+  const base64 = await shrinkBudgetShot(shot);
+  const out = await askClaude<{ transactions?: unknown; balance?: unknown }>(base64, budgetPrompt(todayIso, categories, account), budgetSchema(categories));
+  const rows = Array.isArray(out.transactions) ? (out.transactions.filter((x) => x && typeof x === 'object') as Record<string, unknown>[]) : [];
+  const balance = typeof out.balance === 'number' && Number.isFinite(out.balance) ? out.balance : null;
+  return { rows, balance };
+}
+
 // ---------- Sorting the grocery list ----------
 export type ShopKind = 'spice' | 'pantry' | 'buy';
 const SHOP_SCHEMA = {

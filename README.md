@@ -55,6 +55,16 @@ Reminders are local notifications. Your own repeating reminders keep going on th
 - **Meal photos:** on the **Today** tab, tap **📸 Snap a meal** (or 📸 next to a meal's + Add food). Items are logged as one-offs: never saved to My foods or offered as recent foods. Pick where the food is from (eaten-out food is estimated on the high side on purpose), then take a photo, choose a photo or **screenshot** (a menu, a nutrition label, or a nutrition table from a chat or website: its numbers are used as given), or just **describe it** ("200 g raw 96/4 ground turkey"). Say which part you ate if the image shows more ("just the turkey"). Then answer Claude's follow-up questions to refine the estimate. Each item is logged separately. About 5–10¢ per estimate.
 - **Nutrition labels:** in **Enter manually** (Add food) or **+ New food** (Me tab), tap **📷 Scan nutrition label**. It fills in the name (if visible), serving size, calories, protein, carbs and fat for one serving. About 1–2¢ per photo.
 
+### Budget
+The **Budget** tab tracks spending from your card and bank apps. Everything stays on the phone.
+- **Accounts:** add each account (name, which app it's in, credit card or bank account). Each has its own screen and upload.
+- **Upload:** screenshot the account's transaction list and upload it. Claude reads each screenshot (one per call, shrunk to 2000 px; the images aren't kept). Rows are checked: a valid date, an amount rounded to cents, a merchant name; unknown categories become Other.
+- **Duplicates:** each transaction gets an id from date, amount, merchant and account, and ids already saved are skipped (your category stays). Two identical purchases in the same screenshot both count. A pending charge that later posts (even for a different amount, like a tip) replaces the pending one.
+- **Categories and rules:** change a transaction's category (or add your own); tap **Always** to make a rule for merchants like it. Rules apply to new uploads and to the ones already saved.
+- **Balance check:** Claude also reads the account balance shown in the screenshot, and My Diet compares it with a starting balance plus every saved transaction since. A gap means something is missing.
+- **Budgets:** a monthly budget per category; bars turn amber at 85% and red when over. "Payment" (payments to the card) isn't spending.
+- **Lock (Toronto time):** uploaded today → open. Otherwise from 6:30 pm the whole app shows only the upload screen (and Screen Time locks the phone), and a missed day locks from the next morning. Tests: `npx tsx --test scripts/budgetLock.test.mjs scripts/budget.test.mjs`.
+
 ## Running it on your iPhone
 
 ### Option A: Expo Go (free, fastest)

@@ -214,6 +214,12 @@ export type AppData = {
   todo: Record<string, TodoDay>; // the day the list is FOR -> its items (written the evening before)
   todoEmail: string; // where the list is emailed
   workSite: string; // the one website the Work tab opens (https://…), '' = not set
+  // Budget (kept apart from the diet data; see budget.ts)
+  budget_transactions: BudgetTxn[];
+  budget_uploads: Record<string, BudgetUpload>; // Toronto date -> that day's upload
+  budget_settings: BudgetSettings;
+  budget_accounts: BudgetAccount[];
+  budget_rules: BudgetRule[];
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
 };
@@ -258,6 +264,7 @@ export type PhoneLocks = {
   repsEveningTime: string;
   creatine: boolean; // lock at each creatine time until that dose is ticked off
   rx: boolean; // lock at the prescription time on prescription days until it's ticked off
+  budget: boolean; // lock at 6:30 pm (and the morning after a missed day) until today's budget screenshots are uploaded
   fifteen: boolean; // lock until today's 15-minute workout is done (needs a program loaded)
   fifteenEarly: string; // "HH:MM" on the early days
   fifteenEarlyDays: number[]; // weekdays (0 = Sunday) that use the early time
@@ -306,6 +313,11 @@ export const DEFAULT_DATA: AppData = {
   shopExtras: {},
   shopPantry: {},
   workSite: '',
+  budget_transactions: [],
+  budget_uploads: {},
+  budget_settings: { budgets: {}, categories: [] },
+  budget_accounts: [],
+  budget_rules: [],
   todo: {},
   programLog: {},
   extraSteps: {},
@@ -345,6 +357,34 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-26', bedtime: true, bedStart: '22:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-26', bedtime: true, bedStart: '22:30', bedEnd: '06:00' },
   reps: {},
 };
+
+// ---------- Budget ----------
+export type BudgetCard = 'Amex' | 'RBC' | 'Wealthsimple' | 'Other';
+export type BudgetTxn = {
+  id: string;
+  date: string; // YYYY-MM-DD
+  merchant: string;
+  amount: number; // dollars: positive = purchase/fee/interest, negative = payment/refund/credit
+  card: BudgetCard;
+  account: string; // BudgetAccount id
+  category: string;
+  pending: boolean;
+  created_at: string; // ISO time
+};
+export type BudgetUpload = { ymd: string; uploaded_at: string; files: number; added: number; accounts?: string[] };
+export type BudgetAccount = {
+  id: string;
+  name: string;
+  card: BudgetCard;
+  kind?: 'credit' | 'bank'; // credit card: purchases raise the balance; bank account: they lower it
+  opening?: { date: string; balance: number }; // balance at the end of `date`; later transactions are added to it
+  lastCheck?: BalanceCheck;
+};
+/** The balance the app showed vs what the saved transactions add up to. */
+export type BalanceCheck = { at: string; read: number; expected: number; expectedPosted: number };
+/** Transactions whose merchant contains `match` (letters and digits only, any case) get `category`. */
+export type BudgetRule = { id: string; match: string; category: string };
+export type BudgetSettings = { budgets: Record<string, number>; categories: string[] }; // categories = your own, added to the built-in list

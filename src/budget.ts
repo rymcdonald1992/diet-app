@@ -1,0 +1,287 @@
+// Budget: transactions read from your accounts' screenshots, monthly spending by category against budgets,
+// rules that classify similar transactions, and duplicate screening.
+import { BalanceCheck, BudgetAccount, BudgetCard, BudgetRule, BudgetSettings, BudgetTxn, BudgetUpload } from './types';
+
+export const BASE_CATEGORIES = [
+  'Groceries',
+  'Dining',
+  'Gas & transport',
+  'Shopping',
+  'Bills & subscriptions',
+  'Health',
+  'Entertainment',
+  'Travel',
+  'Home',
+  'Other',
+  'Payment',
+] as const;
+export const BUDGET_CARDS: BudgetCard[] = ['Amex', 'RBC', 'Wealthsimple', 'Other'];
+
+/** Built-in categories plus your own, with "Payment" last. */
+export function allCategories(settings: BudgetSettings): string[] {
+  const base = BASE_CATEGORIES.filter((c) => c !== 'Payment') as string[];
+  const own = (settings.categories ?? []).filter((c) => c && !(BASE_CATEGORIES as readonly string[]).includes(c));
+  return [...base, ...own, 'Payment'];
+}
+/** Categories that count as spending ("Payment" = payments to the card, left out of totals). */
+export const spendCategories = (settings: BudgetSettings) => allCategories(settings).filter((c) => c !== 'Payment');
+
+export type RawTxn = { date?: unknown; merchant?: unknown; amount?: unknown; card?: unknown; category?: unknown; pending?: unknown };
+export type CleanTxn = Omit<BudgetTxn, 'id' | 'created_at'>;
+
+/** Check and tidy one row from Claude; null if it isn't usable. Card and account come from the account it was uploaded to. */
+export function cleanRow(r: RawTxn, account: BudgetAccount, categories: string[]): CleanTxn | null {
+  const date = typeof r.date === 'string' ? r.date.trim() : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const n = typeof r.amount === 'number' ? r.amount : NaN;
+  if (!Number.isFinite(n)) return null;
+  const amount = Math.round(n * 100) / 100;
+  const merchant = typeof r.merchant === 'string' ? r.merchant.trim().slice(0, 80).trim() : '';
+  if (!merchant) return null;
+  const card = BUDGET_CARDS.includes(account.card) ? account.card : 'Other';
+  const category = categories.includes(r.category as string) ? (r.category as string) : 'Other';
+  return { date, merchant, amount, card, account: account.id, category, pending: r.pending === true };
+}
+
+/** Merchant name reduced to lowercase letters and digits. */
+export const merchantNorm = (m: string) => m.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** date | amount to 2 decimals | merchant (letters and digits) | account */
+export function txnKey(t: CleanTxn): string {
+  return `${t.date}|${t.amount.toFixed(2)}|${merchantNorm(t.merchant)}|${t.account}`;
+}
+
+/** A short, stable hash (cyrb53) as hex. */
+export function hashId(str: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+
+/** Ids for one image's rows: repeated keys in the same image are numbered 1, 2, 3 so real identical purchases both survive. */
+export function idsForImage(rows: CleanTxn[]): string[] {
+  const seen = new Map<string, number>();
+  return rows.map((r) => {
+    const k = txnKey(r);
+    const n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    return hashId(`${k}#${n}`);
+  });
+}
+
+// ---- rules ----
+
+/** The category your rules give this merchant, or null. Longest matching rule wins (most specific). */
+export function ruleCategory(merchant: string, rules: BudgetRule[]): string | null {
+  const m = merchantNorm(merchant);
+  let best: BudgetRule | null = null;
+  for (const r of rules) {
+    const k = merchantNorm(r.match);
+    if (k && m.includes(k) && (!best || k.length > merchantNorm(best.match).length)) best = r;
+  }
+  return best?.category ?? null;
+}
+
+/** A sensible rule text for a merchant: its name without store numbers, locations and card noise. */
+export function ruleTextFor(merchant: string): string {
+  return (
+    merchant
+      .replace(/[#*]\s*\d+.*$/, '')
+      .replace(/\b\d{3,}\b.*$/, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim() || merchant.trim()
+  );
+}
+
+/** Re-classify saved transactions that match a rule (all of them, or only `ids`). */
+export function applyRuleToAll(txns: BudgetTxn[], rule: BudgetRule): BudgetTxn[] {
+  const k = merchantNorm(rule.match);
+  if (!k) return txns;
+  return txns.map((t) => (merchantNorm(t.merchant).includes(k) && t.category !== rule.category ? { ...t, category: rule.category } : t));
+}
+
+// ---- duplicates ----
+
+const dayNum = (d: string) => {
+  const [y, m, dd] = d.split('-').map(Number);
+  return Math.round(Date.UTC(y, m - 1, dd) / 86400000);
+};
+const sameMerchant = (a: string, b: string) => {
+  const x = merchantNorm(a);
+  const y = merchantNorm(b);
+  return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x));
+};
+/**
+ * The same purchase seen pending earlier and posted now (or the other way round): same account, same merchant,
+ * posted 0–5 days after the pending date, and an amount within 25% or $5 (restaurant tips, gas pre-authorisations).
+ */
+function pendingTwin(pending: { date: string; amount: number; merchant: string; account: string }, posted: { date: string; amount: number; merchant: string; account: string }) {
+  if (pending.account !== posted.account || Math.sign(pending.amount) !== Math.sign(posted.amount)) return false;
+  const gap = dayNum(posted.date) - dayNum(pending.date);
+  if (gap < 0 || gap > 5) return false;
+  const diff = Math.abs(posted.amount - pending.amount);
+  if (diff > Math.max(5, Math.abs(pending.amount) * 0.25)) return false;
+  return sameMerchant(pending.merchant, posted.merchant);
+}
+
+export type ImageResult = { read: number; added: number; dup: number };
+
+/**
+ * Add one image's rows, screening out duplicates:
+ * - the same transaction already saved (same id) is skipped and left alone (you may have changed its category);
+ * - a posted transaction replaces the pending one it settles, keeping the category you gave it;
+ * - a pending transaction that has already posted is skipped.
+ * New rows get your rules' category.
+ */
+export function addImageRows(txns: BudgetTxn[], rows: CleanTxn[], rules: BudgetRule[], nowIso: string): { txns: BudgetTxn[]; result: ImageResult } {
+  let list = [...txns];
+  const have = new Set(list.map((t) => t.id));
+  const ids = idsForImage(rows);
+  const result: ImageResult = { read: rows.length, added: 0, dup: 0 };
+  const usedTwins = new Set<string>();
+  rows.forEach((r, i) => {
+    const id = ids[i];
+    if (have.has(id)) {
+      result.dup++;
+      return;
+    }
+    if (r.pending) {
+      const posted = list.find((t) => !t.pending && !usedTwins.has(t.id) && pendingTwin(r, t));
+      if (posted) {
+        usedTwins.add(posted.id);
+        result.dup++;
+        return;
+      }
+    } else {
+      const pend = list.find((t) => t.pending && !usedTwins.has(t.id) && pendingTwin(t, r));
+      if (pend) {
+        // Settled: swap the pending row for the posted one, keeping your category.
+        list = list.filter((t) => t.id !== pend.id);
+        have.add(id);
+        usedTwins.add(id);
+        list.push({ ...r, id, category: pend.category, created_at: pend.created_at });
+        result.dup++;
+        return;
+      }
+    }
+    have.add(id);
+    list.push({ ...r, id, category: ruleCategory(r.merchant, rules) ?? r.category, created_at: nowIso });
+    result.added++;
+  });
+  return { txns: list, result };
+}
+
+/** Record today's upload for an account (only when at least one valid transaction was read). Several uploads add up. */
+export function recordUpload(uploads: Record<string, BudgetUpload>, ymd: string, account: string, files: number, added: number, nowIso: string): Record<string, BudgetUpload> {
+  const prev = uploads[ymd];
+  const accounts = [...new Set([...(prev?.accounts ?? []), account])];
+  return { ...uploads, [ymd]: { ymd, uploaded_at: nowIso, files: (prev?.files ?? 0) + files, added: (prev?.added ?? 0) + added, accounts } };
+}
+
+// ---- balance check ----
+// The account's balance (as its app shows it) should equal a starting balance plus every saved transaction since.
+// A gap means a transaction is missing (or was removed by mistake). Credit cards: purchases raise the balance and
+// payments lower it; bank accounts: the other way round.
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const signOf = (a: BudgetAccount) => (a.kind === 'bank' ? -1 : 1);
+
+function sinceOpening(txns: BudgetTxn[], a: BudgetAccount, opening: { date: string }, posted: boolean): number {
+  return txns.filter((t) => t.account === a.id && t.date > opening.date && (!posted || !t.pending)).reduce((s, t) => s + t.amount, 0);
+}
+
+export function addDaysIso(ymd: string, n: number): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+/**
+ * Compare a balance read from a screenshot. The first time, the starting balance is worked out so that this upload's
+ * transactions are all accounted for (it's set to the day before the earliest one); after that, any gap shows.
+ * firstDate = the earliest transaction date in this upload.
+ */
+export function checkBalance(a: BudgetAccount, txns: BudgetTxn[], read: number, firstDate: string | null, nowIso: string): BudgetAccount {
+  const sign = signOf(a);
+  let opening = a.opening;
+  if (!opening) {
+    const date = addDaysIso(firstDate ?? nowIso.slice(0, 10), -1);
+    opening = { date, balance: round2(read - sign * sinceOpening(txns, a, { date }, false)) };
+  }
+  const check: BalanceCheck = {
+    at: nowIso,
+    read: round2(read),
+    expected: round2(opening.balance + sign * sinceOpening(txns, a, opening, false)),
+    expectedPosted: round2(opening.balance + sign * sinceOpening(txns, a, opening, true)),
+  };
+  return { ...a, opening, lastCheck: check };
+}
+
+/** Recompute the last check against the current transactions (after a remove, a reset or a new starting balance). */
+export function recheck(a: BudgetAccount, txns: BudgetTxn[]): BudgetAccount {
+  if (!a.lastCheck || !a.opening) return a;
+  const sign = signOf(a);
+  return {
+    ...a,
+    lastCheck: {
+      ...a.lastCheck,
+      expected: round2(a.opening.balance + sign * sinceOpening(txns, a, a.opening, false)),
+      expectedPosted: round2(a.opening.balance + sign * sinceOpening(txns, a, a.opening, true)),
+    },
+  };
+}
+
+/** Matches (to the cent), with or without pending transactions, or the gap. */
+export function balanceStatus(c: BalanceCheck): { ok: boolean; gap: number; note: string } {
+  if (Math.abs(c.read - c.expected) < 0.01) return { ok: true, gap: 0, note: 'Matches' };
+  if (Math.abs(c.read - c.expectedPosted) < 0.01) return { ok: true, gap: 0, note: 'Matches (the app’s balance leaves out pending)' };
+  return { ok: false, gap: round2(c.read - c.expected), note: '' };
+}
+
+/** Start counting again from the balance the app last showed, so it matches now (e.g. after fixing a mistake). */
+export function resetOpening(a: BudgetAccount, txns: BudgetTxn[], date: string, balance: number): BudgetAccount {
+  return recheck({ ...a, opening: { date, balance: round2(balance) } }, txns);
+}
+
+// ---- month views ----
+
+/** The month's transactions (optionally one account's), newest first. month = "YYYY-MM". */
+export function monthTxns(txns: BudgetTxn[], month: string, account?: string): BudgetTxn[] {
+  return txns
+    .filter((t) => t.date.startsWith(month) && (!account || t.account === account))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
+}
+
+/** Spending per category for a month (refunds in a category reduce it; payments are left out). */
+export function monthSpend(txns: BudgetTxn[], month: string, account?: string): { byCat: Record<string, number>; total: number } {
+  const byCat: Record<string, number> = {};
+  let total = 0;
+  for (const t of txns) {
+    if (!t.date.startsWith(month) || t.category === 'Payment' || (account && t.account !== account)) continue;
+    byCat[t.category] = (byCat[t.category] ?? 0) + t.amount;
+    total += t.amount;
+  }
+  return { byCat, total: Math.round(total * 100) / 100 };
+}
+
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+}
+
+export function fmtMoney(n: number): string {
+  const v = Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${n < 0 ? '−' : ''}$${v}`;
+}
+
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return `${names[m - 1]} ${y}`;
+}
