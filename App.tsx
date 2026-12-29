@@ -9,6 +9,7 @@ import { C, Card, Sub } from './src/components/ui';
 import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy, setMorningFrom } from './src/health';
 import { applySportsDays, readSportsDays } from './src/sportsCalendar';
 import { syncWake, wakeFrom } from './src/wake';
+import { setTabHandler } from './src/nav';
 import { applyPendingSelections, syncLocks } from './src/locks';
 import { displayToKg, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
@@ -71,6 +72,13 @@ function Root() {
     if (k === 'work') setWorkOpened(true);
     setTabRaw(k);
   };
+  useEffect(() => {
+    setTabHandler((k) => {
+      const t = TABS.find((x) => x.key === k);
+      if (t) setTab(t.key);
+    });
+    return () => setTabHandler(null);
+  });
   useReminderSync();
   useHealthSync();
   useSportsSync();

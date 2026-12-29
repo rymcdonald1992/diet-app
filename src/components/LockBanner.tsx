@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { fmtHM } from '../calc';
 import { applyHealthReading, readActiveEnergy } from '../health';
 import { overdue } from '../locks';
+import { goToTab } from '../nav';
 import { useStore } from '../store';
 import { Button, C, Row } from './ui';
 import { useNoSportsThisWeek, useRefreshSports } from './SportsCalendarCard';
@@ -26,10 +27,19 @@ export function LockBanner() {
       <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }}>🔒 Your phone is locked</Text>
       {due.map((c) => (
         <View key={c.id} style={{ marginTop: 8 }}>
-          <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>
-            {c.emoji} {c.label} · {c.end ? `${fmtHM(c.hm)}–${fmtHM(c.end)}` : `since ${fmtHM(c.hm)}`}
-          </Text>
-          <Text style={{ color: '#FEE2E2', fontSize: 14, marginTop: 2 }}>{c.shieldBody}</Text>
+          <Pressable
+            onPress={() => goToTab(c.open)}
+            disabled={c.open === 'today' || !!c.end}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, backgroundColor: c.open === 'today' || c.end ? undefined : 'rgba(255,255,255,0.12)', borderRadius: 10, padding: c.open === 'today' || c.end ? 0 : 8 })}
+          >
+            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>
+              {c.emoji} {c.label} · {c.end ? `${fmtHM(c.hm)}–${fmtHM(c.end)}` : `since ${fmtHM(c.hm)}`}
+            </Text>
+            <Text style={{ color: '#FEE2E2', fontSize: 14, marginTop: 2 }}>{c.shieldBody}</Text>
+            {c.open === 'today' || c.end ? null : (
+              <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700', marginTop: 4 }}>Tap to go there ›</Text>
+            )}
+          </Pressable>
           {c.id === 'walk' ? (
             checking ? (
               <ActivityIndicator color="#fff" style={{ marginTop: 8, alignSelf: 'flex-start' }} />
