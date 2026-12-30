@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { today, weekdayOf } from './calc';
 import { forearmsProgram } from './forearms';
+import { firstWednesday } from './abs';
 import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, ProgramSlot, WeekPlan } from './types';
 import { lourdesBack, presetIncome, splitIncome } from './budget';
 import { guardLocks } from './lockGuard';
@@ -61,7 +62,10 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
       ...(!saved.bed930 && saved.locks?.bedStart && saved.locks.bedStart > '21:30' ? { bedStart: '21:30' } : {}),
       // One-time, asked for directly (Dec 27, 1 AM): Friday and Saturday nights off, starting that same night.
       ...(!saved.bedFriSat ? { bedOffNights: [5, 6] } : {}),
+      // Abs program: week 1 is the first Wednesday on or after the day it shipped (editable on Phone locks).
+      ...(!saved.locks?.absStart ? { absStart: firstWednesday() } : {}),
     },
+    abs: saved.abs ?? { log: [] },
     bedFriSat: true,
     reps: saved.reps ?? {},
     workSite: saved.workSite ?? '',

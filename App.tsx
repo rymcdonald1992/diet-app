@@ -26,6 +26,7 @@ import { autoBackup } from './src/backup';
 import { WorkScreen } from './src/screens/WorkScreen';
 import { FifteenScreen } from './src/screens/FifteenScreen';
 import { ForearmsScreen } from './src/screens/ForearmsScreen';
+import { AbsScreen } from './src/screens/AbsScreen';
 import { VideoPlayerHost } from './src/components/VideoPlayer';
 import { BudgetScreen } from './src/screens/BudgetScreen';
 import { BudgetLockScreen } from './src/components/BudgetLockScreen';
@@ -44,6 +45,7 @@ const TABS = [
   { key: 'reps', label: 'Reps', icon: '💪', Screen: RepsScreen },
   { key: 'fifteen', label: '15', icon: '⏱️', Screen: FifteenScreen },
   { key: 'forearms', label: 'Forearms', icon: '🦾', Screen: ForearmsScreen },
+  { key: 'abs', label: 'Abs', icon: '🔥', Screen: AbsScreen },
   { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
   { key: 'budget', label: 'Budget', icon: '💳', Screen: BudgetScreen },
@@ -288,7 +290,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.forearms, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
+  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.forearms, data.abs, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();

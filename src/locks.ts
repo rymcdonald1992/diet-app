@@ -10,6 +10,7 @@ import { Platform } from 'react-native';
 import { addDays, fmtHM, hmToMin, shiftTime, stepsOn, today, weekdayOf } from './calc';
 import { isRxDay, nextRxDay } from './rx';
 import { programStatus, slotView } from './program';
+import { absDay, absDue, LOCK_TIME, nextDayOf } from './abs';
 import { completeDays } from './budgetLock';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
@@ -134,6 +135,33 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         shieldTitle: '⏱️ Do your 15 minutes first',
         shieldBody: 'Do today’s session, fill in weight and reps for every set on the 15 tab in My Diet, then tap ✅ Done for today.',
         open: 'fifteen',
+      });
+    }
+  }
+  // Abs program: trigger days lock at 12 pm and foundational days (Wed, Sat) at 5 pm, until that day's session is
+  // logged. Tuesdays and days before the start date count as done until the next day of that kind.
+  if (l.abs) {
+    const due = absDue(data, date);
+    const kindToday = absDay(data, date);
+    for (const [id, kinds, label] of [
+      ['absfound', ['f1', 'f2'], 'Abs: foundational workout'],
+      ['abstrigger', ['trigger'], 'Abs: trigger session'],
+    ] as const) {
+      const isToday = kindToday.started && kindToday.kind !== 'rest' && (kinds as readonly string[]).includes(kindToday.kind);
+      const nextOn = nextDayOf(data, addDays(date, 1), [...kinds]);
+      out.push({
+        id,
+        hm: LOCK_TIME[kinds[0]],
+        emoji: '🔥',
+        label,
+        done: !isToday || !!due?.done,
+        nextDue: nextOn === addDays(date, 1) ? undefined : (nextOn ?? addDays(date, 366)),
+        shieldTitle: id === 'absfound' ? '🔥 Abs: foundational workout first' : '🔥 Abs: trigger session first',
+        shieldBody:
+          id === 'absfound'
+            ? 'Do today’s foundational workout, fill in every set on the Abs tab in My Diet, then tap ✅ Done.'
+            : 'Do a quick trigger circuit (any 3 exercises), then log it on the Abs tab in My Diet.',
+        open: 'abs',
       });
     }
   }

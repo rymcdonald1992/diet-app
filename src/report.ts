@@ -3,6 +3,7 @@ import { isEaten, isSkipped, plannedFor } from './actions';
 import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, today, weekdayOf } from './calc';
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
 import { programStatus, slotView } from './program';
+import { absDue, KIND_LABEL } from './abs';
 import { creatineKey, isTaskDone, ruleBroken, weighedOn } from './tasks';
 import { AppData, MEAL_LABEL, MEALS } from './types';
 import { waterDrunk, waterGoalMl } from './water';
@@ -212,6 +213,20 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
       label: 'Forearms',
       score: did ? 100 : fa.finished || live ? null : 0,
       detail: did ? 'Done ✓' : fa.finished ? 'Program finished' : live ? 'Not done yet' : 'Missed',
+      weight: 10,
+    });
+  }
+
+  // Abs: graded on days something's due (not Tuesdays, not before the start date).
+  const ab = absDue(data, date);
+  if (ab) {
+    const lockPassed = live && hmToMin(ab.lockAt) <= nowMin;
+    items.push({
+      key: 'abs',
+      emoji: '🔥',
+      label: `Abs: ${ab.kind === 'trigger' ? 'trigger' : 'foundational'}`,
+      score: ab.done ? 100 : live ? null : 0,
+      detail: ab.done ? 'Done ✓' : live ? `${KIND_LABEL[ab.kind]} due${lockPassed ? ' (locked)' : ''}` : 'Missed',
       weight: 10,
     });
   }

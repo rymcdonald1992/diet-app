@@ -297,6 +297,13 @@ export default function PhoneLocksCard() {
       ) : null}
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>🔥 Abs</Text>
+          <Sub>12:00 PM on trigger days (Thu, Fri, Sun, Mon) and 5:00 PM on Wed and Sat, until that day’s session is logged. None on Tuesdays. Start date is on the Abs tab.</Sub>
+        </View>
+        <Switch value={!!l.abs} onValueChange={(v) => set({ abs: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>🦾 Forearms</Text>
           <Sub>
             {fmtHM(l.forearmsTime ?? '17:00')} on {(l.forearmsDays ?? [0, 2, 4]).slice().sort().map((d) => WEEKDAYS[d].slice(0, 3)).join(', ') || 'no days'}, until that day’s

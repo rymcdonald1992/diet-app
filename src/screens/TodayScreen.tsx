@@ -4,6 +4,7 @@ import { isEaten, isSkipped, plannedFor, removeEntry, setMealSkipped, togglePlan
 import { AddFoodModal } from '../components/AddFoodModal';
 import { TodoCard } from '../components/TodoCard';
 import { LockBanner } from '../components/LockBanner';
+import { AbsTodayCard } from '../components/AbsTodayCard';
 import { WakeBanner } from '../components/WakeCard';
 import { ExtraExercise } from '../components/ExtraExercise';
 import { DidItCard } from '../components/DidItCard';
@@ -82,6 +83,7 @@ export function TodayScreen() {
         </Pressable>
       </Row>
 
+      <AbsTodayCard date={date} />
       <DidItCard date={date} />
       <TodoCard date={date} />
 

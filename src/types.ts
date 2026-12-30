@@ -219,6 +219,7 @@ export type AppData = {
   programExtras?: string[]; // exercises you can swap in that aren't in the program
   programSwaps?: Record<string, Record<number, string>>; // "week-day" -> exercise index -> the exercise done instead
   forearms?: ProgramSlot; // the Forearms program, kept apart from the 15 (own log, drafts and swaps)
+  abs?: { log: AbsSession[]; draft?: AbsDraft }; // No BS 6-Pack Formula: completed sessions (start date is locks.absStart)
   programDraft?: Record<string, ProgramSet[][]>; // "week-day" -> sets typed so far, saved as you go (cleared at Done for today)
   extraSteps: Record<string, ExtraExercise[]>; // date -> exercise done without your watch, as estimated steps
   noSoccer?: boolean; // the old built-in soccer workouts have been removed // "week-day" -> when you did that session
@@ -320,6 +321,8 @@ export type PhoneLocks = {
   forearms?: boolean; // lock at forearmsTime on forearmsDays until that day's Forearms session is done
   forearmsTime?: string;
   forearmsDays?: number[]; // 0 = Sunday … 6 = Saturday
+  abs?: boolean; // abs program: 12 pm on trigger days, 5 pm on foundational days, until that day's session is logged
+  absStart?: string; // week 1 of the abs program (a Wednesday by default)
   fifteen: boolean; // lock until today's 15-minute workout is done (needs a program loaded)
   fifteenEarly: string; // "HH:MM" on the early days
   fifteenEarlyDays: number[]; // weekdays (0 = Sunday) that use the early time
@@ -421,7 +424,7 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', forearms: true, forearmsTime: '17:00', forearmsDays: [0, 2, 4], sportsWeek: true, sportsWeekTime: '08:00', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', forearms: true, forearmsTime: '17:00', forearmsDays: [0, 2, 4], abs: true, absStart: '', sportsWeek: true, sportsWeekTime: '08:00', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
   reps: {},
 };
 
@@ -459,3 +462,19 @@ export type BudgetRule = { id: string; match: string; category: string; scope?: 
 export type BudgetScope = 'personal' | 'business' | 'lourdes' | 'newstreet'; // the two rentals
 // categories = your own, added to the built-in list; order = the full list once you've edited it (without Payment)
 export type BudgetSettings = { budgets: Record<string, number>; businessBudgets?: Record<string, number>; scopeBudgets?: Partial<Record<BudgetScope, Record<string, number>>>; categories: string[]; order?: string[] }; // budgets = personal; scopeBudgets = rentals
+
+/** Abs program sessions. f1/f2 are the foundational workouts, trigger the short circuit. */
+export type AbsKind = 'f1' | 'f2' | 'trigger';
+export type AbsSession = {
+  id: string;
+  date: string;
+  kind: AbsKind;
+  phase: 1 | 2;
+  week: number; // 1-6 in the cycle
+  sets?: Record<string, string[]>; // foundational: exercise name -> reps (or seconds) per set
+  exercises?: string[]; // trigger: the 3 done
+  rounds?: number; // trigger: 1-3
+  at: number;
+};
+/** Foundational sets typed so far today (saved as you type). */
+export type AbsDraft = { date: string; kind: AbsKind; sets: Record<string, string[]> };
