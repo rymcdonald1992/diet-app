@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { today, weekdayOf } from './calc';
 import { forearmsProgram } from './forearms';
-import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, WeekPlan } from './types';
+import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, ProgramSlot, WeekPlan } from './types';
 import { lourdesBack, presetIncome, splitIncome } from './budget';
 import { guardLocks } from './lockGuard';
 
@@ -38,6 +38,12 @@ type Store = {
 
 const Ctx = createContext<Store | null>(null);
 
+// Asked for on Tuesday Dec 29: start Forearms on the next workout day (Thursday Dec 31), so Tuesday has no lock or grade.
+function startForearmsThursday(f: ProgramSlot): ProgramSlot {
+  if (!f.program || f.program.startedOn >= '2026-12-31' || Object.keys(f.log).length) return f;
+  return { ...f, program: { ...f.program, startedOn: '2026-12-31' } };
+}
+
 function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<string, OldPlanItem[]>>> }): AppData {
   const { plan: oldPlan, ...rest } = saved;
   const migrated = oldPlan && !saved.weekPlan ? migratePlan(oldPlan) : {};
@@ -69,7 +75,7 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     todo: saved.todo ?? {},
     programLog: saved.programLog ?? {},
     // The Forearms program, loaded once from the plan you pasted (Dec 30).
-    forearms: saved.forearms ?? { program: forearmsProgram(today()), log: {} },
+    forearms: startForearmsThursday(saved.forearms ?? { program: forearmsProgram(today()), log: {} }),
     programExtras: saved.programExtras ?? DEFAULT_DATA.programExtras,
     extraSteps: saved.extraSteps ?? {},
     // The built-in soccer workouts used to be added for everyone: take them out once.
