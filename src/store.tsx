@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { weekdayOf } from './calc';
+import { today, weekdayOf } from './calc';
+import { forearmsProgram } from './forearms';
 import { AppData, DayPlan, DEFAULT_DATA, PlanEaten, WeekPlan } from './types';
 import { lourdesBack, presetIncome, splitIncome } from './budget';
 import { guardLocks } from './lockGuard';
@@ -67,6 +68,8 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     budget_transactions: saved.budgetIncomeSet ? (saved.budget_transactions ?? []) : presetIncome(saved.budget_transactions ?? [], saved.budget_accounts ?? []),
     todo: saved.todo ?? {},
     programLog: saved.programLog ?? {},
+    // The Forearms program, loaded once from the plan you pasted (Dec 30).
+    forearms: saved.forearms ?? { program: forearmsProgram(today()), log: {} },
     programExtras: saved.programExtras ?? DEFAULT_DATA.programExtras,
     extraSteps: saved.extraSteps ?? {},
     // The built-in soccer workouts used to be added for everyone: take them out once.

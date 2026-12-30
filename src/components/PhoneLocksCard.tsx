@@ -297,6 +297,26 @@ export default function PhoneLocksCard() {
       ) : null}
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
         <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>🦾 Forearms</Text>
+          <Sub>
+            {fmtHM(l.forearmsTime ?? '17:00')} on {(l.forearmsDays ?? [0, 2, 4]).slice().sort().map((d) => WEEKDAYS[d].slice(0, 3)).join(', ') || 'no days'}, until that day’s
+            session is done on the Forearms tab
+          </Sub>
+        </View>
+        <Switch value={!!l.forearms} onValueChange={(v) => set({ forearms: v })} trackColor={{ true: C.primary }} />
+      </Row>
+      {l.forearms ? (
+        <Row style={{ justifyContent: 'space-between', paddingVertical: 4, paddingLeft: 12 }}>
+          <Text style={{ color: C.text, fontSize: 14 }}>Locks at</Text>
+          <Stepper
+            label={fmtHM(l.forearmsTime ?? '17:00')}
+            onMinus={() => hmToMin(l.forearmsTime ?? '17:00') > 10 * 60 && set({ forearmsTime: shiftTime(l.forearmsTime ?? '17:00', -30) })}
+            onPlus={() => hmToMin(l.forearmsTime ?? '17:00') < 21 * 60 && set({ forearmsTime: shiftTime(l.forearmsTime ?? '17:00', 30) })}
+          />
+        </Row>
+      ) : null}
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontSize: 15 }}>💊 Prescription</Text>
           <Sub>At {fmtHM(data.reminders.rxTime)} on prescription days (every other weekday) until it’s ticked off</Sub>
         </View>

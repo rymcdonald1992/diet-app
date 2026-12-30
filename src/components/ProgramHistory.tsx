@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { prettyDate, today, weightUnit } from '../calc';
-import { exerciseHistory, fmtSet, fmtSets, programStatus } from '../program';
+import { exerciseHistory, fmtSet, fmtSets, programStatus, Slot, slotView } from '../program';
 import { useStore } from '../store';
 import { C, Card, H, Row, Sub } from './ui';
 
 /** Every exercise in your program; tap one to see what you've done for it, newest first. */
-export function ProgramHistory() {
-  const { data } = useStore();
+export function ProgramHistory({ slot = 'fifteen' }: { slot?: Slot }) {
+  const { data: store } = useStore();
+  const data = slotView(store, slot);
   const [open, setOpen] = useState<string | null>(null);
   const all = exerciseHistory(data);
   if (!all.length) return null;

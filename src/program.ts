@@ -7,6 +7,33 @@ export const dayKey = (d: Pick<ProgramDay, 'week' | 'day'>) => `${d.week}-${d.da
 export const sortDays = (days: ProgramDay[]) => [...days].sort((a, b) => a.week - b.week || a.day - b.day);
 
 /** Add newly read sessions to a program: a session with the same week and day is replaced. */
+export type Slot = 'fifteen' | 'forearms';
+
+/**
+ * The data as one program sees it: for Forearms, its own program, log, drafts and swaps sit in the program* fields,
+ * so every program helper (and the program card) works the same for both. toSlot writes such a view back.
+ */
+export function slotView(data: AppData, slot: Slot): AppData {
+  if (slot === 'fifteen') return data;
+  const f = data.forearms ?? { log: {} };
+  return { ...data, program: f.program, programLog: f.log, programDouble: f.double, programExtras: f.extras ?? [], programSwaps: f.swaps, programDraft: f.draft };
+}
+
+export function toSlot(data: AppData, view: AppData, slot: Slot): AppData {
+  if (slot === 'fifteen') return view;
+  const { program, programLog, programDouble, programExtras, programSwaps, programDraft, ...rest } = view;
+  return {
+    ...rest,
+    program: data.program,
+    programLog: data.programLog,
+    programDouble: data.programDouble,
+    programExtras: data.programExtras,
+    programSwaps: data.programSwaps,
+    programDraft: data.programDraft,
+    forearms: { program, log: programLog, double: programDouble, extras: programExtras, swaps: programSwaps, draft: programDraft },
+  };
+}
+
 export function mergeDays(old: ProgramDay[], add: ProgramDay[]): ProgramDay[] {
   const map = new Map(old.map((d) => [dayKey(d), d]));
   for (const d of add) map.set(dayKey(d), d);

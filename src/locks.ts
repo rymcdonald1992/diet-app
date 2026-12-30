@@ -9,7 +9,7 @@
 import { Platform } from 'react-native';
 import { addDays, fmtHM, hmToMin, shiftTime, stepsOn, today, weekdayOf } from './calc';
 import { isRxDay, nextRxDay } from './rx';
-import { programStatus } from './program';
+import { programStatus, slotView } from './program';
 import { completeDays } from './budgetLock';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
@@ -87,6 +87,29 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         open: 'today',
       }),
     );
+  }
+  // Forearms: on its days (Tue, Thu, Sun), from forearmsTime until that day's session is done. Other days count as done.
+  const fa = programStatus(slotView(data, 'forearms'), date);
+  if (l.forearms && fa && !fa.finished && date >= fa.program.startedOn) {
+    const days = l.forearmsDays ?? [0, 2, 4];
+    const on = (d: string) => days.includes(weekdayOf(d));
+    let nextOn: string | undefined;
+    for (let d = addDays(date, 1), i = 0; i < 8; d = addDays(d, 1), i++)
+      if (on(d)) {
+        nextOn = d;
+        break;
+      }
+    out.push({
+      id: 'forearms',
+      hm: l.forearmsTime ?? '17:00',
+      emoji: '🦾',
+      label: 'Forearms',
+      done: !on(date) || fa.doneToday,
+      nextDue: nextOn === addDays(date, 1) ? undefined : nextOn,
+      shieldTitle: '🦾 Forearms day',
+      shieldBody: 'Do today’s Forearms session, fill in every set on the Forearms tab in My Diet, then tap ✅ Done for today.',
+      open: 'forearms',
+    });
   }
   // 15-minute workout: an early time on some weekdays and a later one on the rest. Each is its own daily
   // background schedule; on days it doesn't apply it counts as done until its next day.

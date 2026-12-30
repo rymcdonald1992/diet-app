@@ -1,8 +1,8 @@
 // Daily report card: a grade for each part of the day, and an overall grade.
 import { isEaten, isSkipped, plannedFor } from './actions';
-import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, today } from './calc';
+import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, today, weekdayOf } from './calc';
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
-import { programStatus } from './program';
+import { programStatus, slotView } from './program';
 import { creatineKey, isTaskDone, ruleBroken, weighedOn } from './tasks';
 import { AppData, MEAL_LABEL, MEALS } from './types';
 import { waterDrunk, waterGoalMl } from './water';
@@ -197,6 +197,22 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
       score: did ? 100 : prog.finished || live ? null : 0,
       detail: did ? 'Done ✓' : prog.finished ? 'Program finished' : live ? 'Not done yet' : 'Missed',
       weight: 15,
+    });
+  }
+
+  // Forearms: graded only on its days (Tue, Thu, Sun), from when it was loaded.
+  const faView = slotView(data, 'forearms');
+  const fa = programStatus(faView, date);
+  const faDays = data.locks.forearmsDays ?? [0, 2, 4];
+  if (fa && faView.program && date >= faView.program.startedOn && faDays.includes(weekdayOf(date))) {
+    const did = Object.values(faView.programLog).some((l) => l.date === date);
+    items.push({
+      key: 'forearms',
+      emoji: '🦾',
+      label: 'Forearms',
+      score: did ? 100 : fa.finished || live ? null : 0,
+      detail: did ? 'Done ✓' : fa.finished ? 'Program finished' : live ? 'Not done yet' : 'Missed',
+      weight: 10,
     });
   }
 

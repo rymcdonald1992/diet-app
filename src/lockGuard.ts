@@ -54,6 +54,9 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('rx', a.rx && !b.rx);
   put('budget', a.budget && !b.budget);
   put('fifteen', a.fifteen && !b.fifteen);
+  put('forearms', !!a.forearms && !b.forearms);
+  put('forearmsTime', later(a.forearmsTime ?? '17:00', b.forearmsTime ?? '17:00'));
+  put('forearmsDays', (a.forearmsDays ?? [0, 2, 4]).some((d) => !(b.forearmsDays ?? [0, 2, 4]).includes(d)));
   put('fifteenEarly', later(a.fifteenEarly, b.fifteenEarly));
   put('fifteenLate', later(a.fifteenLate, b.fifteenLate));
   put('fifteenFrom', b.fifteenFrom > a.fifteenFrom);
@@ -188,6 +191,9 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.rx === false) out.push('prescription lock off');
   if (p.locks?.budget === false) out.push('budget lock off');
   if (p.locks?.fifteen === false) out.push('15-minute workout lock off');
+  if (p.locks?.forearms === false) out.push('Forearms lock off');
+  if (p.locks?.forearmsTime) out.push(`Forearms lock at ${p.locks.forearmsTime}`);
+  if (p.locks?.forearmsDays) out.push('fewer Forearms days');
   if (p.locks?.fifteenEarly || p.locks?.fifteenLate || p.locks?.fifteenEarlyDays) out.push('later 15-minute workout lock');
   if (p.rxOff) out.push('prescription off');
   if (p.rxTime) out.push(`prescription at ${p.rxTime}`);

@@ -218,6 +218,7 @@ export type AppData = {
   programDouble?: string; // YYYY-MM-DD you chose to do the next 15 session too, after finishing one that day
   programExtras?: string[]; // exercises you can swap in that aren't in the program
   programSwaps?: Record<string, Record<number, string>>; // "week-day" -> exercise index -> the exercise done instead
+  forearms?: ProgramSlot; // the Forearms program, kept apart from the 15 (own log, drafts and swaps)
   programDraft?: Record<string, ProgramSet[][]>; // "week-day" -> sets typed so far, saved as you go (cleared at Done for today)
   extraSteps: Record<string, ExtraExercise[]>; // date -> exercise done without your watch, as estimated steps
   noSoccer?: boolean; // the old built-in soccer workouts have been removed // "week-day" -> when you did that session
@@ -242,8 +243,18 @@ export type AppData = {
 };
 
 /** Settings that would make the phone locks easier. They wait until `from` (tomorrow) before applying. */
-export type ProgramExercise = { name: string; detail: string }; // detail: sets, reps, time, rest… as the program says
+export type ProgramExercise = { name: string; detail: string; url?: string }; // url: a how-to video // detail: sets, reps, time, rest… as the program says
 export type ProgramDay = { week: number; day: number; title: string; exercises: ProgramExercise[] };
+/** A second program with everything the 15 keeps for itself (the 15's live in AppData's program* fields). */
+export type ProgramSlot = {
+  program?: Program;
+  log: Record<string, ProgramLog>;
+  double?: string;
+  extras?: string[];
+  swaps?: Record<string, Record<number, string>>;
+  draft?: Record<string, ProgramSet[][]>;
+};
+
 /** A workout program read from your own screenshots; stored only on this phone. */
 export type Program = { name: string; days: ProgramDay[]; notes: string; startedOn: string };
 export type ProgramSet = { w: string; r: string }; // weight (your units) and reps, as typed
@@ -306,6 +317,9 @@ export type PhoneLocks = {
   creatine: boolean; // lock at each creatine time until that dose is ticked off
   rx: boolean; // lock at the prescription time on prescription days until it's ticked off
   budget: boolean; // lock at 6:30 pm (and the morning after a missed day) until today's budget screenshots are uploaded
+  forearms?: boolean; // lock at forearmsTime on forearmsDays until that day's Forearms session is done
+  forearmsTime?: string;
+  forearmsDays?: number[]; // 0 = Sunday … 6 = Saturday
   fifteen: boolean; // lock until today's 15-minute workout is done (needs a program loaded)
   fifteenEarly: string; // "HH:MM" on the early days
   fifteenEarlyDays: number[]; // weekdays (0 = Sunday) that use the early time
@@ -407,7 +421,7 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', sportsWeek: true, sportsWeekTime: '08:00', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', forearms: true, forearmsTime: '17:00', forearmsDays: [0, 2, 4], sportsWeek: true, sportsWeekTime: '08:00', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
   reps: {},
 };
 

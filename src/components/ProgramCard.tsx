@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today, weightUnit } from '../calc';
-import { allExercises, dayKey, exName, lastTime, mergeDays, plannedSets, programStatus, targetReps } from '../program';
+import { allExercises, dayKey, exName, lastTime, mergeDays, plannedSets, programStatus, Slot, slotView, targetReps, toSlot } from '../program';
 import { useStore } from '../store';
-import { ProgramDay, ProgramLog, ProgramSet } from '../types';
+import { AppData, ProgramDay, ProgramLog, ProgramSet } from '../types';
 import { Bar, Button, C, Card, H, Row, s, Sub } from './ui';
 
 /** Your workout program: today's session, what you did last time, and progress through the weeks. */
-export function ProgramCard() {
-  const { data, update } = useStore();
+export function ProgramCard({ slot = 'fifteen' }: { slot?: Slot }) {
+  const { data: all, update: updateAll } = useStore();
+  // Each program (15, Forearms) reads and writes its own log, drafts and swaps.
+  const data = slotView(all, slot);
+  const update = (fn: (x: AppData) => AppData) => updateAll((d) => toSlot(d, fn(slotView(d, slot)), slot));
   const [busy, setBusy] = useState(false);
   const [peek, setPeek] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
@@ -166,6 +169,11 @@ export function ProgramCard() {
                   ) : null}
                 </Row>
                 <Sub>{e.detail}</Sub>
+                {e.url && !swapped ? (
+                  <Pressable onPress={() => Linking.openURL(e.url!)} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
+                    <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700', marginTop: 2 }}>▶️ How-to video</Text>
+                  </Pressable>
+                ) : null}
                 {swapping === i ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
                     {swapped ? (
