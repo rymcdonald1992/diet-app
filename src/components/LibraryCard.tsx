@@ -39,11 +39,10 @@ function sections(data: AppData): { title: string; extra?: Entry[]; list: Entry[
       ],
       list: entries(fa),
     },
-    { title: `⏱️ ${data.program?.name ?? '15'}`, list: entries(data.program) },
   ].filter((x) => x.list.length);
 }
 
-/** Video library (on the Forearms tab): a how-to video for every exercise in your programs. */
+/** Video library (on the Forearms tab): a how-to video for every Forearms exercise. */
 export function LibraryCard() {
   const { data } = useStore();
   const [q, setQ] = useState('');
@@ -56,7 +55,7 @@ export function LibraryCard() {
         <H>📚 Video library</H>
         <Text style={{ color: C.primary, fontWeight: '700' }}>{open ? 'Hide' : 'Show'}</Text>
       </Pressable>
-      <Sub>How to do every exercise in your programs. Plays right here, even while a phone lock is on.</Sub>
+      <Sub>How to do every Forearms exercise. Plays right here, even while a phone lock is on.</Sub>
       {open ? (
         <>
           <View style={[s.inputWrap, { marginTop: 10 }]}>
