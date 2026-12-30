@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { playVideo } from './VideoPlayer';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today, weightUnit } from '../calc';
 import { allExercises, dayKey, exName, lastTime, mergeDays, plannedSets, programStatus, Slot, slotView, targetReps, toSlot } from '../program';
@@ -170,7 +171,7 @@ export function ProgramCard({ slot = 'fifteen' }: { slot?: Slot }) {
                 </Row>
                 <Sub>{e.detail}</Sub>
                 {e.url && !swapped ? (
-                  <Pressable onPress={() => Linking.openURL(e.url!)} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
+                  <Pressable onPress={() => playVideo(e.url!, e.name)} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
                     <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700', marginTop: 2 }}>▶️ How-to video</Text>
                   </Pressable>
                 ) : null}
