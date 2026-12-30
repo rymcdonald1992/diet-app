@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { absDay, absDue, FOUNDATIONAL, KIND_LABEL, PHASE_NAME, TRIGGER_NOTES, TRIGGER_OPTIONS } from '../abs';
+import { ABS_VIDEOS, absDay, absDue, absVideo, FOUNDATIONAL, KIND_LABEL, PHASE_NAME, TRIGGER_NOTES, TRIGGER_OPTIONS } from '../abs';
 import { addDays, fmtHM, prettyDate, today, uid, WEEKDAYS, weekdayOf } from '../calc';
 import { Button, C, Card, Check, H, Row, s, Segmented, Stepper, Sub } from '../components/ui';
+import { playVideo } from '../components/VideoPlayer';
 import { useStore } from '../store';
 import { AbsKind, AbsSession, AppData } from '../types';
 
@@ -45,6 +46,7 @@ export function AbsScreen() {
       <WeekCard />
       <HistoryCard />
       <StartCard />
+      <VideosCard />
     </ScrollView>
   );
 }
@@ -89,6 +91,11 @@ function FoundationalCard({ kind, phase, week }: { kind: 'f1' | 'f2'; phase: 1 |
           {g.exercises.map((e) => (
             <View key={e.name} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.line }}>
               <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>{e.name}</Text>
+              {absVideo(e.name) ? (
+                <Pressable onPress={() => playVideo(absVideo(e.name)!, e.name)} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
+                  <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700' }}>▶️ How-to video</Text>
+                </Pressable>
+              ) : null}
               <Sub>
                 {e.unit === 'sec' ? `${e.sets} × ${e.target}` : `${e.sets} × ${e.target} reps`}
               </Sub>
@@ -256,6 +263,26 @@ function StartCard() {
       </Row>
       {start && weekdayOf(start) !== 3 ? <Sub style={{ marginTop: 4 }}>Tip: the plan has each week start on a Wednesday.</Sub> : null}
       {data.lockPending?.locks?.absStart ? <Sub style={{ marginTop: 4 }}>A later start ({dayLabel(data.lockPending.locks.absStart)}) applies tomorrow.</Sub> : null}
+    </Card>
+  );
+}
+
+/** How-to videos for the program's exercises. They play inside the app, so they work while a lock is on. */
+function VideosCard() {
+  return (
+    <Card>
+      <H>📚 How-to videos</H>
+      <Sub style={{ marginBottom: 4 }}>Plays right here in My Diet, even while a phone lock is on.</Sub>
+      {ABS_VIDEOS.map((v, i) => (
+        <Pressable
+          key={v.url}
+          onPress={() => playVideo(v.url, v.name)}
+          style={({ pressed }) => ({ paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: C.line, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>{v.name}</Text>
+          <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700', marginTop: 2 }}>▶️ Watch video</Text>
+        </Pressable>
+      ))}
     </Card>
   );
 }

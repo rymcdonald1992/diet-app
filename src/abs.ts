@@ -110,3 +110,10 @@ export function nextDayOf(data: AppData, from: string, kinds: AbsKind[]): string
 }
 
 export const PHASE_NAME: Record<1 | 2, string> = { 1: 'Phase I', 2: 'Phase II' };
+
+/** How-to videos, by exercise name (shown at the bottom of the Abs tab and next to the exercise). Add more here. */
+export const ABS_VIDEOS: { name: string; url: string }[] = [
+  { name: 'Roman Chair Sit-Ups', url: 'https://www.youtube.com/watch?v=QlCZYuOa6jg' },
+  { name: 'Reverse Crunch', url: 'https://www.youtube.com/watch?v=XY8KzdDcMFg' },
+];
+export const absVideo = (name: string) => ABS_VIDEOS.find((v) => v.name.toLowerCase() === name.toLowerCase())?.url;
