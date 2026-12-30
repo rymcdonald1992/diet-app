@@ -154,6 +154,11 @@ function TriggerCard({ phase, week }: { phase: 1 | 2; week: number }) {
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, color: C.text, fontWeight: '600' }}>{o.name}</Text>
                   <Sub>{o.target}</Sub>
+                  {absVideo(o.name) ? (
+                    <Pressable onPress={() => playVideo(absVideo(o.name)!, o.name)} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
+                      <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700' }}>▶️ How-to video</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </Pressable>
             );

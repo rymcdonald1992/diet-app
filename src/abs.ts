@@ -116,5 +116,6 @@ export const ABS_VIDEOS: { name: string; url: string }[] = [
   { name: 'Roman Chair Sit-Ups', url: 'https://www.youtube.com/watch?v=QlCZYuOa6jg' },
   { name: 'Reverse Crunch', url: 'https://www.youtube.com/watch?v=XY8KzdDcMFg' },
   { name: 'Active Planks', url: 'https://www.youtube.com/watch?v=NEuK4wB5KIA&t=60s' }, // starts at 1:00
+  { name: 'Kneeling Ab Wheel Roll-Outs', url: 'https://www.youtube.com/watch?v=rqiTPdK1c_I&t=65s' }, // starts at 1:05
 ];
 export const absVideo = (name: string) => ABS_VIDEOS.find((v) => v.name.toLowerCase() === name.toLowerCase())?.url;
