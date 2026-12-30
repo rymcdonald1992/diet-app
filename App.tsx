@@ -26,7 +26,6 @@ import { autoBackup } from './src/backup';
 import { WorkScreen } from './src/screens/WorkScreen';
 import { FifteenScreen } from './src/screens/FifteenScreen';
 import { ForearmsScreen } from './src/screens/ForearmsScreen';
-import { LibraryScreen } from './src/screens/LibraryScreen';
 import { VideoPlayerHost } from './src/components/VideoPlayer';
 import { BudgetScreen } from './src/screens/BudgetScreen';
 import { BudgetLockScreen } from './src/components/BudgetLockScreen';
@@ -45,7 +44,6 @@ const TABS = [
   { key: 'reps', label: 'Reps', icon: '💪', Screen: RepsScreen },
   { key: 'fifteen', label: '15', icon: '⏱️', Screen: FifteenScreen },
   { key: 'forearms', label: 'Forearms', icon: '🦾', Screen: ForearmsScreen },
-  { key: 'library', label: 'Library', icon: '📚', Screen: LibraryScreen },
   { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
   { key: 'budget', label: 'Budget', icon: '💳', Screen: BudgetScreen },

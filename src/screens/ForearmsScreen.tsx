@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text } from 'react-native';
 import { playVideo } from '../components/VideoPlayer';
 import { ProgramCard } from '../components/ProgramCard';
 import { ProgramHistory } from '../components/ProgramHistory';
+import { LibraryCard } from '../components/LibraryCard';
 import { C, Sub } from '../components/ui';
 import { FOREARMS_TECHNIQUE_URL } from '../forearms';
 
@@ -17,6 +18,7 @@ export function ForearmsScreen() {
       </Pressable>
       <ProgramCard slot="forearms" />
       <ProgramHistory slot="forearms" />
+      <LibraryCard />
     </ScrollView>
   );
 }
