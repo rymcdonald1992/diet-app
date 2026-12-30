@@ -115,5 +115,6 @@ export const PHASE_NAME: Record<1 | 2, string> = { 1: 'Phase I', 2: 'Phase II' }
 export const ABS_VIDEOS: { name: string; url: string }[] = [
   { name: 'Roman Chair Sit-Ups', url: 'https://www.youtube.com/watch?v=QlCZYuOa6jg' },
   { name: 'Reverse Crunch', url: 'https://www.youtube.com/watch?v=XY8KzdDcMFg' },
+  { name: 'Active Planks', url: 'https://www.youtube.com/watch?v=NEuK4wB5KIA&t=60s' }, // starts at 1:00
 ];
 export const absVideo = (name: string) => ABS_VIDEOS.find((v) => v.name.toLowerCase() === name.toLowerCase())?.url;
