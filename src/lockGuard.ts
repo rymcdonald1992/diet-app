@@ -55,6 +55,7 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('budget', a.budget && !b.budget);
   put('fifteen', a.fifteen && !b.fifteen);
   put('forearms', !!a.forearms && !b.forearms);
+  put('forearmsHidden', !a.forearmsHidden && !!b.forearmsHidden); // hiding turns its lock off
   put('abs', !!a.abs && !b.abs);
   put('absStart', !!a.absStart && (b.absStart ?? '') > a.absStart);
   put('forearmsTime', later(a.forearmsTime ?? '17:00', b.forearmsTime ?? '17:00'));
@@ -194,6 +195,7 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.budget === false) out.push('budget lock off');
   if (p.locks?.fifteen === false) out.push('15-minute workout lock off');
   if (p.locks?.forearms === false) out.push('Forearms lock off');
+  if (p.locks?.forearmsHidden) out.push('Forearms hidden');
   if (p.locks?.abs === false) out.push('Abs locks off');
   if (p.locks?.absStart) out.push(`Abs program starting ${p.locks.absStart}`);
   if (p.locks?.forearmsTime) out.push(`Forearms lock at ${p.locks.forearmsTime}`);

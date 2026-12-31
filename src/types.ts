@@ -238,6 +238,7 @@ export type AppData = {
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)
   wakeSunOff?: boolean; // one-time: no wake-up alarm on Sunday mornings (done)
+  forearmsHide?: boolean; // one-time: Forearms hidden (asked for Dec 31; done)
   bedFriSat?: boolean; // one-time: bedtime lock off on Friday and Saturday nights (done)
   todo915?: boolean; // one-time move of the to-do list deadline to 9:15 PM, before the bedtime lock (done)
   workSiteUsed?: boolean; // a site has been set before: from then on a new one waits until tomorrow
@@ -321,6 +322,7 @@ export type PhoneLocks = {
   forearms?: boolean; // lock at forearmsTime on forearmsDays until that day's Forearms session is done
   forearmsTime?: string;
   forearmsDays?: number[]; // 0 = Sunday … 6 = Saturday
+  forearmsHidden?: boolean; // Forearms tab hidden: no tab, no lock, no report card line
   abs?: boolean; // abs program: 12 pm on trigger days, 5 pm on foundational days, until that day's session is logged
   absStart?: string; // week 1 of the abs program (a Wednesday by default)
   fifteen: boolean; // lock until today's 15-minute workout is done (needs a program loaded)

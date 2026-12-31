@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { ProfileForm } from '../components/ProfileForm';
 import { Button, C, Card, Field, H, Row, s, Sub } from '../components/ui';
 import { calorieTarget, dailyBurn, macroTargets, ML_PER_OZ, num, prettyDate, today } from '../calc';
@@ -220,6 +220,22 @@ export function MeScreen() {
             />
           </>
         )}
+      </Card>
+
+      <Card>
+        <H>🗂️ Tabs</H>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: C.text, fontSize: 15 }}>🦾 Forearms</Text>
+            <Sub>{data.locks.forearmsHidden ? 'Hidden: no tab, no lock, no report card line. Your sets are kept.' : 'Shown, with its lock and report card line.'}</Sub>
+            {data.lockPending?.locks?.forearmsHidden ? <Sub>Hiding it applies tomorrow (it turns a lock off).</Sub> : null}
+          </View>
+          <Switch
+            value={!data.locks.forearmsHidden}
+            onValueChange={(v) => update((d) => ({ ...d, locks: { ...d.locks, forearmsHidden: !v } }))}
+            trackColor={{ true: C.primary }}
+          />
+        </Row>
       </Card>
 
       <Card>

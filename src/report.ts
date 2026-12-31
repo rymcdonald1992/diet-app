@@ -205,7 +205,7 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
   const faView = slotView(data, 'forearms');
   const fa = programStatus(faView, date);
   const faDays = data.locks.forearmsDays ?? [0, 2, 4];
-  if (fa && faView.program && date >= faView.program.startedOn && faDays.includes(weekdayOf(date))) {
+  if (!data.locks.forearmsHidden && fa && faView.program && date >= faView.program.startedOn && faDays.includes(weekdayOf(date))) {
     const did = Object.values(faView.programLog).some((l) => l.date === date);
     items.push({
       key: 'forearms',

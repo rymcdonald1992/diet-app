@@ -64,7 +64,10 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
       ...(!saved.bedFriSat ? { bedOffNights: [5, 6] } : {}),
       // Abs program: week 1 is the first Wednesday on or after the day it shipped (editable on Phone locks).
       ...(!saved.locks?.absStart ? { absStart: firstWednesday() } : {}),
+      // One-time, asked for directly (Dec 31): hide Forearms for now, with no lock, starting right away.
+      ...(!saved.forearmsHide ? { forearmsHidden: true } : {}),
     },
+    forearmsHide: true,
     abs: saved.abs ?? { log: [] },
     bedFriSat: true,
     reps: saved.reps ?? {},

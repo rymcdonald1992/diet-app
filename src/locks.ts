@@ -91,7 +91,7 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
   }
   // Forearms: on its days (Tue, Thu, Sun), from forearmsTime until that day's session is done. Other days count as done.
   const fa = programStatus(slotView(data, 'forearms'), date);
-  if (l.forearms && fa && !fa.finished && date >= fa.program.startedOn) {
+  if (l.forearms && !l.forearmsHidden && fa && !fa.finished && date >= fa.program.startedOn) {
     const days = l.forearmsDays ?? [0, 2, 4];
     const on = (d: string) => days.includes(weekdayOf(d));
     let nextOn: string | undefined;

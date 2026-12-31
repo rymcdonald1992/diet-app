@@ -53,9 +53,6 @@ const TABS = [
   { key: 'me', label: 'Me', icon: '⚙️', Screen: MeScreen },
 ] as const;
 
-// More than 6 tabs don't fit on one row, so the bar wraps onto two rows (11 tabs → 6 + 5).
-const TABS_PER_ROW = TABS.length > 6 ? Math.ceil(TABS.length / 2) : TABS.length;
-const TAB_WIDTH = `${100 / TABS_PER_ROW}%` as const;
 
 export default function App() {
   return (
@@ -116,7 +113,11 @@ function Root() {
   // Budget upload overdue: the whole app (diet included) is covered by the lock screen until it's done.
   if (budgetLock) return <BudgetLockScreen state={budgetLock} />;
 
-  const Screen = TABS.find((t) => t.key === tab)!.Screen;
+  // Hidden tabs (Forearms, from the Me tab) drop out of the bar. More than 6 tabs wrap onto two rows.
+  const shownTabs = TABS.filter((t) => !(t.key === 'forearms' && data.locks.forearmsHidden));
+  const perRow = shownTabs.length > 6 ? Math.ceil(shownTabs.length / 2) : shownTabs.length;
+  const tabWidth = `${100 / perRow}%` as const;
+  const Screen = (shownTabs.find((t) => t.key === tab) ?? TABS[0]).Screen;
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top }}>
       {/* Work stays mounted once opened, so the site doesn't reload (or log you out) when you switch tabs. */}
@@ -143,10 +144,10 @@ function Root() {
           paddingTop: 8,
         }}
       >
-        {TABS.map((t) => {
+        {shownTabs.map((t) => {
           const on = t.key === tab;
           return (
-            <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ width: TAB_WIDTH, alignItems: 'center', paddingVertical: 2 }}>
+            <Pressable key={t.key} onPress={() => setTab(t.key)} style={{ width: tabWidth, alignItems: 'center', paddingVertical: 2 }}>
               <Text style={{ fontSize: 20, opacity: on ? 1 : 0.45 }}>{t.icon}</Text>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 11, marginTop: 2, color: on ? C.primary : C.sub, fontWeight: on ? '700' : '500' }}>{t.label}</Text>
             </Pressable>
