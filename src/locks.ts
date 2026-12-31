@@ -18,6 +18,7 @@ import { waterDrunk, waterServingMl } from './water';
 import { mondayOf, sportsOn, weekPlanned } from './sportsCalendar';
 
 export const LOCKED_APPS = 'locked_apps'; // picker selection: apps to lock ('chosen' mode)
+export const BANNED_APPS = 'banned_apps'; // picker selection: apps that are never allowed (blocked all day, every day)
 export const ALLOWED_APPS = 'allowed_apps'; // picker selection: apps that always stay open
 const SHIELD_ID = 'diet_lock';
 const PREFIX = 'dietlock_';
@@ -378,6 +379,23 @@ function unlockNow(m: RNDA) {
   m.unblockSelection({ activitySelectionId: LOCKED_APPS }, 'diet-unlock');
 }
 
+const hasBanned = (m: RNDA) => !!m.getFamilyActivitySelectionId(BANNED_APPS);
+const BANNED_SHIELD = {
+  title: '🚫 {applicationOrDomainDisplayName} isn’t allowed',
+  subtitle: 'It’s on your Never allowed list in My Diet.',
+  primaryButtonLabel: 'OK',
+  iconSystemName: 'nosign',
+  backgroundBlurStyle: 2 as const,
+};
+
+/** Never allowed apps: kept on the block list all the time, whatever the other locks are doing. */
+function applyBanned(m: RNDA, locked: boolean) {
+  if (!hasBanned(m)) return;
+  m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+  // With no lock on, a blocked app shows the default shield: make it say why.
+  if (!locked) m.updateShield(BANNED_SHIELD, { primary: { behavior: 'close' } }, 'diet-banned');
+}
+
 let lastSig = '';
 /** The last sync's outcome, shown on the Phone locks card. */
 export const lockStatus: { at: Date | null; error: string | null; locked: boolean } = { at: null, error: null, locked: false };
@@ -421,6 +439,7 @@ function lockNow(data: AppData) {
   } else {
     unlockNow(m);
   }
+  applyBanned(m, due.length > 0);
 }
 
 async function syncLocksInner(data: AppData): Promise<void> {
@@ -448,7 +467,9 @@ async function syncLocksInner(data: AppData): Promise<void> {
       // Done today → don't lock again until tomorrow's deadline.
       actions: [{ ...on, shieldId, ...(c.done ? { neverTriggerBefore: c.nextDue ? startOf(c.nextDue) : tomorrow } : {}) }],
     });
-    m.configureActions({ activityName: nameOf(c), callbackName: 'intervalDidEnd', actions: [off] });
+    // Unlocking in the background re-blocks the Never allowed apps too (in case they're also in Apps to lock).
+    const reban = hasBanned(m) ? [{ type: 'blockSelection', familyActivitySelectionId: BANNED_APPS } as const] : [];
+    m.configureActions({ activityName: nameOf(c), callbackName: 'intervalDidEnd', actions: [off, ...reban] });
   }
   // Daytime locks end at 23:59, or just before bedtime so their unlock can't undo the bedtime lock.
   const bed = checkpoints.find((c) => c.end);
@@ -485,6 +506,12 @@ export function applyPendingSelections(p: LockPending) {
   const m = screenTime();
   if (!m) return;
   if (p.lockedSelection) m.setFamilyActivitySelectionId({ id: LOCKED_APPS, familyActivitySelection: p.lockedSelection });
+  if (p.bannedSelection) {
+    // Fewer Never allowed apps: drop the old list from the block list, then block the new one.
+    m.unblockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+    m.setFamilyActivitySelectionId({ id: BANNED_APPS, familyActivitySelection: p.bannedSelection });
+    m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+  }
   if (p.allowedSelection) {
     m.setFamilyActivitySelectionId({ id: ALLOWED_APPS, familyActivitySelection: p.allowedSelection });
     applyAllowedApps();

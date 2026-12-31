@@ -272,9 +272,9 @@ function useLockSync() {
     const due = () => {
       const p = latest.current.lockPending;
       if (!p || p.from > toISODate(new Date())) return;
-      if (p.allowedSelection || p.lockedSelection) {
+      if (p.allowedSelection || p.lockedSelection || p.bannedSelection) {
         applyPendingSelections(p);
-        update((d) => ({ ...d, lockPending: d.lockPending && { ...d.lockPending, allowedSelection: undefined, lockedSelection: undefined } }));
+        update((d) => ({ ...d, lockPending: d.lockPending && { ...d.lockPending, allowedSelection: undefined, lockedSelection: undefined, bannedSelection: undefined } }));
       }
       update((d) => d); // the store's lock guard applies the rest
     };

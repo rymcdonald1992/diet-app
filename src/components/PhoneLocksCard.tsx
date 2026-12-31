@@ -2,14 +2,14 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 import { addDays, fmtHM, fmtWater, hmToMin, shiftTime, today, WEEKDAYS } from '../calc';
-import { ALLOWED_APPS, applyAllowedApps, draftSelection, dropSelection, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, selectionIsEasier, syncLocks } from '../locks';
+import { ALLOWED_APPS, applyAllowedApps, BANNED_APPS, draftSelection, dropSelection, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, selectionIsEasier, syncLocks } from '../locks';
 import { pendingSummary } from '../lockGuard';
 import { waterDrunk, waterServingMl } from '../water';
 import { useStore } from '../store';
 import { PhoneLocks } from '../types';
 import { Button, C, Card, Row, Segmented, Stepper, Sub } from './ui';
 
-type Picking = null | { id: typeof LOCKED_APPS | typeof ALLOWED_APPS; draft: string };
+type Picking = null | { id: typeof LOCKED_APPS | typeof ALLOWED_APPS | typeof BANNED_APPS; draft: string };
 
 function countLabel(id: string, none: string): string {
   const m = screenTime();
@@ -87,9 +87,10 @@ export default function PhoneLocksCard() {
   const due = overdue(data);
   const allowed = countLabel(ALLOWED_APPS, 'None yet');
   const locked = countLabel(LOCKED_APPS, 'None yet');
+  const banned = countLabel(BANNED_APPS, 'None');
   const Picker = picking ? m.DeviceActivitySelectionSheetViewPersisted : null;
 
-  const startPicking = (id: typeof LOCKED_APPS | typeof ALLOWED_APPS) => setPicking({ id, draft: draftSelection(id) });
+  const startPicking = (id: typeof LOCKED_APPS | typeof ALLOWED_APPS | typeof BANNED_APPS) => setPicking({ id, draft: draftSelection(id) });
   // Picks go to a draft first. Stricter picks (fewer Always open apps, more apps to lock) apply now; easier ones
   // are refused while a lock is on, and otherwise wait until tomorrow (same rule as the other lock settings).
   const donePicking = () => {
@@ -97,15 +98,17 @@ export default function PhoneLocksCard() {
     const { id, draft } = picking;
     setPicking(null);
     const sel = m.getFamilyActivitySelectionId(draft);
-    const easier = l.enabled && selectionIsEasier(id, draft);
+    // Never allowed is guarded even with the other locks off.
+    const easier = (l.enabled || id === BANNED_APPS) && selectionIsEasier(id, draft);
     if (!easier) {
       if (sel) m.setFamilyActivitySelectionId({ id, familyActivitySelection: sel });
       if (id === ALLOWED_APPS) applyAllowedApps();
+      if (id === BANNED_APPS) m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
       syncLocks(data).catch(() => {});
     } else if (due.length) {
       Alert.alert('🔒 Phone locks', 'A lock is on right now, so you can’t make the locks easier. Finish what’s due first.');
     } else if (sel) {
-      const key = id === ALLOWED_APPS ? 'allowedSelection' : 'lockedSelection';
+      const key = id === ALLOWED_APPS ? 'allowedSelection' : id === BANNED_APPS ? 'bannedSelection' : 'lockedSelection';
       update((d) => ({ ...d, lockPending: { ...(d.lockPending ?? {}), [key]: sel, from: addDays(today(), 1) } }));
       Alert.alert('🔒 Phone locks', 'That makes your locks easier, so it starts tomorrow. Today’s locks stay as they are.');
     }
@@ -155,6 +158,11 @@ export default function PhoneLocksCard() {
           ? 'Add My Diet and Strengthside here (plus anything you need, like Messages, Maps or Clock for alarms). Phone calls and Settings always work.'
           : 'Apps you add here stay open even if they’re in a category you locked.'}
       </Sub>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 8, marginTop: 4 }}>
+        <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>🚫 Never allowed: {banned}</Text>
+        <Button small kind="ghost" title="Choose" onPress={() => startPicking(BANNED_APPS)} />
+      </Row>
+      <Sub>Blocked all day, every day, even with no lock on (e.g. Uber Eats). Removing one waits until tomorrow. Don’t also put it in Always open, or it stays open.</Sub>
 
       <Text style={{ color: C.text, fontSize: 15, marginTop: 12, marginBottom: 4 }}>What unlocks them</Text>
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>
@@ -424,8 +432,8 @@ export default function PhoneLocksCard() {
           key={picking.draft}
           style={{ width: 1, height: 1 }}
           familyActivitySelectionId={picking.draft}
-          includeEntireCategory={picking.id === LOCKED_APPS}
-          headerText={picking.id === ALLOWED_APPS ? 'Apps that always stay open' : 'Apps to lock'}
+          includeEntireCategory={picking.id !== ALLOWED_APPS}
+          headerText={picking.id === ALLOWED_APPS ? 'Apps that always stay open' : picking.id === BANNED_APPS ? 'Apps that are never allowed' : 'Apps to lock'}
           onSelectionChange={() => bump((n) => n + 1)}
           onDismissRequest={donePicking}
         />

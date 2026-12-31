@@ -281,6 +281,7 @@ export type LockPending = {
   waterGoalMl?: number;
   allowedSelection?: string; // Screen Time picker selections (opaque tokens)
   lockedSelection?: string;
+  bannedSelection?: string; // Never allowed apps, after removing some (waits a day)
   workSite?: string;
 };
 

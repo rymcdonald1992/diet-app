@@ -14,7 +14,7 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && sorted(a
 export function applyDuePending(d: AppData, date = today()): AppData {
   const p = d.lockPending;
   if (!p || p.from > date) return d;
-  const { allowedSelection, lockedSelection } = p;
+  const { allowedSelection, lockedSelection, bannedSelection } = p;
   return {
     ...d,
     locks: { ...d.locks, ...(p.locks ?? {}) },
@@ -31,7 +31,7 @@ export function applyDuePending(d: AppData, date = today()): AppData {
     profile: { ...d.profile, ...(p.waterGoalMl ? { waterGoalMl: p.waterGoalMl } : {}) },
     ...(p.workSite ? { workSite: p.workSite, workSiteUsed: true } : {}),
     // Picker selections need the native module: App.tsx applies these, then clears them.
-    lockPending: allowedSelection || lockedSelection ? { from: p.from, allowedSelection, lockedSelection } : undefined,
+    lockPending: allowedSelection || lockedSelection || bannedSelection ? { from: p.from, allowedSelection, lockedSelection, bannedSelection } : undefined,
   };
 }
 
@@ -213,6 +213,7 @@ export function pendingSummary(d: AppData): string[] {
   if (p.waterGoalMl) out.push('lower water goal');
   if (p.allowedSelection) out.push('new Always open apps');
   if (p.lockedSelection) out.push('fewer apps to lock');
+  if (p.bannedSelection) out.push('fewer Never allowed apps');
   if (p.workSite) out.push(`work site ${p.workSite.replace(/^https?:\/\//, '')}`);
   return out;
 }
