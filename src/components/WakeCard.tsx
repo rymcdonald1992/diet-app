@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Switch, Text, View } from 'react-native';
-import { fmtHM, shiftTime, today, WEEKDAYS } from '../calc';
+import { fmtHM, prettyDate, shiftTime, today, WEEKDAYS } from '../calc';
+import { holidayOn, nextHoliday } from '../holidays';
 import { applyHealthReading, readActiveEnergy } from '../health';
 import { useStore } from '../store';
 import { AppData, WakeAlarm } from '../types';
@@ -65,8 +66,15 @@ export function WakeCard() {
               );
             })}
           </Row>
+          <Row style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: C.text, fontSize: 15 }}>🎉 No alarm on holidays</Text>
+              <Sub>Ontario holidays{nextHoliday(today()) ? `. Next: ${nextHoliday(today())!.name}, ${prettyDate(nextHoliday(today())!.date)}` : ''}</Sub>
+            </View>
+            <Switch value={w.holidaysOff !== false} onValueChange={(v) => set({ holidaysOff: v })} trackColor={{ true: C.primary }} />
+          </Row>
           <Sub>
-            {offOn(data, today()) ? '😴 No alarm today: sleep in.' : upOn(data, today()) ? '✅ You’re up today: the rest of today’s alarms are cancelled.' : `Steps since ${fmtHM(wakeFrom(data))}: ${morningSteps(data, today()).toLocaleString()}. Steps and weigh-ins before then don’t count.`} Tip: put your phone
+            {w.holidaysOff !== false && holidayOn(today()) ? `🎉 ${holidayOn(today())}: no alarm, sleep in.` : offOn(data, today()) ? '😴 No alarm today: sleep in.' : upOn(data, today()) ? '✅ You’re up today: the rest of today’s alarms are cancelled.' : `Steps since ${fmtHM(wakeFrom(data))}: ${morningSteps(data, today()).toLocaleString()}. Steps and weigh-ins before then don’t count.`} Tip: put your phone
             across the room. Last alarm {fmtHM(shiftTime(w.time, WAKE_FOR_MIN - WAKE_EVERY_MIN))}.
           </Sub>
         </>

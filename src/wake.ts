@@ -1,6 +1,7 @@
 // Wake-up alarm (iOS 26 AlarmKit, through expo-alarm-kit): real alarms that ring like the Clock app, through
 // silent mode. Each morning a chain rings every few minutes from wake.time for an hour, and the rest of the chain
 // is cancelled once you're up: today's weigh-in is logged or today's steps reach wake.steps.
+import { holidayOn } from './holidays';
 import { Platform } from 'react-native';
 import { addDays, hmToMin, shiftTime, today, weekdayOf } from './calc';
 import type { AppData } from './types';
@@ -74,7 +75,8 @@ export function addWatchPhoto(data: AppData, date: string, steps: number, hash: 
 }
 
 /** A morning with no alarm (sleep in). */
-export const offOn = (data: AppData, date: string) => (data.wake.offDays ?? []).includes(weekdayOf(date));
+export const offOn = (data: AppData, date: string) =>
+  (data.wake.offDays ?? []).includes(weekdayOf(date)) || (data.wake.holidaysOff !== false && !!holidayOn(date));
 
 /** Ringing now (or due to): it's wake time today, you're not up yet, and the hour of repeats isn't over. */
 export function wakePending(data: AppData, now = new Date()): boolean {

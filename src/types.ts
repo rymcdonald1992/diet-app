@@ -295,6 +295,7 @@ export type WakeAlarm = {
   time: string; // "HH:MM"
   steps: number;
   offDays?: number[]; // mornings with no alarm (0 = Sunday … 6 = Saturday)
+  holidaysOff?: boolean; // no alarm on Ontario holidays (default on)
   ids: Record<string, string[]>; // "YYYY-MM-DD@HH:MM" -> scheduled alarm ids
   morning?: { date: string; from: string; steps: number }; // steps since `from` (30 min before the alarm) on `date`
   photos?: { date: string; steps: number; hash: string }[]; // watch step photos (last 10 days), so the same one can't be reused
