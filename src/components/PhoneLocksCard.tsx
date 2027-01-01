@@ -25,6 +25,8 @@ function blockStatus(): string {
   }
 }
 
+const BANNED_GRACE_MS = 15 * 60 * 1000;
+
 function countLabel(id: string, none: string): string {
   const m = screenTime();
   if (!m || !m.getFamilyActivitySelectionId(id)) return none;
@@ -112,17 +114,33 @@ export default function PhoneLocksCard() {
     const { id, draft } = picking;
     setPicking(null);
     const sel = m.getFamilyActivitySelectionId(draft);
-    // Never allowed is guarded even with the other locks off.
-    const easier = (l.enabled || id === BANNED_APPS) && selectionIsEasier(id, draft);
+    // Never allowed is add-only: removing apps is refused, except within 15 minutes of the last change (to fix a
+    // mistaken pick). Adding apps always applies right away.
+    if (id === BANNED_APPS) {
+      const removing = selectionIsEasier(id, draft);
+      const grace = Date.now() - (data.bannedChangedAt ?? 0) < BANNED_GRACE_MS;
+      if (removing && !grace) {
+        Alert.alert('🚫 Never allowed', 'Apps on this list stay blocked for good. You can add more, but not take any off.');
+      } else if (sel) {
+        if (removing) m.unblockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+        m.setFamilyActivitySelectionId({ id, familyActivitySelection: sel });
+        applyBanned(m, due.length > 0);
+        update((d) => ({ ...d, bannedChangedAt: Date.now() }));
+        syncLocks(data).catch(() => {});
+      }
+      dropSelection(draft);
+      bump((n) => n + 1);
+      return;
+    }
+    const easier = l.enabled && selectionIsEasier(id, draft);
     if (!easier) {
       if (sel) m.setFamilyActivitySelectionId({ id, familyActivitySelection: sel });
       if (id === ALLOWED_APPS) applyAllowedApps();
-      if (id === BANNED_APPS) applyBanned(m, due.length > 0);
       syncLocks(data).catch(() => {});
     } else if (due.length) {
       Alert.alert('🔒 Phone locks', 'A lock is on right now, so you can’t make the locks easier. Finish what’s due first.');
     } else if (sel) {
-      const key = id === ALLOWED_APPS ? 'allowedSelection' : id === BANNED_APPS ? 'bannedSelection' : 'lockedSelection';
+      const key = id === ALLOWED_APPS ? 'allowedSelection' : 'lockedSelection';
       update((d) => ({ ...d, lockPending: { ...(d.lockPending ?? {}), [key]: sel, from: addDays(today(), 1) } }));
       Alert.alert('🔒 Phone locks', 'That makes your locks easier, so it starts tomorrow. Today’s locks stay as they are.');
     }
@@ -176,7 +194,7 @@ export default function PhoneLocksCard() {
         <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>🚫 Never allowed: {banned}</Text>
         <Button small kind="ghost" title="Choose" onPress={() => startPicking(BANNED_APPS)} />
       </Row>
-      <Sub>Blocked all day, every day, even with no lock on (e.g. Uber Eats). Removing one waits until tomorrow. It wins over Always open, so it stays blocked even if it’s in both.</Sub>
+      <Sub>Blocked all day, every day, even with no lock on (e.g. Uber Eats). You can add apps any time but never remove them (except within 15 minutes, to fix a mistake). It wins over Always open.</Sub>
       {banned !== 'None' ? (
         <Row style={{ justifyContent: 'space-between', paddingTop: 6 }}>
           <Sub style={{ flex: 1 }}>{blockStatus()}</Sub>

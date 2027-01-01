@@ -238,6 +238,7 @@ export type AppData = {
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)
   wakeSunOff?: boolean; // one-time: no wake-up alarm on Sunday mornings (done)
+  bannedChangedAt?: number; // last change to Never allowed (removals only within 15 minutes of it)
   forearmsHide?: boolean; // one-time: Forearms hidden (asked for Dec 31; done)
   bedFriSat?: boolean; // one-time: bedtime lock off on Friday and Saturday nights (done)
   todo915?: boolean; // one-time move of the to-do list deadline to 9:15 PM, before the bedtime lock (done)
