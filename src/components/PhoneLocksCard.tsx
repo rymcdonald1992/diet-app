@@ -11,6 +11,20 @@ import { Button, C, Card, Row, Segmented, Stepper, Sub } from './ui';
 
 type Picking = null | { id: typeof LOCKED_APPS | typeof ALLOWED_APPS | typeof BANNED_APPS; draft: string };
 
+/** What Screen Time is blocking right now (read back from its saved block list), to check Never allowed. */
+function blockStatus(): string {
+  const m = screenTime();
+  if (!m) return '';
+  try {
+    const all = !!m.userDefaultsGet('isBlockingAll');
+    const meta = m.activitySelectionMetadata({ currentBlocklist: true });
+    const n = meta ? meta.applicationCount + meta.categoryCount : 0;
+    return all ? 'Blocked now: every app (a lock is on).' : n ? `Blocked now: ${meta!.applicationCount} app(s), ${meta!.categoryCount} categor${meta!.categoryCount === 1 ? 'y' : 'ies'}.` : 'Blocked now: nothing. Tap Block now.';
+  } catch (e) {
+    return `Couldn’t read the block list (${e instanceof Error ? e.message : String(e)}).`;
+  }
+}
+
 function countLabel(id: string, none: string): string {
   const m = screenTime();
   if (!m || !m.getFamilyActivitySelectionId(id)) return none;
@@ -162,7 +176,23 @@ export default function PhoneLocksCard() {
         <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>🚫 Never allowed: {banned}</Text>
         <Button small kind="ghost" title="Choose" onPress={() => startPicking(BANNED_APPS)} />
       </Row>
-      <Sub>Blocked all day, every day, even with no lock on (e.g. Uber Eats). Removing one waits until tomorrow. Don’t also put it in Always open, or it stays open.</Sub>
+      <Sub>Blocked all day, every day, even with no lock on (e.g. Uber Eats). Removing one waits until tomorrow. It wins over Always open, so it stays blocked even if it’s in both.</Sub>
+      {banned !== 'None' ? (
+        <Row style={{ justifyContent: 'space-between', paddingTop: 6 }}>
+          <Sub style={{ flex: 1 }}>{blockStatus()}</Sub>
+          <Button
+            small
+            kind="ghost"
+            title="Block now"
+            onPress={() => {
+              applyBanned(m, due.length > 0);
+              m.refreshManagedSettingsStore();
+              bump((n) => n + 1);
+              Alert.alert('🚫 Never allowed', `${blockStatus()}\n\nTry opening the app now.`);
+            }}
+          />
+        </Row>
+      ) : null}
 
       <Text style={{ color: C.text, fontSize: 15, marginTop: 12, marginBottom: 4 }}>What unlocks them</Text>
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6 }}>

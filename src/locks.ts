@@ -396,6 +396,10 @@ export function applyBanned(m: RNDA, locked: boolean) {
   try {
     m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
   } catch {}
+  // Never allowed beats Always open: take them off the allowed list too.
+  try {
+    m.removeSelectionFromWhitelistAndUpdateBlock({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+  } catch {}
   // With no lock on, a blocked app shows the default shield: make it say why.
   if (!locked) m.updateShield(BANNED_SHIELD, { primary: { behavior: 'close' } }, 'diet-banned');
 }
@@ -503,6 +507,12 @@ export function applyAllowedApps() {
   m.clearWhitelist();
   if (m.getFamilyActivitySelectionId(ALLOWED_APPS)) m.addSelectionToWhitelistAndUpdateBlock({ activitySelectionId: ALLOWED_APPS }, 'diet-allowed');
   else m.refreshManagedSettingsStore();
+  // Never allowed beats Always open, even if the same app is picked in both.
+  if (hasBanned(m)) {
+    try {
+      m.removeSelectionFromWhitelistAndUpdateBlock({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+    } catch {}
+  }
 }
 
 /** Picker selections saved for later (see lockGuard.ts), applied once their day comes. */
