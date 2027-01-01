@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from 'react-native';
 import { playVideo } from './VideoPlayer';
+import { ClipView } from './ClipView';
+import { fifteenVideo } from '../fifteenVideos';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today, weightUnit } from '../calc';
 import { allExercises, dayKey, exName, lastTime, mergeDays, plannedSets, programStatus, Slot, slotView, targetReps, toSlot } from '../program';
@@ -17,6 +19,7 @@ export function ProgramCard({ slot = 'fifteen' }: { slot?: Slot }) {
   const [busy, setBusy] = useState(false);
   const [peek, setPeek] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
+  const [clip, setClip] = useState<number | null>(null);
   const [newEx, setNewEx] = useState('');
   const unit = weightUnit(data.profile.units);
   const date = today();
@@ -174,6 +177,14 @@ export function ProgramCard({ slot = 'fifteen' }: { slot?: Slot }) {
                   <Pressable onPress={() => playVideo(e.url!, e.name)} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
                     <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700', marginTop: 2 }}>▶️ How-to video</Text>
                   </Pressable>
+                ) : null}
+                {slot === 'fifteen' && fifteenVideo(name) ? (
+                  <>
+                    <Pressable onPress={() => setClip(clip === i ? null : i)} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
+                      <Text style={{ color: C.primary, fontSize: 13, fontWeight: '700', marginTop: 2 }}>{clip === i ? '⏹ Hide video' : '▶️ Video'}</Text>
+                    </Pressable>
+                    {clip === i ? <ClipView data={fifteenVideo(name)!.data} aspect={fifteenVideo(name)!.aspect} /> : null}
+                  </>
                 ) : null}
                 {swapping === i ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
