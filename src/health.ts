@@ -190,3 +190,39 @@ export function applyHealthReading(d: AppData, r: HealthReading): AppData {
     },
   };
 }
+
+// ---------- Workouts (proof for "Hyrox / HIIT instead of the 15") ----------
+const WORKOUT = 'HKWorkoutTypeIdentifier' as const;
+/** Workout types that count as a Hyrox / HIIT day (Apple's HKWorkoutActivityType numbers). */
+export const HARD_TYPES: Record<number, string> = { 63: 'HIIT', 20: 'Functional strength', 11: 'Cross training', 73: 'Mixed cardio' };
+export const HARD_MIN_MINUTES = 20;
+export type HardWorkout = { type: string; minutes: number; kcal: number | null; start: string; source: string };
+
+let askedWorkouts = false;
+/** Today's (or a date's) Hyrox / HIIT-type workouts from Apple Health, longest first. null = Health not available. */
+export async function hardWorkoutsOn(date: string): Promise<HardWorkout[] | null> {
+  const hk = await load();
+  if (!hk) return null;
+  if (!askedWorkouts) {
+    askedWorkouts = true;
+    await hk.requestAuthorization({ toRead: [...READ, WORKOUT] }).catch(() => {});
+  }
+  const start = dayStart(date);
+  const end = dayStart(addDays(date, 1));
+  const list = await hk.queryWorkoutSamples({ filter: { date: { startDate: start, endDate: end } }, limit: 0 });
+  return list
+    .map((w) => {
+      const secs = w.duration.unit === 'min' ? w.duration.quantity * 60 : w.duration.unit === 'hr' ? w.duration.quantity * 3600 : w.duration.quantity;
+      const e = w.totalEnergyBurned;
+      const kcal = e ? Math.round(e.unit === 'kJ' ? e.quantity / 4.184 : e.unit === 'cal' ? e.quantity / 1000 : e.quantity) : null;
+      return {
+        type: HARD_TYPES[w.workoutActivityType as number] ?? '',
+        minutes: Math.round(secs / 60),
+        kcal,
+        start: new Date(w.startDate).toISOString(),
+        source: w.sourceRevision?.source?.name ?? 'Apple Health',
+      };
+    })
+    .filter((w) => w.type && w.minutes >= HARD_MIN_MINUTES)
+    .sort((a, b) => b.minutes - a.minutes);
+}

@@ -11,6 +11,7 @@ import { addDays, fmtHM, hmToMin, shiftTime, stepsOn, today, weekdayOf } from '.
 import { isRxDay, nextRxDay } from './rx';
 import { programStatus, slotView } from './program';
 import { absDay, absDue, LOCK_TIME, nextDayOf } from './abs';
+import { altOn } from './fifteenAlt';
 import { completeDays } from './budgetLock';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
@@ -131,7 +132,7 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         hm: isEarly ? l.fifteenEarly : l.fifteenLate,
         emoji: '⏱️',
         label: '15-minute workout',
-        done: !applies(date, isEarly) || prog.doneToday,
+        done: !applies(date, isEarly) || prog.doneToday || !!altOn(data, date),
         nextDue: next(isEarly),
         shieldTitle: '⏱️ Do your 15 minutes first',
         shieldBody: 'Do today’s session, fill in weight and reps for every set on the 15 tab in My Diet, then tap ✅ Done for today.',

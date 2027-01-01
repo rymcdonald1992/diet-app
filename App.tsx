@@ -291,7 +291,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.forearms, data.abs, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
+  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.forearms, data.abs, data.fifteenAlt, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();

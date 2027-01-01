@@ -219,7 +219,8 @@ export type AppData = {
   programExtras?: string[]; // exercises you can swap in that aren't in the program
   programSwaps?: Record<string, Record<number, string>>; // "week-day" -> exercise index -> the exercise done instead
   forearms?: ProgramSlot; // the Forearms program, kept apart from the 15 (own log, drafts and swaps)
-  abs?: { log: AbsSession[]; draft?: AbsDraft }; // No BS 6-Pack Formula: completed sessions (start date is locks.absStart)
+  abs?: { log: AbsSession[]; draft?: AbsDraft };
+  fifteenAlt?: Record<string, { type: string; minutes: number; kcal: number | null; source: string; at: number }>; // Hyrox / HIIT instead of the 15 (proof from Apple Health) // No BS 6-Pack Formula: completed sessions (start date is locks.absStart)
   programDraft?: Record<string, ProgramSet[][]>; // "week-day" -> sets typed so far, saved as you go (cleared at Done for today)
   extraSteps: Record<string, ExtraExercise[]>; // date -> exercise done without your watch, as estimated steps
   noSoccer?: boolean; // the old built-in soccer workouts have been removed // "week-day" -> when you did that session

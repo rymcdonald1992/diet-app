@@ -4,6 +4,7 @@ import { addDays, fmtHM, fmtWater, hmToMin, macroTargets, stepsOn, sumMacros, to
 import { bedScore, bedtimeFor, fmtDuration } from './bed';
 import { programStatus, slotView } from './program';
 import { absDue, KIND_LABEL } from './abs';
+import { altOn } from './fifteenAlt';
 import { creatineKey, isTaskDone, ruleBroken, weighedOn } from './tasks';
 import { AppData, MEAL_LABEL, MEALS } from './types';
 import { waterDrunk, waterGoalMl } from './water';
@@ -191,12 +192,13 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
   const prog = programStatus(data, date);
   if (prog && data.program && date >= data.program.startedOn) {
     const did = Object.values(data.programLog).some((l) => l.date === date);
+    const alt = altOn(data, date);
     items.push({
       key: 'fifteen',
       emoji: '⏱️',
       label: '15 workout',
-      score: did ? 100 : prog.finished || live ? null : 0,
-      detail: did ? 'Done ✓' : prog.finished ? 'Program finished' : live ? 'Not done yet' : 'Missed',
+      score: did || alt ? 100 : prog.finished || live ? null : 0,
+      detail: did ? 'Done ✓' : alt ? `${alt.type} instead ✓` : prog.finished ? 'Program finished' : live ? 'Not done yet' : 'Missed',
       weight: 15,
     });
   }
