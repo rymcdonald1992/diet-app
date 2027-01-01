@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Switch, Text, View } from 'react-native';
 import { addDays, fmtHM, fmtWater, hmToMin, shiftTime, today, WEEKDAYS } from '../calc';
-import { ALLOWED_APPS, applyAllowedApps, BANNED_APPS, draftSelection, dropSelection, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, selectionIsEasier, syncLocks } from '../locks';
+import { ALLOWED_APPS, applyAllowedApps, applyBanned, BANNED_APPS, draftSelection, dropSelection, LOCKED_APPS, lockCheckpoints, lockStatus, overdue, screenTime, selectionIsEasier, syncLocks } from '../locks';
 import { pendingSummary } from '../lockGuard';
 import { waterDrunk, waterServingMl } from '../water';
 import { useStore } from '../store';
@@ -103,7 +103,7 @@ export default function PhoneLocksCard() {
     if (!easier) {
       if (sel) m.setFamilyActivitySelectionId({ id, familyActivitySelection: sel });
       if (id === ALLOWED_APPS) applyAllowedApps();
-      if (id === BANNED_APPS) m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+      if (id === BANNED_APPS) applyBanned(m, due.length > 0);
       syncLocks(data).catch(() => {});
     } else if (due.length) {
       Alert.alert('🔒 Phone locks', 'A lock is on right now, so you can’t make the locks easier. Finish what’s due first.');

@@ -389,9 +389,13 @@ const BANNED_SHIELD = {
 };
 
 /** Never allowed apps: kept on the block list all the time, whatever the other locks are doing. */
-function applyBanned(m: RNDA, locked: boolean) {
+export function applyBanned(m: RNDA, locked: boolean) {
   if (!hasBanned(m)) return;
-  m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+  // While "lock every app" is on, the library adds them to the block list and then throws (everything's already
+  // blocked); they stay on the list, so they're still blocked once that lock lifts.
+  try {
+    m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+  } catch {}
   // With no lock on, a blocked app shows the default shield: make it say why.
   if (!locked) m.updateShield(BANNED_SHIELD, { primary: { behavior: 'close' } }, 'diet-banned');
 }
@@ -510,7 +514,9 @@ export function applyPendingSelections(p: LockPending) {
     // Fewer Never allowed apps: drop the old list from the block list, then block the new one.
     m.unblockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
     m.setFamilyActivitySelectionId({ id: BANNED_APPS, familyActivitySelection: p.bannedSelection });
-    m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+    try {
+      m.blockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+    } catch {}
   }
   if (p.allowedSelection) {
     m.setFamilyActivitySelectionId({ id: ALLOWED_APPS, familyActivitySelection: p.allowedSelection });
