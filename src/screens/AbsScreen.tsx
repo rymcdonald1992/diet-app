@@ -51,6 +51,20 @@ export function AbsScreen() {
   );
 }
 
+const atTime = (at: number) => {
+  const t = new Date(at);
+  return fmtHM(`${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`);
+};
+
+/** The green "done" strip at the top of a finished session, which stays on screen with what you did. */
+function DoneBanner({ text }: { text: string }) {
+  return (
+    <View style={{ backgroundColor: C.primarySoft, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginBottom: 8 }}>
+      <Text style={{ color: C.primary, fontWeight: '800', fontSize: 15 }}>{text}</Text>
+    </View>
+  );
+}
+
 /** Foundational workout: reps (or seconds) for every set, saved as you type; Done once every set is filled in. */
 function FoundationalCard({ kind, phase, week }: { kind: 'f1' | 'f2'; phase: 1 | 2; week: number }) {
   const { data, update } = useStore();
@@ -73,17 +87,17 @@ function FoundationalCard({ kind, phase, week }: { kind: 'f1' | 'f2'; phase: 1 |
       const s: AbsSession = { id: uid(), date, kind, phase, week, sets, at: Date.now() };
       return { ...d, abs: { log: [...(d.abs?.log ?? []), s], draft: undefined } };
     });
-  if (logged)
-    return (
-      <Card>
-        <H>✅ {w.title} done</H>
-        <Sub>Logged today. Nice work. It’s in your history below.</Sub>
-      </Card>
-    );
+  // Edit puts the logged sets back to change a number; tap Done again to log it (until then today isn't done).
+  const edit = () =>
+    update((d) => {
+      if (!logged) return d;
+      return { ...d, abs: { log: (d.abs?.log ?? []).filter((x) => x.id !== logged.id), draft: { date, kind, sets: logged.sets ?? {} } } };
+    });
   return (
-    <Card>
+    <Card style={logged ? { borderWidth: 2, borderColor: C.primary } : undefined}>
+      {logged ? <DoneBanner text={`✅ Done · logged at ${atTime(logged.at)}`} /> : null}
       <H>{w.title}</H>
-      <Sub style={{ marginBottom: 6 }}>{w.notes}</Sub>
+      {logged ? null : <Sub style={{ marginBottom: 6 }}>{w.notes}</Sub>}
       {w.groups.map((g, gi) => (
         <View key={gi} style={{ marginTop: 6 }}>
           {g.title ? <Text style={{ fontSize: 15, fontWeight: '800', color: C.primary, marginTop: 4 }}>{g.title}</Text> : null}
@@ -99,6 +113,17 @@ function FoundationalCard({ kind, phase, week }: { kind: 'f1' | 'f2'; phase: 1 |
               <Sub>
                 {e.unit === 'sec' ? `${e.sets} × ${e.target}` : `${e.sets} × ${e.target} reps`}
               </Sub>
+              {logged ? (
+                <Row style={{ gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+                  {Array.from({ length: e.sets }, (_, i) => (
+                    <View key={i} style={{ backgroundColor: C.primarySoft, borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10 }}>
+                      <Text style={{ color: C.text, fontWeight: '700', fontSize: 15 }}>
+                        ✓ {logged.sets?.[e.name]?.[i] || '–'} {e.unit === 'sec' ? 'sec' : 'reps'}
+                      </Text>
+                    </View>
+                  ))}
+                </Row>
+              ) : (
               <Row style={{ gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
                 {Array.from({ length: e.sets }, (_, i) => (
                   <View key={i} style={[s.inputWrap, { width: 96 }]}>
@@ -113,12 +138,19 @@ function FoundationalCard({ kind, phase, week }: { kind: 'f1' | 'f2'; phase: 1 |
                   </View>
                 ))}
               </Row>
+              )}
             </View>
           ))}
         </View>
       ))}
-      <Button title="✅ Done" onPress={finish} disabled={!complete} style={{ marginTop: 10 }} />
-      {!complete ? <Sub style={{ marginTop: 4, textAlign: 'center' }}>Fill in every set to finish.</Sub> : null}
+      {logged ? (
+        <Button small kind="ghost" title="✏️ Edit" onPress={edit} style={{ marginTop: 10, alignSelf: 'flex-start' }} />
+      ) : (
+        <>
+          <Button title="✅ Done" onPress={finish} disabled={!complete} style={{ marginTop: 10 }} />
+          {!complete ? <Sub style={{ marginTop: 4, textAlign: 'center' }}>Fill in every set to finish.</Sub> : null}
+        </>
+      )}
     </Card>
   );
 }
@@ -141,8 +173,9 @@ function TriggerCard({ phase, week }: { phase: 1 | 2; week: number }) {
   };
   const showForm = done.length === 0 || (again && done.length < 2);
   return (
-    <Card>
-      <H>{done.length ? `✅ Trigger session done${done.length > 1 ? ' ×2' : ''}` : 'Trigger session'}</H>
+    <Card style={done.length ? { borderWidth: 2, borderColor: C.primary } : undefined}>
+      {done.length ? <DoneBanner text={`✅ Done${done.length > 1 ? ' ×2' : ''} · logged at ${done.map((x) => atTime(x.at)).join(' and ')}`} /> : null}
+      <H>Trigger session</H>
       {showForm ? (
         <>
           <Sub style={{ marginBottom: 6 }}>{done.length ? 'Optional second session.' : TRIGGER_NOTES}</Sub>
@@ -170,9 +203,26 @@ function TriggerCard({ phase, week }: { phase: 1 | 2; week: number }) {
         </>
       ) : (
         <>
-          <Sub>
-            {done.map((x) => `${(x.exercises ?? []).join(', ')} · ${x.rounds} round${x.rounds === 1 ? '' : 's'}`).join('\n')}
-          </Sub>
+          {done.map((x, n) => (
+            <View key={x.id} style={{ marginTop: n ? 10 : 0 }}>
+              {done.length > 1 ? <Text style={{ fontSize: 14, fontWeight: '800', color: C.text }}>Session {n + 1}</Text> : null}
+              {TRIGGER_OPTIONS.map((o) => {
+                const on = (x.exercises ?? []).includes(o.name);
+                return (
+                  <View key={o.name} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6, opacity: on ? 1 : 0.35 }}>
+                    <Check on={on} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 15, color: C.text, fontWeight: '600' }}>{o.name}</Text>
+                      <Sub>{o.target}</Sub>
+                    </View>
+                  </View>
+                );
+              })}
+              <Text style={{ fontSize: 15, color: C.text, fontWeight: '700', marginTop: 4 }}>
+                {x.rounds} round{x.rounds === 1 ? '' : 's'}
+              </Text>
+            </View>
+          ))}
           {done.length < 2 ? <Button kind="ghost" title="＋ Second session (optional)" onPress={() => setAgain(true)} style={{ marginTop: 8 }} /> : null}
         </>
       )}
