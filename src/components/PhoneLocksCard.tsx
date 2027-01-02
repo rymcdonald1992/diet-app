@@ -117,13 +117,32 @@ export default function PhoneLocksCard() {
     // Never allowed is add-only: removing apps is refused, except within 15 minutes of the last change (to fix a
     // mistaken pick). Adding apps always applies right away.
     if (id === BANNED_APPS) {
+      // iPhone's picker only lists installed apps, so a deleted app is missing from what it hands back. New picks are
+      // therefore merged into the saved list rather than replacing it: every app ever added stays on it (and stays
+      // blocked if it's reinstalled). Only within 15 minutes of the last change can a mistaken pick be taken off.
       const removing = selectionIsEasier(id, draft);
       const grace = Date.now() - (data.bannedChangedAt ?? 0) < BANNED_GRACE_MS;
-      if (removing && !grace) {
-        Alert.alert('🚫 Never allowed', 'Apps on this list stay blocked for good. You can add more, but not take any off.');
-      } else if (sel) {
-        if (removing) m.unblockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
+      const had = !!m.getFamilyActivitySelectionId(BANNED_APPS);
+      let changed = false;
+      if (removing && grace && sel) {
+        m.unblockSelection({ activitySelectionId: BANNED_APPS }, 'diet-banned');
         m.setFamilyActivitySelectionId({ id, familyActivitySelection: sel });
+        changed = true;
+      } else if (!had && sel) {
+        m.setFamilyActivitySelectionId({ id, familyActivitySelection: sel });
+        changed = true;
+      } else if (had) {
+        try {
+          const before = m.getFamilyActivitySelectionId(BANNED_APPS);
+          m.union({ activitySelectionId: BANNED_APPS }, { activitySelectionId: draft }, { persistAsActivitySelectionId: BANNED_APPS });
+          changed = m.getFamilyActivitySelectionId(BANNED_APPS) !== before;
+        } catch {
+          // Couldn't merge: keep the saved list as it is rather than risk losing apps on it.
+        }
+        if (removing)
+          Alert.alert('🚫 Never allowed', 'Apps already on this list stay on it for good, including ones you’ve deleted. New picks were added.');
+      }
+      if (changed) {
         applyBanned(m, due.length > 0);
         update((d) => ({ ...d, bannedChangedAt: Date.now() }));
         syncLocks(data).catch(() => {});
