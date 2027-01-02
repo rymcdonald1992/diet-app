@@ -6,12 +6,13 @@ import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, Text, View }
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
-import { applyHealthReading, HEALTH_REFRESH_MS, readActiveEnergy, setMorningFrom } from './src/health';
+import { applyHealthReading, bikeRideOn, HEALTH_REFRESH_MS, readActiveEnergy, setMorningFrom } from './src/health';
+import { bikeDoneOn, bikePlannedOn } from './src/bikePlan';
 import { applySportsDays, readSportsDays } from './src/sportsCalendar';
 import { syncWake, wakeFrom } from './src/wake';
 import { setTabHandler } from './src/nav';
 import { applyPendingSelections, syncLocks } from './src/locks';
-import { displayToKg, toISODate } from './src/calc';
+import { displayToKg, today, toISODate } from './src/calc';
 import { ACTION, rescheduleAll } from './src/reminders';
 import { FoodsScreen } from './src/screens/FoodsScreen';
 import { MeScreen } from './src/screens/MeScreen';
@@ -98,6 +99,7 @@ function Root() {
   });
   useReminderSync();
   useHealthSync();
+  useBikeProof();
   useSportsSync();
   useWakeSync();
   useLockSync();
@@ -190,6 +192,30 @@ function useBudgetLock(): BudgetLockState | null {
   if (!data.onboarded || !data.locks.budget) return null;
   const state = budgetLockFor(data.budget_uploads, data.budget_accounts, torontoNow());
   return state.status === 'locked' ? state : null;
+}
+
+/**
+ * Bike days: looks in Apple Health for today's ride (saved there by the iPad, or recorded by the Watch) on launch,
+ * coming back to the app and every 5 minutes, until it's found. Finding it clears the 4:30 pm bike lock.
+ */
+function useBikeProof() {
+  const { data, update } = useStore();
+  const date = today();
+  const need = data.onboarded && !!data.locks.bike && date >= (data.locks.bikeFrom ?? '') && !!bikePlannedOn(date) && !bikeDoneOn(data, date);
+  useEffect(() => {
+    if (!need) return;
+    const run = () =>
+      bikeRideOn(date)
+        .then((w) => w && update((d) => ({ ...d, bikeDone: { ...(d.bikeDone ?? {}), [date]: w } })))
+        .catch(() => {});
+    run();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && run());
+    const timer = setInterval(() => AppState.currentState === 'active' && run(), HEALTH_REFRESH_MS);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, [need, date, update]);
 }
 
 /** Refreshes Apple Health numbers on launch, whenever the app comes back to the foreground, and every 5 minutes while it’s open. */
@@ -309,7 +335,7 @@ function useLockSync() {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [riding, data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.forearms, data.abs, data.fifteenAlt, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
+  }, [riding, data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.forearms, data.abs, data.fifteenAlt, data.bikeDone, data.rides, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();

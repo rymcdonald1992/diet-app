@@ -116,4 +116,7 @@ export function suggestHardW(rides: Ride[]): number | null {
   return best > 0 ? r5(best * 0.9) : null;
 }
 
+export { BIKE_PLAN, PLAN_NOTE } from '../bikePlan';
+export type { WorkoutKind } from '../bikePlan';
+
 export type RipStat = { round: number; avgW: number | null; peakW: number | null; avgRpm: number | null; onTarget?: number | null };

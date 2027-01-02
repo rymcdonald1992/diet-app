@@ -224,6 +224,8 @@ export type AppData = {
   bikeHiit?: { rounds: number; restS: number; warmup: boolean };
   bike4x4?: { hardW: number; warmup: boolean }; // Bike tab: 4x4 settings (hard watts)
   bikeWorkout?: 'rip' | '4x4' | 'kcal'; // Bike tab: the workout picked last
+  bikeWorkoutOn?: string; // YYYY-MM-DD bikeWorkout was picked (a pick only overrides that day's planned workout)
+  bikeDone?: Record<string, { type: string; minutes: number; source: string }>; // YYYY-MM-DD -> the ride in Apple Health that counts for the bike lock
   bikeToHealth?: boolean; // Bike tab: save finished rides to Apple Health (on unless false) // Bike tab: rip interval settings
   rides?: Ride[]; // Bike tab: saved rides, newest last (kept on the device that rode, e.g. the iPad)
   fifteenAlt?: Record<string, { type: string; minutes: number; kcal: number | null; source: string; at: number }>; // Hyrox / HIIT instead of the 15 (proof from Apple Health) // No BS 6-Pack Formula: completed sessions (start date is locks.absStart)
@@ -333,6 +335,9 @@ export type PhoneLocks = {
   forearmsTime?: string;
   forearmsDays?: number[]; // 0 = Sunday … 6 = Saturday
   forearmsHidden?: boolean; // Forearms tab hidden: no tab, no lock, no report card line
+  bike?: boolean; // bike days (Tue, Fri, Sun): lock at bikeTime until a ride of 10+ minutes is in Apple Health
+  bikeTime?: string; // HH:MM, default 16:30
+  bikeFrom?: string; // YYYY-MM-DD the bike lock starts
   abs?: boolean; // abs program: 12 pm on trigger days, 5 pm on foundational days, until that day's session is logged
   absStart?: string; // week 1 of the abs program (a Wednesday by default)
   fifteen: boolean; // lock until today's 15-minute workout is done (needs a program loaded)
@@ -436,7 +441,7 @@ export const DEFAULT_DATA: AppData = {
   barcodeCache: {},
   health: { connected: false, avgActive7: null, todayActive: null, updatedAt: null, steps: {}, active: {}, resting: {}, sleep: {} },
   bedLog: {},
-  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', forearms: true, forearmsTime: '17:00', forearmsDays: [0, 2, 4], abs: true, absStart: '', sportsWeek: true, sportsWeekTime: '08:00', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
+  locks: { enabled: false, mode: 'all', water: true, waterGraceMin: 30, weigh: false, repsMorning: true, repsEvening: true, repsEveningTime: '17:00', creatine: true, rx: true, budget: true, fifteen: true, fifteenEarly: '16:30', fifteenEarlyDays: [1, 4, 5], fifteenLate: '18:00', fifteenFrom: '2026-12-25', forearms: true, forearmsTime: '17:00', forearmsDays: [0, 2, 4], bike: true, bikeTime: '16:30', bikeFrom: '', abs: true, absStart: '', sportsWeek: true, sportsWeekTime: '08:00', walk: true, walkTime: '14:00', walkSteps: 5000, bedtime: true, bedStart: '21:30', bedEnd: '06:00' },
   reps: {},
 };
 

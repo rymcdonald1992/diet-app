@@ -12,6 +12,7 @@ import { isRxDay, nextRxDay } from './rx';
 import { programStatus, slotView } from './program';
 import { absDay, absDue, LOCK_TIME, nextDayOf } from './abs';
 import { altOn } from './fifteenAlt';
+import { bikeDoneOn, bikePlannedOn, PLAN_NOTE } from './bikePlan';
 import { isRideActive } from './rideState';
 import { completeDays } from './budgetLock';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
@@ -167,6 +168,29 @@ export function lockCheckpoints(data: AppData, date = today()): Checkpoint[] {
         open: 'abs',
       });
     }
+  }
+  // Bike days (Tue 4x4, Fri Rip, Sun 300 calories): 4:30 pm until a ride of 10+ minutes is in Apple Health.
+  if (l.bike) {
+    const from = l.bikeFrom ?? '';
+    const on = (d: string) => d >= from && !!bikePlannedOn(d);
+    let nextOn: string | undefined;
+    for (let d = addDays(date, 1), i = 0; i < 8; d = addDays(d, 1), i++)
+      if (on(d)) {
+        nextOn = d;
+        break;
+      }
+    const k = bikePlannedOn(date);
+    out.push({
+      id: 'bike',
+      hm: l.bikeTime ?? '16:30',
+      emoji: '🚴',
+      label: k ? `Bike: ${k === '4x4' ? '4×4' : k === 'rip' ? 'Rip intervals' : '300-calorie ride'} (${PLAN_NOTE[k]})` : 'Bike ride',
+      done: !on(date) || bikeDoneOn(data, date),
+      nextDue: nextOn === addDays(date, 1) ? undefined : nextOn,
+      shieldTitle: '🚴 Bike day: ride first',
+      shieldBody: 'Do today’s ride on the iPad and tap 🏁 Finish & save. It unlocks once the ride is in Apple Health (or your Watch records it).',
+      open: 'bike',
+    });
   }
   // Budget: 6:30 pm until today's screenshots are uploaded, and the morning after a missed day.
   if (l.budget) {

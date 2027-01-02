@@ -57,6 +57,8 @@ function splitLocks(a: PhoneLocks, b: PhoneLocks): Split {
   put('forearms', !!a.forearms && !b.forearms);
   put('forearmsHidden', !a.forearmsHidden && !!b.forearmsHidden); // hiding turns its lock off
   put('abs', !!a.abs && !b.abs);
+  put('bike', !!a.bike && !b.bike);
+  put('bikeTime', later(a.bikeTime ?? '16:30', b.bikeTime ?? '16:30'));
   put('absStart', !!a.absStart && (b.absStart ?? '') > a.absStart);
   put('forearmsTime', later(a.forearmsTime ?? '17:00', b.forearmsTime ?? '17:00'));
   put('forearmsDays', (a.forearmsDays ?? [0, 2, 4]).some((d) => !(b.forearmsDays ?? [0, 2, 4]).includes(d)));
@@ -197,6 +199,8 @@ export function pendingSummary(d: AppData): string[] {
   if (p.locks?.forearms === false) out.push('Forearms lock off');
   if (p.locks?.forearmsHidden) out.push('Forearms hidden');
   if (p.locks?.abs === false) out.push('Abs locks off');
+  if (p.locks?.bike === false) out.push('Bike lock off');
+  if (p.locks?.bikeTime) out.push(`Bike lock at ${p.locks.bikeTime}`);
   if (p.locks?.absStart) out.push(`Abs program starting ${p.locks.absStart}`);
   if (p.locks?.forearmsTime) out.push(`Forearms lock at ${p.locks.forearmsTime}`);
   if (p.locks?.forearmsDays) out.push('fewer Forearms days');

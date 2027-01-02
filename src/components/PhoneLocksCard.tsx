@@ -377,6 +377,13 @@ export default function PhoneLocksCard() {
         </View>
         <Switch value={!!l.abs} onValueChange={(v) => set({ abs: v })} trackColor={{ true: C.primary }} />
       </Row>
+      <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontSize: 15 }}>🚴 Bike</Text>
+          <Sub>4:30 PM on Tue (4×4), Fri (Rip) and Sun (300 calories), until a ride of 10+ minutes is in Apple Health (saved from the iPad, or recorded on your Watch).</Sub>
+        </View>
+        <Switch value={!!l.bike} onValueChange={(v) => set({ bike: v })} trackColor={{ true: C.primary }} />
+      </Row>
       {l.forearmsHidden ? null : (
         <>
       <Row style={{ justifyContent: 'space-between', paddingVertical: 6, marginTop: 4 }}>

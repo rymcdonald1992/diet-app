@@ -271,3 +271,22 @@ export async function saveRideToHealth(r: { startedAt: number; endedAt: number; 
     return { result: 'failed', error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+/** Bike lock proof: a cycling or HIIT workout of 10+ minutes on `date` (from the iPad, the Watch, or any app). */
+export async function bikeRideOn(date: string, minMinutes = 10): Promise<{ type: string; minutes: number; source: string } | null> {
+  const hk = await load();
+  if (!hk) return null;
+  if (!askedWorkouts) {
+    askedWorkouts = true;
+    await hk.requestAuthorization({ toRead: [...READ, WORKOUT] }).catch(() => {});
+  }
+  const list = await hk.queryWorkoutSamples({ filter: { date: { startDate: dayStart(date), endDate: dayStart(addDays(date, 1)) } }, limit: 0 });
+  for (const w of list) {
+    const t = w.workoutActivityType as number;
+    if (t !== CYCLING && t !== HIIT) continue;
+    const secs = w.duration.unit === 'min' ? w.duration.quantity * 60 : w.duration.unit === 'hr' ? w.duration.quantity * 3600 : w.duration.quantity;
+    if (secs >= minMinutes * 60)
+      return { type: t === HIIT ? 'HIIT' : 'Cycling', minutes: Math.round(secs / 60), source: w.sourceRevision?.source?.name ?? 'Apple Health' };
+  }
+  return null;
+}

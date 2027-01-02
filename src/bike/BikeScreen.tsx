@@ -4,13 +4,13 @@ import React, { useEffect, useRef } from 'react';
 import type { ScrollView as ScrollViewT } from 'react-native';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Button, C, Card, H, Row, Segmented, Stepper, Sub } from '../components/ui';
-import { prettyDate, today, toISODate, uid } from '../calc';
+import { addDays, prettyDate, today, toISODate, uid, weekdayOf, weekStart, WEEKDAYS } from '../calc';
 import { useStore } from '../store';
 import type { Ride } from '../types';
 import { addRide, fmtDuration, fmtKm, kcalFrom, summary } from './ride';
-import { build4x4, buildSteps, DEFAULT_HARD_W, DEFAULT_HIIT, FOUR_ROUNDS, FourConfig, HiitConfig, REST_OPTIONS, StepKind, STEP_HINT, STEP_LABEL, suggestHardW, totalSec, zone } from './intervals';
+import { BIKE_PLAN, build4x4, buildSteps, DEFAULT_HARD_W, PLAN_NOTE, DEFAULT_HIIT, FOUR_ROUNDS, FourConfig, HiitConfig, REST_OPTIONS, StepKind, STEP_HINT, STEP_LABEL, suggestHardW, totalSec, zone } from './intervals';
 import { clearWorkout, elapsedS, getWorkout, KCAL_GOAL, pauseWorkout, ripStats, running, startWorkout, stopWorkout, useWorkout } from './workout';
-import { saveRideToHealth } from '../health';
+import { bikeRideOn, saveRideToHealth } from '../health';
 import { checkBluetooth, clearLog, connect, discardRide, disconnect, scan, stopScan, takeRide, useBike } from './session';
 
 const dash = (v: number | undefined, digits = 0) => (v === undefined || !Number.isFinite(v) ? '--' : v.toFixed(digits));
@@ -188,7 +188,10 @@ function WorkoutLive({ wide }: { wide: boolean }) {
 function WorkoutCard() {
   const { data, update } = useStore();
   const w = useWorkout();
-  const kind = data.bikeWorkout ?? 'rip';
+  const date = today();
+  const planned = BIKE_PLAN[weekdayOf(date)];
+  // Today's planned workout is picked unless you chose another one today.
+  const kind = (data.bikeWorkoutOn === date ? data.bikeWorkout : undefined) ?? planned ?? data.bikeWorkout ?? 'rip';
   const rip: HiitConfig = { ...DEFAULT_HIIT, ...(data.bikeHiit ?? {}) };
   const suggested = suggestHardW(data.rides ?? []);
   const four: FourConfig = { hardW: data.bike4x4?.hardW ?? suggested ?? DEFAULT_HARD_W, warmup: data.bike4x4?.warmup ?? true };
@@ -259,6 +262,9 @@ function WorkoutCard() {
   return (
     <Card>
       <H>💪 Workouts</H>
+      <Sub style={{ marginBottom: 8 }}>
+        {planned ? `Today’s plan: ${WORKOUT_NAME[planned]} (${PLAN_NOTE[planned]})` : 'No bike planned today. Any workout still counts.'}
+      </Sub>
       <Segmented
         options={[
           { value: 'rip', label: '🔥 Rip' },
@@ -266,7 +272,7 @@ function WorkoutCard() {
           { value: 'kcal', label: '🎯 300 kcal' },
         ]}
         value={kind}
-        onChange={(v) => update((d) => ({ ...d, bikeWorkout: v }))}
+        onChange={(v) => update((d) => ({ ...d, bikeWorkout: v, bikeWorkoutOn: date }))}
       />
       <Text style={{ fontSize: 17, fontWeight: '800', color: C.text, marginTop: 12 }}>{WORKOUT_NAME[kind]}</Text>
       {kind === 'rip' ? (
@@ -318,6 +324,62 @@ function WorkoutCard() {
           <Button title="🎯 Start" onPress={() => startWorkout({ kind: 'kcal', goal: KCAL_GOAL })} style={{ marginTop: 4 }} />
         </>
       )}
+    </Card>
+  );
+}
+
+/** This week's plan (Tue 4x4, Fri Rip, Sun 300 calories) and which are done: a saved ride with that workout that day. */
+function WeekPlan() {
+  const { data, update } = useStore();
+  const [checking, setChecking] = React.useState<string | null>(null);
+  const date = today();
+  const mon = weekStart(date);
+  const days = [1, 2, 3, 4, 5, 6].map((i) => addDays(mon, i)); // Tue..Sun
+  return (
+    <Card>
+      <H>📅 This week</H>
+      {days
+        .filter((d) => BIKE_PLAN[weekdayOf(d)])
+        .map((d) => {
+          const k = BIKE_PLAN[weekdayOf(d)]!;
+          const rides = (data.rides ?? []).filter((r) => r.date === d);
+          const did = rides.some((r) => r.hiit?.kind === k && (k !== 'kcal' || (r.hiit.kcal ?? 0) >= KCAL_GOAL)) || !!data.bikeDone?.[d];
+          const other = !did && rides.length > 0;
+          const mark = did ? '✅' : other ? '🟡' : d < date ? '❌' : d === date ? '👉' : '·';
+          return (
+            <Row key={d} style={{ justifyContent: 'space-between', paddingVertical: 4 }}>
+              <Text style={{ fontSize: 15, fontWeight: d === date ? '800' : '600', color: C.text }}>
+                {mark} {WEEKDAYS[weekdayOf(d)]}
+              </Text>
+              <Sub>
+                {WORKOUT_NAME[k]} · {PLAN_NOTE[k]}
+                {other ? ' (rode, different workout)' : ''}
+                {data.bikeDone?.[d] && !rides.length ? ` (${data.bikeDone[d].type}, ${data.bikeDone[d].minutes} min in Health)` : ''}
+              </Sub>
+            </Row>
+          );
+        })}
+      {BIKE_PLAN[weekdayOf(date)] && !data.bikeDone?.[date] ? (
+        <>
+          <Button
+            small
+            kind="ghost"
+            title="🔄 Check Apple Health for today’s ride"
+            onPress={() => {
+              setChecking('Checking…');
+              bikeRideOn(date)
+                .then((w) => {
+                  if (w) update((x) => ({ ...x, bikeDone: { ...(x.bikeDone ?? {}), [date]: w } }));
+                  setChecking(w ? `Found: ${w.type}, ${w.minutes} min (${w.source})` : 'No ride of 10+ minutes in Apple Health yet today. It can take a few minutes to sync from the iPad.');
+                })
+                .catch(() => setChecking('Couldn’t read Apple Health.'));
+            }}
+            style={{ alignSelf: 'flex-start', marginTop: 6 }}
+          />
+          {checking ? <Sub style={{ marginTop: 4 }}>{checking}</Sub> : null}
+        </>
+      ) : null}
+      <Sub style={{ marginTop: 6 }}>🔒 4:30 PM lock on these days until the ride is in Apple Health.</Sub>
     </Card>
   );
 }
@@ -550,6 +612,8 @@ export function BikeScreen() {
       ) : null}
 
       <WorkoutCard />
+
+      <WeekPlan />
 
       <HealthCard />
 
