@@ -191,7 +191,7 @@ export function reportFor(data: AppData, date: string, now: Date = new Date()): 
   // 15-minute workout: Done for today on the 15 tab (every set filled in).
   const prog = programStatus(data, date);
   if (prog && data.program && date >= data.program.startedOn) {
-    const did = Object.values(data.programLog).some((l) => l.date === date);
+    const did = Object.values(data.programLog).some((l) => l.date === date && !l.skipped);
     const alt = altOn(data, date);
     items.push({
       key: 'fifteen',

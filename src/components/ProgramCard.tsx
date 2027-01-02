@@ -5,7 +5,7 @@ import { ClipView } from './ClipView';
 import { fifteenVideo } from '../fifteenVideos';
 import { pickPhotos, pickProgramFiles, ProgramFile, scanProgram, ScanError } from '../ai';
 import { prettyDate, today, weightUnit } from '../calc';
-import { allExercises, dayKey, exName, lastTime, mergeDays, plannedSets, programStatus, Slot, slotView, targetReps, toSlot } from '../program';
+import { allExercises, dayKey, exName, lastTime, mergeDays, plannedSets, programStatus, skippedToday, skipsInWeek, SKIPS_PER_WEEK, Slot, slotView, targetReps, toSlot } from '../program';
 import { useStore } from '../store';
 import { AppData, ProgramDay, ProgramLog, ProgramSet } from '../types';
 import { Bar, Button, C, Card, H, Row, s, Sub } from './ui';
@@ -18,6 +18,7 @@ export function ProgramCard({ slot = 'fifteen' }: { slot?: Slot }) {
   const update = (fn: (x: AppData) => AppData) => updateAll((d) => toSlot(d, fn(slotView(d, slot)), slot));
   const [busy, setBusy] = useState(false);
   const [peek, setPeek] = useState(false);
+  const [confirmSkip, setConfirmSkip] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
   const [clip, setClip] = useState<number | null>(null);
   const [newEx, setNewEx] = useState('');
@@ -128,6 +129,27 @@ export function ProgramCard({ slot = 'fifteen' }: { slot?: Slot }) {
       };
     });
   };
+  // Skip to the next day (15 only, once a week Mon-Sun): today's session is passed over, not done, and the next one
+  // becomes today's. The lock and grade still need that next one done. Undo brings the skipped one back.
+  const skipUsed = skipsInWeek(data, date);
+  const skipped = slot === 'fifteen' ? skippedToday(data, date) : null;
+  const canSkip = slot === 'fifteen' && !!day && !doneToday && !extra && total - done > 1 && skipUsed < SKIPS_PER_WEEK;
+  const skip = () => {
+    if (!canSkip || !day) return;
+    update((x) => {
+      const programDraft = { ...(x.programDraft ?? {}) };
+      delete programDraft[key];
+      return { ...x, programDraft, programLog: { ...x.programLog, [key]: { date, weights: [], skipped: true } } };
+    });
+    setConfirmSkip(false);
+  };
+  const undoSkip = () =>
+    update((x) => {
+      if (!skipped) return x;
+      const programLog = { ...x.programLog };
+      delete programLog[dayKey(skipped)];
+      return { ...x, programLog };
+    });
   // Undo keeps what you typed (back as saved sets) so you can fix a number and tap Done again.
   const undo = () =>
     update((x) => {
@@ -272,6 +294,36 @@ export function ProgramCard({ slot = 'fifteen' }: { slot?: Slot }) {
                 <Sub style={{ marginTop: 6, textAlign: 'center' }}>
                   Fill in a number for weight and reps on every set first ({missing} box{missing === 1 ? '' : 'es'} left). Use 0 for bodyweight.
                 </Sub>
+              ) : null}
+              {skipped ? (
+                <Row style={{ marginTop: 10, justifyContent: 'space-between' }}>
+                  <Sub style={{ flex: 1 }}>
+                    ⏭️ Skipped Week {skipped.week} · Day {skipped.day} today. This is the next one.
+                  </Sub>
+                  <Button small kind="ghost" title="Undo" onPress={undoSkip} />
+                </Row>
+              ) : slot === 'fifteen' && !extra && total - done > 1 ? (
+                confirmSkip ? (
+                  <View style={{ marginTop: 10, backgroundColor: C.bg, borderRadius: 12, padding: 12 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>Skip Week {day.week} · Day {day.day}?</Text>
+                    <Sub style={{ marginTop: 2 }}>
+                      The next session becomes today’s. You still need to do that one to clear the lock. You get one skip a week (Monday to Sunday).
+                    </Sub>
+                    <Row style={{ gap: 8, marginTop: 8 }}>
+                      <Button small title="⏭️ Yes, skip it" onPress={skip} />
+                      <Button small kind="ghost" title="Cancel" onPress={() => setConfirmSkip(false)} />
+                    </Row>
+                  </View>
+                ) : (
+                  <Button
+                    small
+                    kind="ghost"
+                    title={canSkip ? '⏭️ Skip to the next day (1 a week)' : '⏭️ Skip used this week'}
+                    disabled={!canSkip}
+                    onPress={() => setConfirmSkip(true)}
+                    style={{ marginTop: 10, alignSelf: 'flex-start' }}
+                  />
+                )
               ) : null}
             </>
           )}

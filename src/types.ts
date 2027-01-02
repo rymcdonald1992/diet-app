@@ -263,7 +263,7 @@ export type ProgramSlot = {
 export type Program = { name: string; days: ProgramDay[]; notes: string; startedOn: string };
 export type ProgramSet = { w: string; r: string }; // weight (your units) and reps, as typed
 /** weights/reps: per exercise (the first set, kept for older versions); sets: per exercise, every set. */
-export type ProgramLog = { date: string; weights: string[]; reps?: string[]; sets?: ProgramSet[][] };
+export type ProgramLog = { date: string; weights: string[]; reps?: string[]; sets?: ProgramSet[][]; skipped?: boolean }; // skipped: passed over with "Skip to the next day" (15 only, once a week)
 
 export type ExtraExercise = { id: string; text: string; name: string; minutes: number; steps: number; at: number };
 

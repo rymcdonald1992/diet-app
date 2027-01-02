@@ -1,5 +1,6 @@
 // Your workout program: sessions in order (week 1 day 1, week 1 day 2, …). The next session is the first one
 // you haven't done, so a missed day just moves everything along instead of skipping a workout.
+import { addDays, weekStart } from './calc';
 import { AppData, Program, ProgramDay, ProgramLog, ProgramSet } from './types';
 
 export const dayKey = (d: Pick<ProgramDay, 'week' | 'day'>) => `${d.week}-${d.day}`;
@@ -56,7 +57,8 @@ export function programStatus(data: AppData, date: string): ProgramStatus | null
   if (!p) return null;
   const days = sortDays(p.days);
   const log = data.programLog;
-  const doneTodayDay = days.find((d) => log[dayKey(d)]?.date === date) ?? null;
+  // A session passed over with "Skip to the next day" isn't a workout done: today's is the next one after it.
+  const doneTodayDay = days.find((d) => log[dayKey(d)]?.date === date && !log[dayKey(d)]?.skipped) ?? null;
   const next = days.find((d) => !log[dayKey(d)]) ?? null;
   const done = days.filter((d) => log[dayKey(d)]).length;
   return {
@@ -69,6 +71,23 @@ export function programStatus(data: AppData, date: string): ProgramStatus | null
     weeks: days.reduce((m, d) => Math.max(m, d.week), 0),
     finished: !next && !doneTodayDay,
   };
+}
+
+/** Sessions passed over with "Skip to the next day": once a week, Monday to Sunday. */
+export const SKIPS_PER_WEEK = 1;
+
+/** Skips used in the Monday-Sunday week of `date`. */
+export function skipsInWeek(data: AppData, date: string): number {
+  const mon = weekStart(date);
+  const sun = addDays(mon, 6);
+  return Object.values(data.programLog).filter((l) => l.skipped && l.date >= mon && l.date <= sun).length;
+}
+
+/** The session skipped today, if any (so it can be undone). */
+export function skippedToday(data: AppData, date: string): ProgramDay | null {
+  const p = data.program;
+  if (!p) return null;
+  return sortDays(p.days).find((d) => data.programLog[dayKey(d)]?.skipped && data.programLog[dayKey(d)]?.date === date) ?? null;
 }
 
 /** "25 lb × 12", "25 lb", "× 12", or '' from what was typed (older free-text notes are shown as they are). */
