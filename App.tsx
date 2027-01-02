@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { useOtaUpdates } from './src/updates';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProfileForm } from './src/components/ProfileForm';
 import { C, Card, Sub } from './src/components/ui';
@@ -27,6 +27,8 @@ import { WorkScreen } from './src/screens/WorkScreen';
 import { FifteenScreen } from './src/screens/FifteenScreen';
 import { ForearmsScreen } from './src/screens/ForearmsScreen';
 import { AbsScreen } from './src/screens/AbsScreen';
+import { useRideActive } from './src/rideState';
+
 import { VideoPlayerHost } from './src/components/VideoPlayer';
 import { BudgetScreen } from './src/screens/BudgetScreen';
 import { BudgetLockScreen } from './src/components/BudgetLockScreen';
@@ -37,6 +39,17 @@ import { Meal } from './src/types';
 import { addWater, waterServingMl } from './src/water';
 import { logBed } from './src/bed';
 
+
+// The Bike tab's code (and its Bluetooth library) only loads when the tab is first opened.
+const LazyBike = React.lazy(() => import('./src/bike/BikeScreen').then((m) => ({ default: m.BikeScreen })));
+function BikeTab() {
+  return (
+    <React.Suspense fallback={<ActivityIndicator style={{ marginTop: 40 }} />}>
+      <LazyBike />
+    </React.Suspense>
+  );
+}
+
 const TABS = [
   { key: 'today', label: 'Today', icon: '🍽️', Screen: TodayScreen },
   { key: 'plan', label: 'Plan', icon: '📅', Screen: PlanScreen },
@@ -46,6 +59,7 @@ const TABS = [
   { key: 'fifteen', label: '15', icon: '⏱️', Screen: FifteenScreen },
   { key: 'forearms', label: 'Forearms', icon: '🦾', Screen: ForearmsScreen },
   { key: 'abs', label: 'Abs', icon: '🔥', Screen: AbsScreen },
+  { key: 'bike', label: 'Bike', icon: '🚴', Screen: BikeTab },
   { key: 'progress', label: 'Report card', icon: '📋', Screen: ProgressScreen },
   { key: 'reminders', label: 'Reminders', icon: '🔔', Screen: RemindersScreen },
   { key: 'budget', label: 'Budget', icon: '💳', Screen: BudgetScreen },
@@ -91,6 +105,7 @@ function Root() {
   useOtaUpdates();
   useNotificationTaps((key) => setTab(key));
   const budgetLock = useBudgetLock();
+  const rideActive = useRideActive();
 
   if (!data.onboarded) {
     return (
@@ -110,8 +125,10 @@ function Root() {
     );
   }
 
-  // Budget upload overdue: the whole app (diet included) is covered by the lock screen until it's done.
-  if (budgetLock) return <BudgetLockScreen state={budgetLock} />;
+  // Budget upload overdue: the whole app (diet included) is covered by the lock screen until it's done. The Bike tab
+  // stays reachable (an iPad has its own data, so it could never clear this lock), and a connected ride is never
+  // interrupted; everything else locks as normal once the ride ends.
+  if (budgetLock && !rideActive && tab !== 'bike') return <BudgetLockScreen state={budgetLock} onRide={() => setTab('bike')} />;
 
   // Hidden tabs (Forearms, from the Me tab) drop out of the bar. More than 6 tabs wrap onto two rows.
   const shownTabs = TABS.filter((t) => !(t.key === 'forearms' && data.locks.forearmsHidden));
@@ -287,11 +304,12 @@ function useLockSync() {
   useEffect(() => {
     if (noticeAt && latest.current.lockNotice) Alert.alert('🔒 Phone locks', latest.current.lockNotice.text);
   }, [noticeAt]);
+  const riding = useRideActive(); // locks wait during a bike ride and re-apply when it ends
   useEffect(() => {
     if (!data.onboarded) return;
     const t = setTimeout(() => syncLocks(latest.current).catch(() => {}), 300);
     return () => clearTimeout(t);
-  }, [data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.forearms, data.abs, data.fifteenAlt, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
+  }, [riding, data.onboarded, data.water, data.weighIns, data.reps, data.locks, data.reminders.waterTimes, data.reminders.weighStart, data.reminders.weighEnd, data.reminders.creatineTimes, data.tasksDone, data.profile.waterGoalMl, data.program, data.programLog, data.forearms, data.abs, data.fifteenAlt, data.reminders.rx, data.reminders.rxTime, data.reminders.rxStart, data.health.steps, data.extraSteps, data.workouts, data.sports, data.budget_uploads, data.budget_accounts]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && syncLocks(latest.current).catch(() => {}));
     return () => sub.remove();

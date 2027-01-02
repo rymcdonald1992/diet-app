@@ -12,6 +12,7 @@ import { isRxDay, nextRxDay } from './rx';
 import { programStatus, slotView } from './program';
 import { absDay, absDue, LOCK_TIME, nextDayOf } from './abs';
 import { altOn } from './fifteenAlt';
+import { isRideActive } from './rideState';
 import { completeDays } from './budgetLock';
 import { creatineKey, isTaskDone, weighedOn } from './tasks';
 import { AppData, LockPending } from './types';
@@ -433,7 +434,8 @@ function lockNow(data: AppData) {
   const m = screenTime();
   if (!m || m.getAuthorizationStatus() !== 2) return;
   const l = data.locks;
-  const due = l.enabled ? overdue(data) : [];
+  // A connected bike ride isn't interrupted: locks wait and apply as normal when it ends (see rideState).
+  const due = l.enabled && !isRideActive() ? overdue(data) : [];
   lockStatus.locked = due.length > 0;
   if (due.length) {
     const { config, actions } = shieldFor(due[due.length - 1]);

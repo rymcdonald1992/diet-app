@@ -9,7 +9,7 @@ import { BudgetUpload } from './BudgetUpload';
 import { Button, C, Card, s, Sub } from './ui';
 
 /** Covers the whole app while the budget upload is overdue: just the reason and the upload buttons. */
-export function BudgetLockScreen({ state }: { state: BudgetLockState }) {
+export function BudgetLockScreen({ state, onRide }: { state: BudgetLockState; onRide?: () => void }) {
   const { data } = useStore();
   const insets = useSafeAreaInsets();
   // Without an API key the upload can't work, so offer to add one here rather than lock you out for good.
@@ -52,6 +52,7 @@ export function BudgetLockScreen({ state }: { state: BudgetLockState }) {
           <Button title="Save key" disabled={!key.trim()} onPress={() => setApiKey(key.trim()).then(() => setHasKey(true))} style={{ marginTop: 8 }} />
         </Card>
       )}
+      {onRide ? <Button kind="ghost" title="🚴 Go to Bike (the only tab open during this lock)" onPress={onRide} style={{ marginTop: 20 }} /> : null}
     </ScrollView>
   );
 }

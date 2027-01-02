@@ -7,7 +7,7 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "com.personal.mydiet",
       "deploymentTarget": "26.1",
       "infoPlist": {
@@ -33,6 +33,12 @@
     },
     "plugins": [
       "./plugins/withoutPushEntitlement",
+      [
+        "react-native-ble-manager",
+        {
+          "bluetoothAlwaysPermission": "My Diet connects to your exercise bike over Bluetooth (through QZ) to show your cadence, power, speed and resistance while you ride."
+        }
+      ],
       "expo-notifications",
       [
         "expo-camera",
