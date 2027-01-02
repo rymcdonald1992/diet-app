@@ -3,11 +3,13 @@ import * as Clipboard from 'expo-clipboard';
 import React, { useEffect, useRef } from 'react';
 import type { ScrollView as ScrollViewT } from 'react-native';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { Button, C, Card, H, Row, Sub } from '../components/ui';
+import { Button, C, Card, H, Row, Segmented, Stepper, Sub } from '../components/ui';
 import { prettyDate, today, toISODate, uid } from '../calc';
 import { useStore } from '../store';
 import type { Ride } from '../types';
 import { addRide, fmtDuration, fmtKm, kcalFrom, summary } from './ride';
+import { DEFAULT_HIIT, HiitConfig, REST_OPTIONS, StepKind, STEP_HINT, STEP_LABEL, totalSec, buildSteps } from './intervals';
+import { clearWorkout, getWorkout, pauseWorkout, ripStats, running, startWorkout, stopWorkout, useWorkout } from './workout';
 import { checkBluetooth, clearLog, connect, discardRide, disconnect, scan, stopScan, takeRide, useBike } from './session';
 
 const dash = (v: number | undefined, digits = 0) => (v === undefined || !Number.isFinite(v) ? '--' : v.toFixed(digits));
@@ -53,6 +55,114 @@ const when = (r: Ride) => {
   return `${r.date === today() ? 'Today' : prettyDate(r.date)} · ${((h + 11) % 12) + 1}:${String(t.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
+const STEP_COLOR: Record<StepKind, string> = { warm: '#16A34A', ramp: '#F59E0B', rip: '#DC2626', rest: '#2563EB', cool: '#0D9488' };
+
+/** The rip interval in progress: the whole panel is the step's colour, with a countdown you can read mid-sprint. */
+function HiitLive({ wide }: { wide: boolean }) {
+  const w = useWorkout();
+  const b = useBike();
+  const pos = w.pos;
+  if (!running(w) || !pos?.step) return null;
+  const st = pos.step;
+  const secs = Math.ceil(pos.left);
+  const flash = secs <= 3 && st.kind !== 'rip' && Math.floor(pos.left * 2) % 2 === 0; // last 3 s before the next step
+  const total = totalSec(w.steps);
+  const doneS = total - w.steps.slice(pos.index).reduce((n, x) => n + x.sec, 0) + (st.sec - pos.left);
+  const rounds = w.config?.rounds ?? 0;
+  const live = b.phase === 'connected' && !b.stale;
+  return (
+    <View style={{ backgroundColor: STEP_COLOR[st.kind], opacity: flash ? 0.75 : 1, borderRadius: 20, padding: wide ? 24 : 16, marginBottom: 12 }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Text style={{ color: '#fff', fontSize: wide ? 30 : 22, fontWeight: '900', letterSpacing: 2 }}>{STEP_LABEL[st.kind]}</Text>
+        <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>{st.round ? `Round ${st.round} of ${rounds}` : ''}</Text>
+      </Row>
+      <Text style={{ color: '#fff', fontSize: wide ? 200 : 130, fontWeight: '900', textAlign: 'center', fontVariant: ['tabular-nums'], lineHeight: wide ? 210 : 140 }}>
+        {w.pausedAt ? '⏸' : secs}
+      </Text>
+      <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{w.pausedAt ? 'Paused' : STEP_HINT[st.kind]}</Text>
+      <Row style={{ justifyContent: 'center', gap: wide ? 48 : 28, marginTop: 10 }}>
+        <Text style={{ color: '#fff', fontSize: wide ? 44 : 32, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
+          {live ? dash(b.metrics.powerW) : '--'}
+          <Text style={{ fontSize: 18 }}> W</Text>
+        </Text>
+        <Text style={{ color: '#fff', fontSize: wide ? 44 : 32, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
+          {live ? dash(b.metrics.cadenceRpm) : '--'}
+          <Text style={{ fontSize: 18 }}> rpm</Text>
+        </Text>
+      </Row>
+      {!live ? <Text style={{ color: '#fff', textAlign: 'center', marginTop: 4 }}>Connect the bike to record your watts.</Text> : null}
+      <View style={{ height: 8, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 4, marginTop: 14, overflow: 'hidden' }}>
+        <View style={{ width: `${Math.min(100, (doneS / total) * 100)}%`, height: 8, backgroundColor: '#fff' }} />
+      </View>
+      <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
+        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{pos.next ? `Next: ${STEP_LABEL[pos.next.kind]} ${pos.next.sec}s` : 'Last one!'}</Text>
+        <Row style={{ gap: 8 }}>
+          <Pressable onPress={pauseWorkout} style={{ backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 }}>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>{w.pausedAt ? '▶️ Resume' : '⏸ Pause'}</Text>
+          </Pressable>
+          <Pressable onPress={stopWorkout} style={{ backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 }}>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>⏹ End</Text>
+          </Pressable>
+        </Row>
+      </Row>
+    </View>
+  );
+}
+
+/** Set up rip intervals, or see how each rip went once they're done. */
+function HiitCard() {
+  const { data, update } = useStore();
+  const w = useWorkout();
+  const cfg: HiitConfig = { ...DEFAULT_HIIT, ...(data.bikeHiit ?? {}) };
+  const setCfg = (p: Partial<HiitConfig>) => update((d) => ({ ...d, bikeHiit: { ...cfg, ...p } }));
+  if (running(w)) return null;
+  if (w.finished) {
+    const stats = ripStats(w);
+    const best = Math.max(0, ...stats.map((x) => x.peakW ?? 0));
+    return (
+      <Card style={{ borderWidth: 2, borderColor: STEP_COLOR.rip }}>
+        <H>🔥 Rip intervals done</H>
+        {stats.length ? (
+          stats.map((x) => (
+            <Row key={x.round} style={{ justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line }}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>
+                {x.peakW && x.peakW === best ? '🏆 ' : ''}Round {x.round}
+              </Text>
+              <Text style={{ fontSize: 15, color: C.text, fontVariant: ['tabular-nums'] }}>
+                peak <Text style={{ fontWeight: '800' }}>{x.peakW ?? '--'} W</Text> · avg {x.avgW ?? '--'} W · {x.avgRpm ?? '--'} rpm
+              </Text>
+            </Row>
+          ))
+        ) : (
+          <Sub>No watts were recorded (the bike wasn’t connected during the rips).</Sub>
+        )}
+        <Sub style={{ marginTop: 6 }}>These are saved with the ride when you tap 🏁 Finish & save.</Sub>
+        <Button small kind="ghost" title="Close" onPress={clearWorkout} style={{ alignSelf: 'flex-start', marginTop: 8 }} />
+      </Card>
+    );
+  }
+  const total = totalSec(buildSteps(cfg));
+  return (
+    <Card>
+      <H>🔥 Rip intervals</H>
+      <Sub style={{ marginBottom: 8 }}>
+        Each round: 5 s ramp up → 20 s all-out rip → break. {cfg.warmup ? '2 min warm-up and cool-down. ' : ''}Total {Math.floor(total / 60)}:{String(total % 60).padStart(2, '0')}.
+      </Sub>
+      <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+        <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Rounds</Text>
+        <Stepper label={`${cfg.rounds}`} onMinus={() => setCfg({ rounds: Math.max(2, cfg.rounds - 1) })} onPlus={() => setCfg({ rounds: Math.min(20, cfg.rounds + 1) })} />
+      </Row>
+      <Text style={{ fontSize: 15, fontWeight: '600', color: C.text, marginBottom: 4 }}>Break</Text>
+      <Segmented options={REST_OPTIONS.map((n) => ({ value: n, label: `${n}s` }))} value={cfg.restS} onChange={(v) => setCfg({ restS: v })} />
+      <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
+        <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Warm-up and cool-down</Text>
+        <Segmented options={[{ value: 1, label: 'On' }, { value: 0, label: 'Off' }]} value={cfg.warmup ? 1 : 0} onChange={(v) => setCfg({ warmup: v === 1 })} />
+      </Row>
+      <Button title="🔥 Start" onPress={() => startWorkout(cfg)} style={{ marginTop: 12 }} />
+    </Card>
+  );
+}
+
 function RideHistory({ wide }: { wide: boolean }) {
   const { data, update } = useStore();
   const [open, setOpen] = React.useState<string | null>(null);
@@ -78,6 +188,7 @@ function RideHistory({ wide }: { wide: boolean }) {
           </Row>
           <Sub>
             {fmtKm(r.distanceM)} km · {r.kcal ?? '--'} kcal · avg {r.avgPowerW ?? '--'} W
+            {r.hiit ? ` · 🔥 ${r.hiit.rips.length} rips, best ${Math.max(0, ...r.hiit.rips.map((x) => x.peakW ?? 0))} W` : ''}
           </Sub>
           {open === r.id ? (
             <View style={{ marginTop: 6 }}>
@@ -104,6 +215,10 @@ export function BikeScreen() {
     if (!t) return;
     const r = summary(t.ride, uid(), toISODate(new Date(t.ride.startedAt)), Date.now(), t.device);
     if (r.movingS < 10) return; // a few seconds of pedal bumps isn't a ride
+    const w = getWorkout();
+    const rips = ripStats(w);
+    if (w.config && rips.length) r.hiit = { rounds: w.config.rounds, restS: w.config.restS, rips };
+    if (w.finished) clearWorkout();
     update((d) => ({ ...d, rides: addRide(d.rides ?? [], r) }));
   };
   const confirmDiscard = () =>
@@ -173,6 +288,8 @@ export function BikeScreen() {
 
       {notice}
 
+      <HiitLive wide={wide} />
+
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6, marginBottom: 12, opacity: live ? 1 : 0.5 }}>
         <Big wide={wide} label="CADENCE" value={dash(m.cadenceRpm)} unit="rpm" />
         <Big wide={wide} label="POWER" value={dash(m.powerW)} unit="watts" />
@@ -237,6 +354,8 @@ export function BikeScreen() {
           )}
         </Card>
       ) : null}
+
+      <HiitCard />
 
       <RideHistory wide={wide} />
 

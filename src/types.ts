@@ -221,6 +221,7 @@ export type AppData = {
   programSwaps?: Record<string, Record<number, string>>; // "week-day" -> exercise index -> the exercise done instead
   forearms?: ProgramSlot; // the Forearms program, kept apart from the 15 (own log, drafts and swaps)
   abs?: { log: AbsSession[]; draft?: AbsDraft };
+  bikeHiit?: { rounds: number; restS: number; warmup: boolean }; // Bike tab: rip interval settings
   rides?: Ride[]; // Bike tab: saved rides, newest last (kept on the device that rode, e.g. the iPad)
   fifteenAlt?: Record<string, { type: string; minutes: number; kcal: number | null; source: string; at: number }>; // Hyrox / HIIT instead of the 15 (proof from Apple Health) // No BS 6-Pack Formula: completed sessions (start date is locks.absStart)
   programDraft?: Record<string, ProgramSet[][]>; // "week-day" -> sets typed so far, saved as you go (cleared at Done for today)
@@ -503,4 +504,5 @@ export type Ride = {
   avgSpeedKmh: number | null;
   device?: string;
   trace?: { p: number[]; c: number[]; s: number[]; r: number[] }; // per second: watts, rpm, km/h x10, resistance
+  hiit?: { rounds: number; restS: number; rips: { round: number; avgW: number | null; peakW: number | null; avgRpm: number | null }[] }; // rip intervals done in this ride
 };
