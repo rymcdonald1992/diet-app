@@ -8,8 +8,9 @@ import { prettyDate, today, toISODate, uid } from '../calc';
 import { useStore } from '../store';
 import type { Ride } from '../types';
 import { addRide, fmtDuration, fmtKm, kcalFrom, summary } from './ride';
-import { DEFAULT_HIIT, HiitConfig, REST_OPTIONS, StepKind, STEP_HINT, STEP_LABEL, totalSec, buildSteps } from './intervals';
-import { clearWorkout, getWorkout, pauseWorkout, ripStats, running, startWorkout, stopWorkout, useWorkout } from './workout';
+import { build4x4, buildSteps, DEFAULT_HARD_W, DEFAULT_HIIT, FOUR_ROUNDS, FourConfig, HiitConfig, REST_OPTIONS, StepKind, STEP_HINT, STEP_LABEL, suggestHardW, totalSec, zone } from './intervals';
+import { clearWorkout, elapsedS, getWorkout, KCAL_GOAL, pauseWorkout, ripStats, running, startWorkout, stopWorkout, useWorkout } from './workout';
+import { saveRideToHealth } from '../health';
 import { checkBluetooth, clearLog, connect, discardRide, disconnect, scan, stopScan, takeRide, useBike } from './session';
 
 const dash = (v: number | undefined, digits = 0) => (v === undefined || !Number.isFinite(v) ? '--' : v.toFixed(digits));
@@ -55,110 +56,287 @@ const when = (r: Ride) => {
   return `${r.date === today() ? 'Today' : prettyDate(r.date)} · ${((h + 11) % 12) + 1}:${String(t.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
-const STEP_COLOR: Record<StepKind, string> = { warm: '#16A34A', ramp: '#F59E0B', rip: '#DC2626', rest: '#2563EB', cool: '#0D9488' };
+const STEP_COLOR: Record<StepKind, string> = {
+  warm: '#16A34A',
+  ramp: '#F59E0B',
+  rip: '#DC2626',
+  rest: '#2563EB',
+  hard: '#EA580C',
+  easy: '#2563EB',
+  cool: '#0D9488',
+};
+const rangeText = (r: [number, number] | undefined, unit: string) => (r ? `${r[0]}–${r[1]} ${unit}` : '');
+const WORKOUT_NAME = { rip: '🔥 Rip intervals', '4x4': '🫁 4×4 (VO2 max)', kcal: '🎯 300-calorie ride' } as const;
 
-/** The rip interval in progress: the whole panel is the step's colour, with a countdown you can read mid-sprint. */
-function HiitLive({ wide }: { wide: boolean }) {
+function Pill({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={{ backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 }}>
+      <Text style={{ color: '#fff', fontWeight: '800' }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** A live number with a target: white when on target, with a nudge when it's below or above. */
+function Live({ value, unit, range, wide, push }: { value: number | undefined; unit: string; range?: [number, number]; wide: boolean; push: boolean }) {
+  const z = zone(value, range);
+  const nudge = z === -1 ? '⬆️' : z === 1 && !push ? '⬇️' : z === 0 ? '✅' : '';
+  return (
+    <View style={{ alignItems: 'center', minWidth: 120 }}>
+      <Text style={{ color: '#fff', fontSize: wide ? 48 : 34, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
+        {dash(value)}
+        <Text style={{ fontSize: 18 }}> {unit}</Text>
+      </Text>
+      {range ? (
+        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>
+          {nudge} 🎯 {push ? `${range[0]}+ ${unit}` : rangeText(range, unit)}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** The workout in progress: the whole panel is the step's colour, with a countdown you can read mid-effort. */
+function WorkoutLive({ wide }: { wide: boolean }) {
   const w = useWorkout();
   const b = useBike();
+  if (!running(w) || !w.config) return null;
+  const live = b.phase === 'connected' && !b.stale;
+  const paused = !!w.pausedAt;
+  const buttons = (
+    <Row style={{ gap: 8 }}>
+      <Pill title={paused ? '▶️ Resume' : '⏸ Pause'} onPress={pauseWorkout} />
+      <Pill title="⏹ End" onPress={stopWorkout} />
+    </Row>
+  );
+
+  if (w.config.kind === 'kcal') {
+    const goal = w.config.goal;
+    const left = Math.max(0, goal - w.kcal);
+    const mins = elapsedS(w) / 60;
+    const rate = mins > 0.5 ? w.kcal / mins : 0; // kcal a minute so far
+    const eta = rate > 0 ? Math.ceil(left / rate) : null;
+    return (
+      <View style={{ backgroundColor: '#7C3AED', borderRadius: 20, padding: wide ? 24 : 16, marginBottom: 12 }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={{ color: '#fff', fontSize: wide ? 30 : 22, fontWeight: '900', letterSpacing: 2 }}>300-CALORIE RIDE</Text>
+          <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>{fmtDuration(elapsedS(w))}</Text>
+        </Row>
+        <Text style={{ color: '#fff', fontSize: wide ? 180 : 120, fontWeight: '900', textAlign: 'center', fontVariant: ['tabular-nums'], lineHeight: wide ? 190 : 130 }}>
+          {paused ? '⏸' : Math.ceil(left)}
+        </Text>
+        <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', textAlign: 'center' }}>
+          {paused ? 'Paused' : !b.ride ? 'Start pedalling: calories count from your first stroke.' : 'calories to go'}
+        </Text>
+        <Text style={{ color: '#fff', fontSize: 16, textAlign: 'center', marginTop: 4 }}>
+          {eta ? `About ${eta} min left at this pace` : 'Steady 80–95 rpm works well.'}
+        </Text>
+        <Row style={{ justifyContent: 'center', gap: wide ? 48 : 24, marginTop: 10 }}>
+          <Live value={live ? b.metrics.powerW : undefined} unit="W" wide={wide} push={false} />
+          <Live value={live ? b.metrics.cadenceRpm : undefined} unit="rpm" range={[80, 95]} wide={wide} push={false} />
+        </Row>
+        <View style={{ height: 10, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 5, marginTop: 14, overflow: 'hidden' }}>
+          <View style={{ width: `${Math.min(100, (w.kcal / goal) * 100)}%`, height: 10, backgroundColor: '#fff' }} />
+        </View>
+        <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
+          <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>
+            {Math.floor(w.kcal)} of {goal} kcal
+          </Text>
+          {buttons}
+        </Row>
+      </View>
+    );
+  }
+
   const pos = w.pos;
-  if (!running(w) || !pos?.step) return null;
+  if (!pos?.step) return null;
   const st = pos.step;
   const secs = Math.ceil(pos.left);
-  const flash = secs <= 3 && st.kind !== 'rip' && Math.floor(pos.left * 2) % 2 === 0; // last 3 s before the next step
+  const flash = secs <= 3 && st.kind !== 'rip' && st.kind !== 'hard' && Math.floor(pos.left * 2) % 2 === 0; // last 3 s before the next step
   const total = totalSec(w.steps);
   const doneS = total - w.steps.slice(pos.index).reduce((n, x) => n + x.sec, 0) + (st.sec - pos.left);
-  const rounds = w.config?.rounds ?? 0;
-  const live = b.phase === 'connected' && !b.stale;
+  const rounds = w.config.kind === 'rip' ? w.config.rounds : FOUR_ROUNDS;
+  const push = st.kind === 'rip' || st.kind === 'ramp'; // all-out: more is fine
   return (
     <View style={{ backgroundColor: STEP_COLOR[st.kind], opacity: flash ? 0.75 : 1, borderRadius: 20, padding: wide ? 24 : 16, marginBottom: 12 }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Text style={{ color: '#fff', fontSize: wide ? 30 : 22, fontWeight: '900', letterSpacing: 2 }}>{STEP_LABEL[st.kind]}</Text>
         <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>{st.round ? `Round ${st.round} of ${rounds}` : ''}</Text>
       </Row>
-      <Text style={{ color: '#fff', fontSize: wide ? 200 : 130, fontWeight: '900', textAlign: 'center', fontVariant: ['tabular-nums'], lineHeight: wide ? 210 : 140 }}>
-        {w.pausedAt ? '⏸' : secs}
+      <Text style={{ color: '#fff', fontSize: wide ? 190 : 120, fontWeight: '900', textAlign: 'center', fontVariant: ['tabular-nums'], lineHeight: wide ? 200 : 130 }}>
+        {paused ? '⏸' : secs > 60 ? fmtDuration(secs) : secs}
       </Text>
-      <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{w.pausedAt ? 'Paused' : STEP_HINT[st.kind]}</Text>
-      <Row style={{ justifyContent: 'center', gap: wide ? 48 : 28, marginTop: 10 }}>
-        <Text style={{ color: '#fff', fontSize: wide ? 44 : 32, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
-          {live ? dash(b.metrics.powerW) : '--'}
-          <Text style={{ fontSize: 18 }}> W</Text>
-        </Text>
-        <Text style={{ color: '#fff', fontSize: wide ? 44 : 32, fontWeight: '800', fontVariant: ['tabular-nums'] }}>
-          {live ? dash(b.metrics.cadenceRpm) : '--'}
-          <Text style={{ fontSize: 18 }}> rpm</Text>
-        </Text>
+      <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{paused ? 'Paused' : STEP_HINT[st.kind]}</Text>
+      <Row style={{ justifyContent: 'center', gap: wide ? 48 : 24, marginTop: 10 }}>
+        <Live value={live ? b.metrics.powerW : undefined} unit="W" range={st.target?.w} wide={wide} push={push} />
+        <Live value={live ? b.metrics.cadenceRpm : undefined} unit="rpm" range={st.target?.rpm} wide={wide} push={push} />
       </Row>
       {!live ? <Text style={{ color: '#fff', textAlign: 'center', marginTop: 4 }}>Connect the bike to record your watts.</Text> : null}
       <View style={{ height: 8, backgroundColor: 'rgba(255,255,255,0.3)', borderRadius: 4, marginTop: 14, overflow: 'hidden' }}>
         <View style={{ width: `${Math.min(100, (doneS / total) * 100)}%`, height: 8, backgroundColor: '#fff' }} />
       </View>
       <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
-        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{pos.next ? `Next: ${STEP_LABEL[pos.next.kind]} ${pos.next.sec}s` : 'Last one!'}</Text>
-        <Row style={{ gap: 8 }}>
-          <Pressable onPress={pauseWorkout} style={{ backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>{w.pausedAt ? '▶️ Resume' : '⏸ Pause'}</Text>
-          </Pressable>
-          <Pressable onPress={stopWorkout} style={{ backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>⏹ End</Text>
-          </Pressable>
-        </Row>
+        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700', flex: 1 }}>
+          {pos.next ? `Next: ${STEP_LABEL[pos.next.kind]} ${pos.next.sec >= 60 ? fmtDuration(pos.next.sec) : `${pos.next.sec}s`}` : 'Last one!'}
+        </Text>
+        {buttons}
       </Row>
     </View>
   );
 }
 
-/** Set up rip intervals, or see how each rip went once they're done. */
-function HiitCard() {
+/** Pick one of the three workouts and set it up, or see how it went. */
+function WorkoutCard() {
   const { data, update } = useStore();
   const w = useWorkout();
-  const cfg: HiitConfig = { ...DEFAULT_HIIT, ...(data.bikeHiit ?? {}) };
-  const setCfg = (p: Partial<HiitConfig>) => update((d) => ({ ...d, bikeHiit: { ...cfg, ...p } }));
+  const kind = data.bikeWorkout ?? 'rip';
+  const rip: HiitConfig = { ...DEFAULT_HIIT, ...(data.bikeHiit ?? {}) };
+  const suggested = suggestHardW(data.rides ?? []);
+  const four: FourConfig = { hardW: data.bike4x4?.hardW ?? suggested ?? DEFAULT_HARD_W, warmup: data.bike4x4?.warmup ?? true };
+  const setRip = (p: Partial<HiitConfig>) => update((d) => ({ ...d, bikeHiit: { ...rip, ...p } }));
+  const setFour = (p: Partial<FourConfig>) => update((d) => ({ ...d, bike4x4: { ...four, ...p } }));
   if (running(w)) return null;
-  if (w.finished) {
+
+  if (w.finished && w.config) {
+    const c = w.config;
+    if (c.kind === 'kcal') {
+      const hit = w.kcal >= c.goal;
+      return (
+        <Card style={{ borderWidth: 2, borderColor: '#7C3AED' }}>
+          <H>{hit ? `🎉 ${c.goal} calories burned` : `🎯 ${Math.floor(w.kcal)} of ${c.goal} calories`}</H>
+          <Sub>
+            {fmtDuration(elapsedS(w))} · {hit ? 'Goal done. Tap 🏁 Finish & save to keep the ride.' : 'Ended early. It’s saved with the ride when you tap 🏁 Finish & save.'}
+          </Sub>
+          <Button small kind="ghost" title="Close" onPress={clearWorkout} style={{ alignSelf: 'flex-start', marginTop: 8 }} />
+        </Card>
+      );
+    }
     const stats = ripStats(w);
     const best = Math.max(0, ...stats.map((x) => x.peakW ?? 0));
     return (
-      <Card style={{ borderWidth: 2, borderColor: STEP_COLOR.rip }}>
-        <H>🔥 Rip intervals done</H>
+      <Card style={{ borderWidth: 2, borderColor: STEP_COLOR[c.kind === 'rip' ? 'rip' : 'hard'] }}>
+        <H>{c.kind === 'rip' ? '🔥 Rip intervals done' : '🫁 4×4 done'}</H>
         {stats.length ? (
           stats.map((x) => (
             <Row key={x.round} style={{ justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line }}>
               <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>
-                {x.peakW && x.peakW === best ? '🏆 ' : ''}Round {x.round}
+                {c.kind === 'rip' && x.peakW && x.peakW === best ? '🏆 ' : ''}Round {x.round}
               </Text>
               <Text style={{ fontSize: 15, color: C.text, fontVariant: ['tabular-nums'] }}>
-                peak <Text style={{ fontWeight: '800' }}>{x.peakW ?? '--'} W</Text> · avg {x.avgW ?? '--'} W · {x.avgRpm ?? '--'} rpm
+                {c.kind === 'rip' ? (
+                  <>
+                    peak <Text style={{ fontWeight: '800' }}>{x.peakW ?? '--'} W</Text> · avg {x.avgW ?? '--'} W
+                  </>
+                ) : (
+                  <>
+                    avg <Text style={{ fontWeight: '800' }}>{x.avgW ?? '--'} W</Text> · 🎯 {x.onTarget ?? '--'}% on target
+                  </>
+                )}{' '}
+                · {x.avgRpm ?? '--'} rpm
               </Text>
             </Row>
           ))
         ) : (
-          <Sub>No watts were recorded (the bike wasn’t connected during the rips).</Sub>
+          <Sub>No watts were recorded (the bike wasn’t connected).</Sub>
         )}
-        <Sub style={{ marginTop: 6 }}>These are saved with the ride when you tap 🏁 Finish & save.</Sub>
+        {c.kind === '4x4' && stats.length ? (
+          <Sub style={{ marginTop: 6 }}>
+            {stats.every((x) => (x.avgW ?? 0) >= four.hardW * 0.98)
+              ? `Strong: held it every round. Try ${four.hardW + 5} W next time.`
+              : 'Keep the same target next time and aim to hold it all 4 rounds.'}
+          </Sub>
+        ) : null}
+        <Sub style={{ marginTop: 6 }}>Saved with the ride when you tap 🏁 Finish & save.</Sub>
         <Button small kind="ghost" title="Close" onPress={clearWorkout} style={{ alignSelf: 'flex-start', marginTop: 8 }} />
       </Card>
     );
   }
-  const total = totalSec(buildSteps(cfg));
+
+  const ripTotal = totalSec(buildSteps(rip));
+  const fourTotal = totalSec(build4x4(four));
+  const fourSteps = build4x4(four);
+  const hard = fourSteps.find((x) => x.kind === 'hard')!;
+  const easy = fourSteps.find((x) => x.kind === 'easy')!;
   return (
     <Card>
-      <H>🔥 Rip intervals</H>
-      <Sub style={{ marginBottom: 8 }}>
-        Each round: 5 s ramp up → 20 s all-out rip → break. {cfg.warmup ? '2 min warm-up and cool-down. ' : ''}Total {Math.floor(total / 60)}:{String(total % 60).padStart(2, '0')}.
+      <H>💪 Workouts</H>
+      <Segmented
+        options={[
+          { value: 'rip', label: '🔥 Rip' },
+          { value: '4x4', label: '🫁 4×4' },
+          { value: 'kcal', label: '🎯 300 kcal' },
+        ]}
+        value={kind}
+        onChange={(v) => update((d) => ({ ...d, bikeWorkout: v }))}
+      />
+      <Text style={{ fontSize: 17, fontWeight: '800', color: C.text, marginTop: 12 }}>{WORKOUT_NAME[kind]}</Text>
+      {kind === 'rip' ? (
+        <>
+          <Sub style={{ marginBottom: 8 }}>
+            Each round: 5 s ramp up (100–120 rpm) → 20 s all-out rip (110+ rpm, max watts) → easy break (70–85 rpm). {rip.warmup ? '2 min warm-up and cool-down. ' : ''}
+            Total {fmtDuration(ripTotal)}.
+          </Sub>
+          <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Rounds</Text>
+            <Stepper label={`${rip.rounds}`} onMinus={() => setRip({ rounds: Math.max(2, rip.rounds - 1) })} onPlus={() => setRip({ rounds: Math.min(20, rip.rounds + 1) })} />
+          </Row>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: C.text, marginBottom: 4 }}>Break</Text>
+          <Segmented options={REST_OPTIONS.map((n) => ({ value: n, label: `${n}s` }))} value={rip.restS} onChange={(v) => setRip({ restS: v })} />
+          <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Warm-up and cool-down</Text>
+            <Segmented options={[{ value: 1, label: 'On' }, { value: 0, label: 'Off' }]} value={rip.warmup ? 1 : 0} onChange={(v) => setRip({ warmup: v === 1 })} />
+          </Row>
+          <Button title="🔥 Start" onPress={() => startWorkout({ kind: 'rip', ...rip })} style={{ marginTop: 12 }} />
+        </>
+      ) : kind === '4x4' ? (
+        <>
+          <Sub style={{ marginBottom: 8 }}>
+            The classic VO2 max workout: 4 rounds of 4 minutes hard ({rangeText(hard.target?.w, 'W')}, {rangeText(hard.target?.rpm, 'rpm')}) with 3 minutes easy (
+            {rangeText(easy.target?.w, 'W')}, {rangeText(easy.target?.rpm, 'rpm')}). Hard should feel like you could only just hold it for all 4 minutes.{' '}
+            {four.warmup ? '5 min warm-up and cool-down. ' : ''}Total {fmtDuration(fourTotal)}.
+          </Sub>
+          <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Hard watts</Text>
+            <Stepper label={`${four.hardW} W`} onMinus={() => setFour({ hardW: Math.max(50, four.hardW - 5) })} onPlus={() => setFour({ hardW: Math.min(600, four.hardW + 5) })} />
+          </Row>
+          <Sub style={{ marginBottom: 8 }}>
+            {suggested
+              ? `Suggested ${suggested} W: 90% of your best 4 minutes in a saved ride.`
+              : 'No 4-minute effort saved yet, so this starts at 150 W. If round 1 feels too easy or too hard, change it next time.'}
+          </Sub>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Warm-up and cool-down</Text>
+            <Segmented options={[{ value: 1, label: 'On' }, { value: 0, label: 'Off' }]} value={four.warmup ? 1 : 0} onChange={(v) => setFour({ warmup: v === 1 })} />
+          </Row>
+          <Button title="🫁 Start" onPress={() => startWorkout({ kind: '4x4', ...four })} style={{ marginTop: 12 }} />
+        </>
+      ) : (
+        <>
+          <Sub style={{ marginBottom: 8 }}>
+            Ride at your own pace until you’ve burned {KCAL_GOAL} calories (worked out from your watts). Shows calories to go and about how long is left. Steady
+            80–95 rpm works well.
+          </Sub>
+          <Button title="🎯 Start" onPress={() => startWorkout({ kind: 'kcal', goal: KCAL_GOAL })} style={{ marginTop: 4 }} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Save finished rides to Apple Health (once: skipped when Health already has a workout for the same time). */
+function HealthCard() {
+  const { data, update } = useStore();
+  const on = data.bikeToHealth !== false;
+  return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <H>❤️ Save rides to Apple Health</H>
+        <Segmented options={[{ value: 1, label: 'On' }, { value: 0, label: 'Off' }]} value={on ? 1 : 0} onChange={(v) => update((d) => ({ ...d, bikeToHealth: v === 1 }))} />
+      </Row>
+      <Sub>
+        {on
+          ? 'Finished rides go to Apple Health as a workout with calories and distance, so they sync to your iPhone and count in your daily calories. Never twice: if Health already has a workout for the same time (like one from your Watch), the ride isn’t added again.'
+          : 'Rides stay in this app only.'}
       </Sub>
-      <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-        <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Rounds</Text>
-        <Stepper label={`${cfg.rounds}`} onMinus={() => setCfg({ rounds: Math.max(2, cfg.rounds - 1) })} onPlus={() => setCfg({ rounds: Math.min(20, cfg.rounds + 1) })} />
-      </Row>
-      <Text style={{ fontSize: 15, fontWeight: '600', color: C.text, marginBottom: 4 }}>Break</Text>
-      <Segmented options={REST_OPTIONS.map((n) => ({ value: n, label: `${n}s` }))} value={cfg.restS} onChange={(v) => setCfg({ restS: v })} />
-      <Row style={{ justifyContent: 'space-between', marginTop: 10 }}>
-        <Text style={{ fontSize: 15, fontWeight: '600', color: C.text }}>Warm-up and cool-down</Text>
-        <Segmented options={[{ value: 1, label: 'On' }, { value: 0, label: 'Off' }]} value={cfg.warmup ? 1 : 0} onChange={(v) => setCfg({ warmup: v === 1 })} />
-      </Row>
-      <Button title="🔥 Start" onPress={() => startWorkout(cfg)} style={{ marginTop: 12 }} />
     </Card>
   );
 }
@@ -188,7 +366,14 @@ function RideHistory({ wide }: { wide: boolean }) {
           </Row>
           <Sub>
             {fmtKm(r.distanceM)} km · {r.kcal ?? '--'} kcal · avg {r.avgPowerW ?? '--'} W
-            {r.hiit ? ` · 🔥 ${r.hiit.rips.length} rips, best ${Math.max(0, ...r.hiit.rips.map((x) => x.peakW ?? 0))} W` : ''}
+            {r.hiit?.kind === '4x4'
+              ? ` · 🫁 4×4`
+              : r.hiit?.kind === 'kcal'
+                ? ` · 🎯 ${r.hiit.kcal} kcal ride`
+                : r.hiit
+                  ? ` · 🔥 ${r.hiit.rips.length} rips, best ${Math.max(0, ...r.hiit.rips.map((x) => x.peakW ?? 0))} W`
+                  : ''}
+            {r.health === 'saved' ? ' · ❤️ in Health' : r.health === 'duplicate' ? ' · ❤️ already in Health' : ''}
           </Sub>
           {open === r.id ? (
             <View style={{ marginTop: 6 }}>
@@ -209,17 +394,26 @@ function RideHistory({ wide }: { wide: boolean }) {
 
 export function BikeScreen() {
   const s = useBike();
-  const { update } = useStore();
+  const { data, update } = useStore();
   const save = () => {
     const t = takeRide();
     if (!t) return;
     const r = summary(t.ride, uid(), toISODate(new Date(t.ride.startedAt)), Date.now(), t.device);
     if (r.movingS < 10) return; // a few seconds of pedal bumps isn't a ride
     const w = getWorkout();
+    const c = w.config;
     const rips = ripStats(w);
-    if (w.config && rips.length) r.hiit = { rounds: w.config.rounds, restS: w.config.restS, rips };
+    if (c?.kind === 'rip' && rips.length) r.hiit = { kind: 'rip', rounds: c.rounds, restS: c.restS, rips };
+    if (c?.kind === '4x4' && rips.length) r.hiit = { kind: '4x4', rounds: FOUR_ROUNDS, restS: 180, rips };
+    if (c?.kind === 'kcal' && w.kcal > 0) r.hiit = { kind: 'kcal', rounds: 0, restS: 0, rips: [], kcal: Math.round(w.kcal) };
     if (w.finished) clearWorkout();
-    update((d) => ({ ...d, rides: addRide(d.rides ?? [], r) }));
+    const toHealth = data.bikeToHealth !== false;
+    update((d) => ({ ...d, rides: addRide(d.rides ?? [], { ...r, health: toHealth ? undefined : 'off' }) }));
+    if (toHealth)
+      saveRideToHealth({ ...r, hiit: r.hiit?.kind === 'rip' || r.hiit?.kind === '4x4' ? r.hiit : undefined }).then((h) => {
+        if (h.result === 'unavailable') return;
+        update((d) => ({ ...d, rides: (d.rides ?? []).map((x) => (x.id === r.id ? { ...x, health: h.result as 'saved' | 'duplicate' | 'failed' } : x)) }));
+      });
   };
   const confirmDiscard = () =>
     Alert.alert('Discard this ride?', 'It won’t be saved.', [
@@ -288,7 +482,7 @@ export function BikeScreen() {
 
       {notice}
 
-      <HiitLive wide={wide} />
+      <WorkoutLive wide={wide} />
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -6, marginBottom: 12, opacity: live ? 1 : 0.5 }}>
         <Big wide={wide} label="CADENCE" value={dash(m.cadenceRpm)} unit="rpm" />
@@ -355,7 +549,9 @@ export function BikeScreen() {
         </Card>
       ) : null}
 
-      <HiitCard />
+      <WorkoutCard />
+
+      <HealthCard />
 
       <RideHistory wide={wide} />
 

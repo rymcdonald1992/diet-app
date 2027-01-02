@@ -2,8 +2,9 @@ import { Platform } from 'react-native';
 import { addDays, today } from './calc';
 import type { AppData } from './types';
 
-// Apple Health (HealthKit) — read-only. Reads Active Energy (calories burned by moving), Resting Energy
-// (what Apple estimates your body burns at rest, from your Health profile and the Watch), Steps and Sleep.
+// Apple Health (HealthKit). Reads Active Energy (calories burned by moving), Resting Energy
+// (what Apple estimates your body burns at rest, from your Health profile and the Watch), Steps and Sleep. The only
+// thing it writes is a finished bike ride (see saveRideToHealth at the end).
 // The library is loaded lazily and only on iOS, so the web preview and Expo Go (which lack the
 // native module) keep working without it.
 
@@ -225,4 +226,48 @@ export async function hardWorkoutsOn(date: string): Promise<HardWorkout[] | null
     })
     .filter((w) => w.type && w.minutes >= HARD_MIN_MINUTES)
     .sort((a, b) => b.minutes - a.minutes);
+}
+
+// ---------- Bike rides -> Apple Health ----------
+// A finished ride is saved as one workout (Cycling, or HIIT with rip intervals) with its calories and distance, so it
+// syncs to the iPhone through iCloud and counts in the day's active calories. Never twice: if Health already has a
+// workout covering the same time (the Watch, or this ride saved before), nothing is saved.
+const CYCLE_DIST = 'HKQuantityTypeIdentifierDistanceCycling' as const;
+const CYCLING = 13;
+const HIIT = 63;
+
+export type RideHealth = { result: 'saved' | 'duplicate' | 'unavailable' | 'failed'; source?: string; error?: string };
+
+/** The share of the shorter of two time ranges that they have in common (0-1). */
+export function overlapShare(a0: number, a1: number, b0: number, b1: number): number {
+  const shared = Math.min(a1, b1) - Math.max(a0, b0);
+  const shorter = Math.min(a1 - a0, b1 - b0);
+  return shorter > 0 && shared > 0 ? shared / shorter : 0;
+}
+
+export async function saveRideToHealth(r: { startedAt: number; endedAt: number; kcal: number | null; distanceM: number; hiit?: unknown }): Promise<RideHealth> {
+  const hk = await load();
+  if (!hk) return { result: 'unavailable' };
+  try {
+    await hk.requestAuthorization({ toShare: [WORKOUT, ACTIVE, CYCLE_DIST], toRead: [...READ, WORKOUT] });
+    const start = new Date(r.startedAt);
+    const end = new Date(r.endedAt);
+    const around = await hk.queryWorkoutSamples({
+      filter: { date: { startDate: new Date(r.startedAt - 3 * 3600_000), endDate: new Date(r.endedAt + 3600_000) } },
+      limit: 0,
+    });
+    const dup = around.find((w) => overlapShare(r.startedAt, r.endedAt, new Date(w.startDate).getTime(), new Date(w.endDate).getTime()) >= 0.5);
+    if (dup) return { result: 'duplicate', source: dup.sourceRevision?.source?.name ?? 'another app' };
+    const quantities = [
+      ...(r.kcal ? [{ startDate: start, endDate: end, quantityType: ACTIVE, quantity: r.kcal, unit: 'kcal' }] : []),
+      ...(r.distanceM > 0 ? [{ startDate: start, endDate: end, quantityType: CYCLE_DIST, quantity: r.distanceM, unit: 'm' }] : []),
+    ];
+    await hk.saveWorkoutSample((r.hiit ? HIIT : CYCLING) as never, quantities, start, end, {
+      ...(r.kcal ? { energyBurned: r.kcal } : {}),
+      ...(r.distanceM > 0 ? { distance: r.distanceM } : {}),
+    });
+    return { result: 'saved' };
+  } catch (e) {
+    return { result: 'failed', error: e instanceof Error ? e.message : String(e) };
+  }
 }

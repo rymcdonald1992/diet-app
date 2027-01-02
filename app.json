@@ -52,7 +52,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "My Diet reads your active calories, steps and sleep to set your daily calorie target and grade your daily report card.",
-          "NSHealthUpdateUsageDescription": "My Diet does not write to Apple Health. Apple requires this text because the Health library the app uses can save data.",
+          "NSHealthUpdateUsageDescription": "My Diet saves your finished bike rides to Apple Health as a workout, with calories and distance, unless a workout for the same time is already there.",
           "background": false
         }
       ],
