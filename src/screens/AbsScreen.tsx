@@ -174,7 +174,7 @@ function TriggerCard({ phase, week }: { phase: 1 | 2; week: number }) {
   const showForm = done.length === 0 || (again && done.length < 2);
   return (
     <Card style={done.length ? { borderWidth: 2, borderColor: C.primary } : undefined}>
-      {done.length ? <DoneBanner text={`✅ Done${done.length > 1 ? ' ×2' : ''} · logged at ${done.map((x) => atTime(x.at)).join(' and ')}`} /> : null}
+      {done.length ? <DoneBanner text={`✅ Done${done.length > 1 ? ' ×2' : ''} · ${done.map((x) => `${x.rounds} round${x.rounds === 1 ? '' : 's'} at ${atTime(x.at)}`).join(', ')}`} /> : null}
       <H>Trigger session</H>
       {showForm ? (
         <>
@@ -204,8 +204,15 @@ function TriggerCard({ phase, week }: { phase: 1 | 2; week: number }) {
       ) : (
         <>
           {done.map((x, n) => (
-            <View key={x.id} style={{ marginTop: n ? 10 : 0 }}>
-              {done.length > 1 ? <Text style={{ fontSize: 14, fontWeight: '800', color: C.text }}>Session {n + 1}</Text> : null}
+            <View key={x.id} style={{ marginTop: n ? 14 : 0 }}>
+              <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: C.text }}>{done.length > 1 ? `Session ${n + 1}` : 'What you did'}</Text>
+                <View style={{ backgroundColor: C.primary, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 14 }}>
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>
+                    🔁 {x.rounds} round{x.rounds === 1 ? '' : 's'}
+                  </Text>
+                </View>
+              </Row>
               {TRIGGER_OPTIONS.map((o) => {
                 const on = (x.exercises ?? []).includes(o.name);
                 return (
@@ -218,9 +225,6 @@ function TriggerCard({ phase, week }: { phase: 1 | 2; week: number }) {
                   </View>
                 );
               })}
-              <Text style={{ fontSize: 15, color: C.text, fontWeight: '700', marginTop: 4 }}>
-                {x.rounds} round{x.rounds === 1 ? '' : 's'}
-              </Text>
             </View>
           ))}
           {done.length < 2 ? <Button kind="ghost" title="＋ Second session (optional)" onPress={() => setAgain(true)} style={{ marginTop: 8 }} /> : null}
@@ -285,7 +289,10 @@ function HistoryCard() {
       {log.map((x, i) => (
         <Pressable key={x.id} onPress={() => setOpen(open === x.id ? null : x.id)} style={{ paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: C.text, flex: 1 }}>{KIND_LABEL[x.kind]}</Text>
+            <Text style={{ fontSize: 15, fontWeight: '600', color: C.text, flex: 1 }}>
+              {KIND_LABEL[x.kind]}
+              {x.kind === 'trigger' ? <Text style={{ color: C.primary, fontWeight: '800' }}>{`  🔁 ${x.rounds} round${x.rounds === 1 ? '' : 's'}`}</Text> : null}
+            </Text>
             <Sub>{dayLabel(x.date)}</Sub>
           </Row>
           <Sub>
