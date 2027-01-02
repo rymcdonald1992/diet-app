@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fourSeries, isRecord, kcalSeries, ripSeries } from '../progress';
+import { fourSeries, isRecord, kcalSeries, ripAvgSeries, ripSeries } from '../progress';
 import type { Ride } from '../../types';
 
 const base = { startedAt: 0, endedAt: 0, movingS: 600, distanceM: 0, kcal: 100, avgPowerW: 100, maxPowerW: 100, avgCadenceRpm: 80, avgSpeedKmh: 25 };
@@ -15,6 +15,12 @@ test('rip: best peak per session, record = highest', () => {
   assert.equal(s.best!.value, 612);
   assert.equal(isRecord(s, 620), true);
   assert.equal(isRecord(s, 612), false);
+});
+
+test('rip: average watts across the rips of each session', () => {
+  const s = ripAvgSeries([rip('1', [500, 612, 580]), rip('2', [600, 640])]); // avgW is peak - 50
+  assert.deepEqual(s.points.map((p) => p.value), [514, 570]);
+  assert.equal(s.best!.value, 570);
 });
 
 test('4x4: average of the hard rounds, ignoring rounds without watts', () => {

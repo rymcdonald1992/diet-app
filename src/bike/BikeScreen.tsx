@@ -11,7 +11,7 @@ import { addRide, fmtDuration, fmtKm, kcalFrom, summary } from './ride';
 import { BIKE_PLAN, build4x4, buildSteps, DEFAULT_HARD_W, PLAN_NOTE, DEFAULT_HIIT, FOUR_ROUNDS, FourConfig, HiitConfig, REST_OPTIONS, StepKind, STEP_HINT, STEP_LABEL, suggestHardW, totalSec, zone } from './intervals';
 import { clearWorkout, elapsedS, getWorkout, KCAL_GOAL, pauseWorkout, ripStats, running, startWorkout, stopWorkout, useWorkout } from './workout';
 import { bikeRideOn, saveRideToHealth } from '../health';
-import { fourSeries, isRecord, kcalSeries, ripSeries, Series } from './progress';
+import { fourSeries, isRecord, kcalSeries, ripAvgSeries, ripSeries, Series } from './progress';
 import { checkBluetooth, clearLog, connect, discardRide, disconnect, scan, stopScan, takeRide, useBike } from './session';
 
 const dash = (v: number | undefined, digits = 0) => (v === undefined || !Number.isFinite(v) ? '--' : v.toFixed(digits));
@@ -258,6 +258,7 @@ function ProgressCard() {
   const { data } = useStore();
   const rides = data.rides ?? [];
   const rip = ripSeries(rides);
+  const ripAvg = ripAvgSeries(rides);
   const four = fourSeries(rides);
   const kcal = kcalSeries(rides, KCAL_GOAL);
   if (!rip.points.length && !four.points.length && !kcal.points.length) return null;
@@ -265,6 +266,7 @@ function ProgressCard() {
     <Card>
       <H>🏆 Progress</H>
       <Sub style={{ marginBottom: 4 }}>Your records and recent sessions. Tap a bar for that day.</Sub>
+      <ProgressRow title="🔥 Rip: average watts" series={ripAvg} fmt={(v) => `${v}`} unit="W" />
       <ProgressRow title="🔥 Rip: best peak" series={rip} fmt={(v) => `${v}`} unit="W" />
       <ProgressRow title="🫁 4×4: average hard watts" series={four} fmt={(v) => `${v}`} unit="W" />
       <ProgressRow title="🎯 Fastest 300 calories" series={kcal} fmt={(v) => fmtDuration(v)} unit="" />
@@ -309,13 +311,20 @@ function WorkoutCard() {
     const best = Math.max(0, ...stats.map((x) => x.peakW ?? 0));
     const hardAvgs = stats.map((x) => x.avgW).filter((x): x is number => x !== null);
     const hardAvg = hardAvgs.length ? Math.round(hardAvgs.reduce((a, b) => a + b, 0) / hardAvgs.length) : null;
-    const series = c.kind === 'rip' ? ripSeries(rides) : fourSeries(rides);
-    const value = c.kind === 'rip' ? best || null : hardAvg;
+    const records =
+      c.kind === 'rip'
+        ? [
+            { s: ripSeries(rides), v: best || null, what: 'peak' },
+            { s: ripAvgSeries(rides), v: hardAvg, what: 'average' },
+          ]
+        : [{ s: fourSeries(rides), v: hardAvg, what: 'average hard' }];
     return (
       <Card style={{ borderWidth: 2, borderColor: STEP_COLOR[c.kind === 'rip' ? 'rip' : 'hard'] }}>
-        {isRecord(series, value) ? (
-          <RecordBanner text={`🏆 New record: ${value} W ${c.kind === 'rip' ? 'peak' : 'average hard'} (was ${series.best!.value} W)`} />
-        ) : null}
+        {records
+          .filter((x) => isRecord(x.s, x.v))
+          .map((x) => (
+            <RecordBanner key={x.what} text={`🏆 New record: ${x.v} W ${x.what} (was ${x.s.best!.value} W)`} />
+          ))}
         <H>{c.kind === 'rip' ? '🔥 Rip intervals done' : '🫁 4×4 done'}</H>
         {stats.length ? (
           stats.map((x) => (

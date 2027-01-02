@@ -16,6 +16,18 @@ export function ripSeries(rides: Ride[]): Series {
   return { points, best: bestOf(points, true), higherIsBetter: true };
 }
 
+/** Rip: the average watts across the rips of each session (how hard you held every rip, not just the best one). */
+export function ripAvgSeries(rides: Ride[]): Series {
+  const points = rides
+    .filter((r) => r.hiit?.kind === 'rip' || (r.hiit && !r.hiit.kind && r.hiit.rips.length))
+    .map((r) => {
+      const ws = r.hiit!.rips.map((x) => x.avgW).filter((x): x is number => x !== null);
+      return { date: r.date, id: r.id, value: ws.length ? Math.round(ws.reduce((a, b) => a + b, 0) / ws.length) : 0 };
+    })
+    .filter((p) => p.value > 0);
+  return { points, best: bestOf(points, true), higherIsBetter: true };
+}
+
 /** 4x4: the average watts across the hard rounds of each session. */
 export function fourSeries(rides: Ride[]): Series {
   const points = rides
