@@ -513,5 +513,5 @@ export type Ride = {
   device?: string;
   trace?: { p: number[]; c: number[]; s: number[]; r: number[] }; // per second: watts, rpm, km/h x10, resistance
   health?: 'saved' | 'duplicate' | 'failed' | 'off'; // what happened when the ride was saved to Apple Health
-  hiit?: { kind?: 'rip' | '4x4' | 'kcal'; rounds: number; restS: number; rips: { round: number; avgW: number | null; peakW: number | null; avgRpm: number | null; onTarget?: number | null }[]; kcal?: number }; // workout done in this ride
+  hiit?: { kind?: 'rip' | '4x4' | 'kcal'; rounds: number; restS: number; rips: { round: number; avgW: number | null; peakW: number | null; avgRpm: number | null; onTarget?: number | null }[]; kcal?: number; secs?: number }; // workout done in this ride (secs: how long it took)
 };

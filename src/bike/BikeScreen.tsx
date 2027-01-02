@@ -11,6 +11,7 @@ import { addRide, fmtDuration, fmtKm, kcalFrom, summary } from './ride';
 import { BIKE_PLAN, build4x4, buildSteps, DEFAULT_HARD_W, PLAN_NOTE, DEFAULT_HIIT, FOUR_ROUNDS, FourConfig, HiitConfig, REST_OPTIONS, StepKind, STEP_HINT, STEP_LABEL, suggestHardW, totalSec, zone } from './intervals';
 import { clearWorkout, elapsedS, getWorkout, KCAL_GOAL, pauseWorkout, ripStats, running, startWorkout, stopWorkout, useWorkout } from './workout';
 import { bikeRideOn, saveRideToHealth } from '../health';
+import { fourSeries, isRecord, kcalSeries, ripSeries, Series } from './progress';
 import { checkBluetooth, clearLog, connect, discardRide, disconnect, scan, stopScan, takeRide, useBike } from './session';
 
 const dash = (v: number | undefined, digits = 0) => (v === undefined || !Number.isFinite(v) ? '--' : v.toFixed(digits));
@@ -184,6 +185,93 @@ function WorkoutLive({ wide }: { wide: boolean }) {
   );
 }
 
+function RecordBanner({ text }: { text: string }) {
+  return (
+    <View style={{ backgroundColor: '#FEF3C7', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginBottom: 8 }}>
+      <Text style={{ color: '#92400E', fontWeight: '800', fontSize: 16 }}>{text}</Text>
+    </View>
+  );
+}
+
+/** One workout's progress: the record as a big number, and recent sessions as bars (tap one for its date and value). */
+function ProgressRow({ title, series, fmt, unit }: { title: string; series: Series; fmt: (v: number) => string; unit: string }) {
+  const [sel, setSel] = React.useState<string | null>(null);
+  const pts = series.points.slice(-8);
+  if (!pts.length || !series.best) return null;
+  const vals = pts.map((p) => p.value);
+  const hi = Math.max(...vals);
+  const lo = Math.min(...vals);
+  // Lower is better for time: the fastest session gets the tallest bar.
+  const h = (v: number) => {
+    const span = hi - lo || 1;
+    const t = series.higherIsBetter ? (v - lo) / span : (hi - v) / span;
+    return 24 + t * 56;
+  };
+  const picked = pts.find((p) => p.id === sel) ?? pts[pts.length - 1];
+  const latestIsBest = picked.id === series.best.id;
+  return (
+    <View style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line }}>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: C.text }}>{title}</Text>
+          <Sub>
+            Record: {prettyDate(series.best.date)} · {pts.length} session{pts.length === 1 ? '' : 's'} shown
+          </Sub>
+        </View>
+        <Text style={{ fontSize: 34, fontWeight: '800', color: C.text, fontVariant: ['tabular-nums'] }}>
+          {fmt(series.best.value)}
+          <Text style={{ fontSize: 15, color: C.sub }}> {unit}</Text>
+        </Text>
+      </Row>
+      <Row style={{ alignItems: 'flex-end', gap: 2, height: 96, marginTop: 8 }}>
+        {pts.map((p) => {
+          const isBest = p.id === series.best!.id;
+          const on = p.id === picked.id;
+          return (
+            <Pressable key={p.id} onPress={() => setSel(p.id)} hitSlop={6} style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: 96 }}>
+              {isBest ? <Text style={{ fontSize: 11, color: C.text, fontWeight: '700' }}>{fmt(p.value)}</Text> : null}
+              <View
+                style={{
+                  width: '70%',
+                  maxWidth: 28,
+                  height: h(p.value),
+                  backgroundColor: C.primary,
+                  opacity: on ? 1 : 0.55,
+                  borderTopLeftRadius: 4,
+                  borderTopRightRadius: 4,
+                }}
+              />
+            </Pressable>
+          );
+        })}
+      </Row>
+      <Sub style={{ marginTop: 4 }}>
+        {prettyDate(picked.date)}: {fmt(picked.value)} {unit}
+        {latestIsBest ? ' 🏆' : ''}
+      </Sub>
+    </View>
+  );
+}
+
+/** Records and recent sessions for each workout. */
+function ProgressCard() {
+  const { data } = useStore();
+  const rides = data.rides ?? [];
+  const rip = ripSeries(rides);
+  const four = fourSeries(rides);
+  const kcal = kcalSeries(rides, KCAL_GOAL);
+  if (!rip.points.length && !four.points.length && !kcal.points.length) return null;
+  return (
+    <Card>
+      <H>🏆 Progress</H>
+      <Sub style={{ marginBottom: 4 }}>Your records and recent sessions. Tap a bar for that day.</Sub>
+      <ProgressRow title="🔥 Rip: best peak" series={rip} fmt={(v) => `${v}`} unit="W" />
+      <ProgressRow title="🫁 4×4: average hard watts" series={four} fmt={(v) => `${v}`} unit="W" />
+      <ProgressRow title="🎯 Fastest 300 calories" series={kcal} fmt={(v) => fmtDuration(v)} unit="" />
+    </Card>
+  );
+}
+
 /** Pick one of the three workouts and set it up, or see how it went. */
 function WorkoutCard() {
   const { data, update } = useStore();
@@ -201,10 +289,14 @@ function WorkoutCard() {
 
   if (w.finished && w.config) {
     const c = w.config;
+    const rides = data.rides ?? [];
     if (c.kind === 'kcal') {
       const hit = w.kcal >= c.goal;
+      const ks = kcalSeries(rides, c.goal);
+      const secs = Math.round(elapsedS(w));
       return (
         <Card style={{ borderWidth: 2, borderColor: '#7C3AED' }}>
+          {hit && isRecord(ks, secs) ? <RecordBanner text={`🏆 New record: ${fmtDuration(secs)} (was ${fmtDuration(ks.best!.value)})`} /> : null}
           <H>{hit ? `🎉 ${c.goal} calories burned` : `🎯 ${Math.floor(w.kcal)} of ${c.goal} calories`}</H>
           <Sub>
             {fmtDuration(elapsedS(w))} · {hit ? 'Goal done. Tap 🏁 Finish & save to keep the ride.' : 'Ended early. It’s saved with the ride when you tap 🏁 Finish & save.'}
@@ -215,8 +307,15 @@ function WorkoutCard() {
     }
     const stats = ripStats(w);
     const best = Math.max(0, ...stats.map((x) => x.peakW ?? 0));
+    const hardAvgs = stats.map((x) => x.avgW).filter((x): x is number => x !== null);
+    const hardAvg = hardAvgs.length ? Math.round(hardAvgs.reduce((a, b) => a + b, 0) / hardAvgs.length) : null;
+    const series = c.kind === 'rip' ? ripSeries(rides) : fourSeries(rides);
+    const value = c.kind === 'rip' ? best || null : hardAvg;
     return (
       <Card style={{ borderWidth: 2, borderColor: STEP_COLOR[c.kind === 'rip' ? 'rip' : 'hard'] }}>
+        {isRecord(series, value) ? (
+          <RecordBanner text={`🏆 New record: ${value} W ${c.kind === 'rip' ? 'peak' : 'average hard'} (was ${series.best!.value} W)`} />
+        ) : null}
         <H>{c.kind === 'rip' ? '🔥 Rip intervals done' : '🫁 4×4 done'}</H>
         {stats.length ? (
           stats.map((x) => (
@@ -467,7 +566,7 @@ export function BikeScreen() {
     const rips = ripStats(w);
     if (c?.kind === 'rip' && rips.length) r.hiit = { kind: 'rip', rounds: c.rounds, restS: c.restS, rips };
     if (c?.kind === '4x4' && rips.length) r.hiit = { kind: '4x4', rounds: FOUR_ROUNDS, restS: 180, rips };
-    if (c?.kind === 'kcal' && w.kcal > 0) r.hiit = { kind: 'kcal', rounds: 0, restS: 0, rips: [], kcal: Math.round(w.kcal) };
+    if (c?.kind === 'kcal' && w.kcal > 0) r.hiit = { kind: 'kcal', rounds: 0, restS: 0, rips: [], kcal: Math.round(w.kcal), secs: Math.round(elapsedS(w)) };
     if (w.finished) clearWorkout();
     const toHealth = data.bikeToHealth !== false;
     update((d) => ({ ...d, rides: addRide(d.rides ?? [], { ...r, health: toHealth ? undefined : 'off' }) }));
@@ -614,6 +713,8 @@ export function BikeScreen() {
       <WorkoutCard />
 
       <WeekPlan />
+
+      <ProgressCard />
 
       <HealthCard />
 
