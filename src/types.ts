@@ -246,7 +246,8 @@ export type AppData = {
   budgetIncomeSet?: boolean; // one-time: deposits already waiting for review got their income default
   weighEvery30?: boolean; // one-time switch of weigh-in reminders to every 30 min (done)
   bed930?: boolean; // one-time move of the bedtime lock to start at 9:30 PM (done)
-  wakeSunOff?: boolean; // one-time: no wake-up alarm on Sunday mornings (done)
+  wakeSunOff?: boolean;
+  wakeSatOff?: boolean; // one-time: Saturday added to the wake alarm's days off // one-time: no wake-up alarm on Sunday mornings (done)
   bannedChangedAt?: number; // last change to Never allowed (removals only within 15 minutes of it)
   forearmsHide?: boolean; // one-time: Forearms hidden (asked for Dec 31; done)
   bedFriSat?: boolean; // one-time: bedtime lock off on Friday and Saturday nights (done)

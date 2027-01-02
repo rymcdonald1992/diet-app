@@ -92,8 +92,16 @@ function merge(saved: Partial<AppData> & { plan?: Record<string, Partial<Record<
     noSoccer: true,
     todoEmail: saved.todoEmail ?? '',
     // One-time, asked for directly (Dec 27): no wake-up alarm on Sunday mornings.
-    wake: { ...DEFAULT_DATA.wake, ...(saved.wake ?? {}), ids: saved.wake?.ids ?? {}, ...(!saved.wakeSunOff ? { offDays: [0] } : {}) },
+    wake: {
+      ...DEFAULT_DATA.wake,
+      ...(saved.wake ?? {}),
+      ids: saved.wake?.ids ?? {},
+      ...(!saved.wakeSunOff ? { offDays: [0] } : {}),
+      // One-time, asked for directly (Fri Jan 1, night): no alarm on Saturdays either, starting tomorrow.
+      ...(!saved.wakeSatOff ? { offDays: [...new Set([...(saved.wakeSunOff ? (saved.wake?.offDays ?? [0]) : [0]), 6])].sort() } : {}),
+    },
     wakeSunOff: true,
+    wakeSatOff: true,
     sports: { ...DEFAULT_DATA.sports, ...(saved.sports ?? {}), days: saved.sports?.days ?? {}, noneWeeks: saved.sports?.noneWeeks ?? [] },
     weighEvery30: true,
     bed930: true,
