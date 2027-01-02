@@ -167,6 +167,9 @@ export function ProgramCard({ slot = 'fifteen' }: { slot?: Slot }) {
         </Text>
       </Row>
       <Bar value={done} max={total} color={C.primary} />
+      {slot === 'fifteen' && data.programDropDay7 !== false && program.days.length > total ? (
+        <Sub style={{ marginTop: 4 }}>Day 7 (abs & butt) is left out every week, since you do abs daily: Day 6 goes straight to next week’s Day 1.</Sub>
+      ) : null}
       {finished ? (
         <Sub style={{ marginTop: 10 }}>🎉 Program finished: all {total} sessions done.</Sub>
       ) : day ? (

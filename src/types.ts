@@ -215,6 +215,7 @@ export type AppData = {
   lockNotice?: { at: number; text: string }; // last message from the lock guard, shown once
   program?: Program;
   programLog: Record<string, ProgramLog>;
+  programDropDay7?: boolean; // 15: the 7th session of each week (abs & butt) is left out, so Day 6 goes straight to next week's Day 1. On unless false (abs are done daily)
   programDouble?: string; // YYYY-MM-DD you chose to do the next 15 session too, after finishing one that day
   programExtras?: string[]; // exercises you can swap in that aren't in the program
   programSwaps?: Record<string, Record<number, string>>; // "week-day" -> exercise index -> the exercise done instead

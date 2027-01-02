@@ -7,6 +7,21 @@ export const dayKey = (d: Pick<ProgramDay, 'week' | 'day'>) => `${d.week}-${d.da
 
 export const sortDays = (days: ProgramDay[]) => [...days].sort((a, b) => a.week - b.week || a.day - b.day);
 
+/**
+ * The sessions you actually do, in order. For the 15 the 7th session of every week (abs & butt) is left out, since
+ * abs are done every day: after Day 6 comes next week's Day 1. Its sessions stay in the program, just not scheduled.
+ */
+export function activeDays(data: AppData): ProgramDay[] {
+  const days = sortDays(data.program?.days ?? []);
+  if (data.programDropDay7 === false) return days;
+  const pos = new Map<number, number>();
+  return days.filter((d) => {
+    const i = pos.get(d.week) ?? 0;
+    pos.set(d.week, i + 1);
+    return i !== 6;
+  });
+}
+
 /** Add newly read sessions to a program: a session with the same week and day is replaced. */
 export type Slot = 'fifteen' | 'forearms';
 
@@ -17,7 +32,7 @@ export type Slot = 'fifteen' | 'forearms';
 export function slotView(data: AppData, slot: Slot): AppData {
   if (slot === 'fifteen') return data;
   const f = data.forearms ?? { log: {} };
-  return { ...data, program: f.program, programLog: f.log, programDouble: f.double, programExtras: f.extras ?? [], programSwaps: f.swaps, programDraft: f.draft };
+  return { ...data, programDropDay7: false, program: f.program, programLog: f.log, programDouble: f.double, programExtras: f.extras ?? [], programSwaps: f.swaps, programDraft: f.draft };
 }
 
 export function toSlot(data: AppData, view: AppData, slot: Slot): AppData {
@@ -25,6 +40,7 @@ export function toSlot(data: AppData, view: AppData, slot: Slot): AppData {
   const { program, programLog, programDouble, programExtras, programSwaps, programDraft, ...rest } = view;
   return {
     ...rest,
+    programDropDay7: data.programDropDay7,
     program: data.program,
     programLog: data.programLog,
     programDouble: data.programDouble,
@@ -55,7 +71,7 @@ export type ProgramStatus = {
 export function programStatus(data: AppData, date: string): ProgramStatus | null {
   const p = data.program;
   if (!p) return null;
-  const days = sortDays(p.days);
+  const days = activeDays(data);
   const log = data.programLog;
   // A session passed over with "Skip to the next day" isn't a workout done: today's is the next one after it.
   const doneTodayDay = days.find((d) => log[dayKey(d)]?.date === date && !log[dayKey(d)]?.skipped) ?? null;
@@ -68,7 +84,7 @@ export function programStatus(data: AppData, date: string): ProgramStatus | null
     doneToday: !!doneTodayDay,
     done,
     total: days.length,
-    weeks: days.reduce((m, d) => Math.max(m, d.week), 0),
+    weeks: p.days.reduce((m, d) => Math.max(m, d.week), 0),
     finished: !next && !doneTodayDay,
   };
 }
