@@ -221,6 +221,7 @@ export type AppData = {
   programSwaps?: Record<string, Record<number, string>>; // "week-day" -> exercise index -> the exercise done instead
   forearms?: ProgramSlot; // the Forearms program, kept apart from the 15 (own log, drafts and swaps)
   abs?: { log: AbsSession[]; draft?: AbsDraft };
+  rides?: Ride[]; // Bike tab: saved rides, newest last (kept on the device that rode, e.g. the iPad)
   fifteenAlt?: Record<string, { type: string; minutes: number; kcal: number | null; source: string; at: number }>; // Hyrox / HIIT instead of the 15 (proof from Apple Health) // No BS 6-Pack Formula: completed sessions (start date is locks.absStart)
   programDraft?: Record<string, ProgramSet[][]>; // "week-day" -> sets typed so far, saved as you go (cleared at Done for today)
   extraSteps: Record<string, ExtraExercise[]>; // date -> exercise done without your watch, as estimated steps
@@ -485,3 +486,21 @@ export type AbsSession = {
 };
 /** Foundational sets typed so far today (saved as you type). */
 export type AbsDraft = { date: string; kind: AbsKind; sets: Record<string, string[]> };
+
+// ---------- Bike ----------
+/** A saved bike ride. trace is one sample a second (for charts and, later, a ghost to race). */
+export type Ride = {
+  id: string;
+  date: string; // YYYY-MM-DD it started
+  startedAt: number;
+  endedAt: number;
+  movingS: number; // seconds pedalling
+  distanceM: number;
+  kcal: number | null; // from power (null if the bike sent none)
+  avgPowerW: number | null;
+  maxPowerW: number | null;
+  avgCadenceRpm: number | null;
+  avgSpeedKmh: number | null;
+  device?: string;
+  trace?: { p: number[]; c: number[]; s: number[]; r: number[] }; // per second: watts, rpm, km/h x10, resistance
+};

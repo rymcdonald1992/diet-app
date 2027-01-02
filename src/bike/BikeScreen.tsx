@@ -2,9 +2,13 @@
 import * as Clipboard from 'expo-clipboard';
 import React, { useEffect, useRef } from 'react';
 import type { ScrollView as ScrollViewT } from 'react-native';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Button, C, Card, H, Row, Sub } from '../components/ui';
-import { checkBluetooth, clearLog, connect, disconnect, scan, stopScan, useBike } from './session';
+import { prettyDate, today, toISODate, uid } from '../calc';
+import { useStore } from '../store';
+import type { Ride } from '../types';
+import { addRide, fmtDuration, fmtKm, kcalFrom, summary } from './ride';
+import { checkBluetooth, clearLog, connect, discardRide, disconnect, scan, stopScan, takeRide, useBike } from './session';
 
 const dash = (v: number | undefined, digits = 0) => (v === undefined || !Number.isFinite(v) ? '--' : v.toFixed(digits));
 
@@ -34,8 +38,79 @@ function Notice({ tone, title, body, action }: { tone: 'warn' | 'bad' | 'info'; 
   );
 }
 
+function Stat({ label, value, wide }: { label: string; value: string; wide: boolean }) {
+  return (
+    <View style={{ width: wide ? '25%' : '50%', paddingVertical: 6, alignItems: 'center' }}>
+      <Text style={{ color: C.sub, fontSize: 13, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ color: C.text, fontSize: wide ? 34 : 28, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{value}</Text>
+    </View>
+  );
+}
+
+const when = (r: Ride) => {
+  const t = new Date(r.startedAt);
+  const h = t.getHours();
+  return `${r.date === today() ? 'Today' : prettyDate(r.date)} · ${((h + 11) % 12) + 1}:${String(t.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+function RideHistory({ wide }: { wide: boolean }) {
+  const { data, update } = useStore();
+  const [open, setOpen] = React.useState<string | null>(null);
+  const rides = [...(data.rides ?? [])].reverse();
+  if (!rides.length) return null;
+  const total = rides.reduce((a, r) => ({ s: a.s + r.movingS, m: a.m + r.distanceM, k: a.k + (r.kcal ?? 0) }), { s: 0, m: 0, k: 0 });
+  const remove = (r: Ride) =>
+    Alert.alert('Delete this ride?', when(r), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => update((d) => ({ ...d, rides: (d.rides ?? []).filter((x) => x.id !== r.id) })) },
+    ]);
+  return (
+    <Card>
+      <H>📈 Rides</H>
+      <Sub style={{ marginBottom: 6 }}>
+        {rides.length} ride{rides.length === 1 ? '' : 's'} · {fmtDuration(total.s)} · {fmtKm(total.m)} km · {Math.round(total.k)} kcal
+      </Sub>
+      {rides.map((r, i) => (
+        <Pressable key={r.id} onPress={() => setOpen(open === r.id ? null : r.id)} style={{ paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: C.text, flex: 1 }}>{when(r)}</Text>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: C.primary }}>{fmtDuration(r.movingS)}</Text>
+          </Row>
+          <Sub>
+            {fmtKm(r.distanceM)} km · {r.kcal ?? '--'} kcal · avg {r.avgPowerW ?? '--'} W
+          </Sub>
+          {open === r.id ? (
+            <View style={{ marginTop: 6 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                <Stat wide={wide} label="AVG CADENCE" value={`${r.avgCadenceRpm ?? '--'}`} />
+                <Stat wide={wide} label="AVG SPEED" value={`${r.avgSpeedKmh ?? '--'}`} />
+                <Stat wide={wide} label="AVG WATTS" value={`${r.avgPowerW ?? '--'}`} />
+                <Stat wide={wide} label="MAX WATTS" value={`${r.maxPowerW ?? '--'}`} />
+              </View>
+              <Button small kind="ghost" title="Delete ride" onPress={() => remove(r)} style={{ alignSelf: 'flex-start', marginTop: 4 }} />
+            </View>
+          ) : null}
+        </Pressable>
+      ))}
+    </Card>
+  );
+}
+
 export function BikeScreen() {
   const s = useBike();
+  const { update } = useStore();
+  const save = () => {
+    const t = takeRide();
+    if (!t) return;
+    const r = summary(t.ride, uid(), toISODate(new Date(t.ride.startedAt)), Date.now(), t.device);
+    if (r.movingS < 10) return; // a few seconds of pedal bumps isn't a ride
+    update((d) => ({ ...d, rides: addRide(d.rides ?? [], r) }));
+  };
+  const confirmDiscard = () =>
+    Alert.alert('Discard this ride?', 'It won’t be saved.', [
+      { text: 'Keep it', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: discardRide },
+    ]);
   const { width } = useWindowDimensions();
   const wide = width >= 700; // iPad: four numbers in a row
   const logRef = useRef<React.ComponentRef<typeof ScrollViewT>>(null);
@@ -105,6 +180,34 @@ export function BikeScreen() {
         <Big wide={wide} label="RESISTANCE" value={dash(m.resistance)} unit="level" />
       </View>
 
+      {s.ride ? (
+        <Card style={{ borderWidth: 2, borderColor: live ? C.primary : C.line }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <H>{live ? '🚴 Riding' : '⏸️ Ride paused, not saved yet'}</H>
+            <Text style={{ fontSize: wide ? 44 : 34, fontWeight: '800', color: C.text, fontVariant: ['tabular-nums'] }}>{fmtDuration(s.ride.movingS)}</Text>
+          </Row>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 }}>
+            <Stat wide={wide} label="DISTANCE" value={`${fmtKm(s.ride.distanceM)} km`} />
+            <Stat wide={wide} label="CALORIES" value={s.ride.hadPower ? `${Math.round(kcalFrom(s.ride.energyJ))}` : '--'} />
+            <Stat wide={wide} label="AVG WATTS" value={s.ride.hadPower && s.ride.movingSamples ? `${Math.round(s.ride.powerSum / s.ride.movingSamples)}` : '--'} />
+            <Stat wide={wide} label="MAX WATTS" value={s.ride.hadPower ? `${Math.round(s.ride.maxPowerW)}` : '--'} />
+          </View>
+          <Sub style={{ marginTop: 4 }}>
+            {live
+              ? 'The timer only counts while you pedal. Calories are worked out from your watts.'
+              : 'Reconnect to keep going, or save it now.'}
+          </Sub>
+          <Row style={{ gap: 8, marginTop: 10 }}>
+            <Button title="🏁 Finish & save" onPress={save} style={{ flex: 1 }} />
+            <Button kind="ghost" title="Discard" onPress={confirmDiscard} />
+          </Row>
+        </Card>
+      ) : live ? (
+        <Card>
+          <Sub>⏱️ Start pedalling and the ride starts on its own: timer, distance and calories.</Sub>
+        </Card>
+      ) : null}
+
       {!live && s.phase !== 'connecting' ? (
         <Card>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -134,6 +237,8 @@ export function BikeScreen() {
           )}
         </Card>
       ) : null}
+
+      <RideHistory wide={wide} />
 
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>

@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { setRideActive } from '../rideState';
 import { BikeMetricKey, FTMS_SERVICE, INDOOR_BIKE_DATA, mergeBikeData, parseIndoorBikeData, toHex } from './ftms';
+import { isMoving, newRide, onPacket, onSecond, RideRec } from './ride';
 
 type BM = typeof import('react-native-ble-manager').default;
 
@@ -24,6 +25,7 @@ export type BikeState = {
   stale: boolean; // connected but no data for 5 seconds
   error: string | null;
   log: string[]; // newest last
+  ride: RideRec | null; // the ride in progress: starts on the first pedal stroke, kept through a dropped connection until saved or discarded
 };
 
 export const NO_DATA_MS = 5000;
@@ -42,6 +44,7 @@ let state: BikeState = {
   stale: false,
   error: null,
   log: [],
+  ride: null,
 };
 const listeners = new Set<() => void>();
 function set(p: Partial<BikeState>) {
@@ -102,7 +105,14 @@ async function manager(): Promise<BM | null> {
       const d = parseIndoorBikeData(bytes);
       log(`${INDOOR_BIKE_DATA} ${toHex(bytes)}${d?.truncated ? ' (short)' : ''}${d ? '' : ' (too short)'}`);
       if (!d) return;
-      set({ metrics: mergeBikeData(state.metrics, d), lastDataAt: Date.now(), stale: false });
+      const metrics = mergeBikeData(state.metrics, d);
+      const now = Date.now();
+      let ride = state.ride;
+      if (!ride && isMoving(metrics)) {
+        ride = newRide(now);
+        log('Ride started');
+      }
+      set({ metrics, lastDataAt: now, stale: false, ride: ride ? onPacket(ride, metrics, now) : null });
     }),
   ];
   bm = m;
@@ -165,6 +175,7 @@ export async function connect(d: Device) {
         set({ stale });
         if (stale) log('No data for 5 seconds');
       }
+      if (state.ride) set({ ride: onSecond(state.ride, state.metrics, stale) });
     }, 1000);
   } catch (e) {
     log(`Couldn’t connect: ${msg(e)}`);
@@ -192,6 +203,16 @@ function endRide(phase: Phase) {
 }
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The ride so far, for saving; clears it. */
+export function takeRide(): { ride: RideRec; device?: string } | null {
+  const r = state.ride;
+  if (!r) return null;
+  set({ ride: null });
+  return { ride: r, device: state.device?.name };
+}
+
+export const discardRide = () => set({ ride: null });
 
 /** For tearing down in tests / hot reload. */
 export function _reset() {
